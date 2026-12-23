@@ -1,0 +1,73 @@
+# To-do list: Trolli Slicer
+
+Last updated 2026-12-23. The source now lives in this private repository.
+
+## 1. Current state (0.1.5)
+
+- [x] Dark splash, update checker (inactive: it needs a public release URL), gradient preview, plate-name file names
+- [x] Device tab (printer's own web page, retries after a failed load), send plate / send all plates / export G-code / export each plate
+- [x] "Sync Filament Information" reads the loaded filaments over Moonraker (read only)
+- [x] Renamed to Trolli Slicer with its own icon and version; built and tested headless against a mock printer
+- [ ] First real use against the printer: upload, filament sync dialog, Device page
+- [ ] Rename the remaining "Snapmaker Orca" message boxes (`SLIC3R_APP_FULL_NAME`)
+
+## 2. Gradient v2 (next, in this order)
+
+Today: the gradient runs from the lowest to the highest painted layer of that gradient filament over ALL strokes (gaps filled), and the ratio depends on the layer height above the bed, not on the model's own orientation.
+
+- [ ] **A. Each stroke its own start and end.** A stroke = one connected painted region in 3D. Each gets its own ramp. Idea: treat every stroke as its own temporary copy of the gradient row (the slicer already gives rows their own sublayer heights when several are active in one layer). Option to keep the old shared ramp. Preview must show it.
+- [ ] **B. Several colours and repeating ("circular") gradients.** Colour list (2 or more), "go back to the first colour", repeat height in mm (blue-red-blue every 10 mm, magenta-cyan-yellow rainbow). The slicer already mixes N colours per layer for other mixed filaments; the preview already has a multi-point colour ramp.
+- [ ] **C. Gradient stays fixed to the model when it is rotated.**
+  - **Preferred route (your idea):** a "gradient paint" tool. It works out many fixed in-between mixes by maths (blue 1%, 2%, ... magenta) and paints them onto the model along the axis you choose. Paint belongs to the model's surface, so the gradient survives any rotation with no slicer change. Per-stroke start/end (A) and repeating/multi-colour (B) come for free, because the tool simply paints the colours it computes. The preview shows the painted colours directly.
+  - **Limits found in the code:** a project holds at most 64 filaments in total (physical + mixed), so on the 4-head U1 that is at most 60 mixed colours, shared by every gradient in the project. Inside one layer the slicer can only split a layer into sublayers of 0.04 to 0.16 mm (default), so very fine steps are realised by alternating over layers, not inside one layer. Practical step count is probably 16 to 30 per ramp.
+  - **Needs a measurement:** when a tilted model is painted this way, one layer touches many mixes at once. A headless command-line slice (no window) will measure sublayers per layer, print time and tool changes for 12, 30 and 60 steps before the tool is built.
+  - **Fallback:** change the mix inside a single layer in the slicer (bands or per-region pattern). Large; only if the paint route turns out too slow.
+- [ ] **D. Preview of all of the above** in Prepare view, not only while painting.
+
+### Research result 1 (literature agent, 2026-12-23; sources unverified by me beyond what the agent opened)
+
+- This slicer's mixing code comes from the "Full Spectrum" OrcaSlicer fork family (the names show up in the mixed-colour files). Its newer releases (v0.9.10 to v0.9.14, github.com/ratdoux/OrcaSlicer-FullSpectrum) have "spatial gradients" of 2 to 4 filaments with stops, saved in the 3MF, one gradient = one recipe (does not use up the 64-filament cap), AGPL-3.0 so it can be merged. Their notes say nothing about a model-fixed axis, per-stroke ends or repeats. Worth checking their source before writing our own.
+- Idea with the best fit: store the gradient as start point + axis + length in the model's own coordinates. At slice time take each point of a layer, undo the model's rotation, and get a position t along the axis. The mix for that point is a function of t, so rotating the model on the bed changes nothing.
+- Banding without hundreds of colours: a 0.2 mm layer can natively be split into about 6 ratios (0, 20, 40, 60, 80, 100 %). Choose the level per layer with a simple golden-ratio offset (`q = floor(t*(K-1) + frac(layer*0.618)) / (K-1)`, K = 6), so the error alternates layer by layer instead of forming visible steps. A tilted gradient then needs at most about 6 regions per layer (strips along the lines where the level changes), not 60 separate virtual colours.
+- Repeat and "back to the first colour": use `t = frac(distance / period)` or a triangle wave `1 - |2*frac(d/period) - 1|`; several stops pick the neighbouring colour pair.
+- Tool changes: about 5 to 12 s per swap on the U1; two swaps per layer on a 50 mm part is roughly 40 to 100 minutes of extra time. Alternating the order each layer roughly halves it.
+
+### Research result 2 (code agent, 2026-12-23; read from the source, parts marked inferred by the agent)
+
+How a gradient is built today:
+- One gradient filament = one range (first to last painted layer over all strokes), the A share falls linearly with the layer number (default 80% to 20%). Each layer is cut into two passes, B first then A, and the pass thickness is clamped to 0.04 to 0.16 mm.
+- **Consequence: a 0.2 mm layer can only hold about 20% to 80% of a colour.** The ends of a gradient never reach a pure colour, and "1%, 2%, 3%" all print as 20%. At 0.10 mm layers the range is 40 to 60%; at 0.28 mm about 43 to 57%. Below 0.08 mm or above 0.32 mm layer height there is no split at all and the gradient falls back to 50/50. First layer is never split.
+- Nothing varies the mix inside one layer today (only different gradient filaments side by side). Sublayers apply to walls only unless the option "dithering_local_z_infill" is on, so a flat top surface needs it for a circular gradient.
+- Many different mixes of the same two filaments in one layer should NOT add tool changes (the scheduler groups all passes of the same tool); it adds Z moves, retracts, short segments and slicing time. No cap on the number of rows per layer in the code. Hard limit stays 64 filaments.
+
+Options, cheapest first:
+1. **Per stroke, no code:** make one copy of the gradient filament per stroke and paint each stroke with its own copy (each copy has its own range). Works in the current build as far as the code goes; whether the filament dialog lets you create duplicates still has to be tried. Automating "new stroke = new copy" is medium work (strokes are not stored, only one state per triangle).
+2. **Repeating A-B-A:** small. Triangle wave on the position, measured in mm instead of layers, one new saved field.
+3. **Model-fixed direction (recommended, medium):** in the slicer's layer planner take the model-space position of each point of the layer (it already has the matrix that includes the instance rotation), split each gradient region of the layer into parallel strips by that position, each strip its own mix (about 13 levels between 0.04 and 0.16 mm), strips become extra "zones" that the slicer's multi-gradient mode already knows how to print. Store the direction when painting, per object. Risks: strips overlap about 0.2 mm at the seams unless clipped, possible nozzle hits against taller neighbours, rotating a single part inside a multi-part object needs the part's own space.
+4. **3 or more colours:** medium, smaller after 3; needs a new saved field (the existing gradient component fields are already used by other mixes).
+5. **Automatic per-stroke ranges:** medium to large (split painted triangles into connected patches).
+Alternative without slicer change: automatically paint bands with fixed mixes (what you did by hand); survives rotation but uses up the 60 mix slots and has the same 20% floor.
+Still to check: the upstream Full Spectrum source (does its "spatial gradient" already use a model-fixed axis?), and a headless slice measurement of strips per layer.
+
+### Research result 3 (prior-art agent on other repos, 2026-12-23; read through a summariser on partly truncated pages, so "none found" means none found in what it read)
+
+- **No repo has a slice-time gradient fixed to the model.** FullSpectrum, Snapmaker's `release_2.5.0`, Bambu Studio and EdgeSlicer's Z gradient all take the position from the layer index or the bed height. The one model-space gradient is EdgeSlicer's **Airbrush** painting tool (github.com/aceRage/EdgeSlicer, AGPL-3.0): it works the ramp out along an axis in the model's own coordinates (the up direction is stored when you paint) and BAKES it into ordinary per-triangle paint using a small "ladder" of mixed colours (default 4 steps) plus blue-noise specks (default 1.0 mm) to hide the steps. So it survives rotation, which is your paint-based idea, and the specks mean few mixes are enough instead of 60. It only looks up existing mixed filaments; creating the ladder colours is left to us.
+- **Per-stroke ranges:** nobody has it. Closest: EdgeSlicer's per-part ramp restart; Snapmaker PR 363 starts the pattern per painted zone (our code already has it in `PrintObjectSlice.cpp` around lines 4195-4260 but it records only the start layer).
+- **Repeating/cyclic gradients:** none found. FullSpectrum drops duplicate colours (A to B to A is impossible there). **Multi-stop (2 to 4 colours with solid widths):** FullSpectrum and Snapmaker `release_2.5.0`; EdgeSlicer up to 8 stops (its PR text says it is based on a third-party patch of unknown licence, so avoid).
+- **Finer ratios than the 20-80% floor:** EdgeSlicer #1371 ("whole-layer deficit round-robin": each layer prints one colour, the ramp averages out over layers; small function `mixed_z_gradient_layer_picks`). Warning from its issue: with a prime tower tool changes doubled (346 to 712) and print time went from about 2 h to 3 h 46 min.
+- All candidates are AGPL-3.0, so code can be copied with notices. Our tree is the old single-file layout; EdgeSlicer still uses our function names (`effective_gradient_heights_for_row`, `build_local_z_plan`), Snapmaker `release_2.5.0` and FullSpectrum renamed things and need an adapter.
+- Known bugs worth knowing: FullSpectrum #111 (a 33/67 blend prints thicker on the minority colour); Snapmaker #717 (gradient prints flat 50/50 unless "Subdivide Mix Layer" and "Full domain" are on); Snapmaker PR #1339 (clamp fix, not compile-tested).
+
+**Resulting plan:** the paint-baking route is now the main line for "fixed to the model": our own gradient tool that bakes any colour ramp (2 or more colours, repeating, per stroke or per part) into paint on a short ladder of mixes with spatial dithering, ported from EdgeSlicer's Airbrush where it fits. That one design covers rotation lock, per-stroke ends and repeats without touching the slicer's layer planner.
+
+## 3. Open decisions
+
+- [x] Repository: private for now. It is built on Snapmaker's git history, so it can later be pushed into a public fork.
+- [ ] Separate app ID and settings folder before going public (see `FORK-PLAN.md`, 7.3)
+- [ ] Remaining Snapmaker cloud contacts (preset sync) to remove or keep
+
+## 4. Known limits right now
+
+- Moonraker upload to the real U1 is not tested on hardware (only a fake server will be).
+- The camera is not announced by the printer's Moonraker; not confirmed whether it can be reached while it is active.
+- The gradient preview range is accurate to about one layer and refreshes when a stroke ends.

@@ -1,3 +1,20 @@
+# Trolli Slicer
+
+A personal fork of [Snapmaker Orca](https://github.com/Snapmaker/OrcaSlicer) 2.4.3 for Linux (Flatpak): no Snapmaker login or cloud screens, plain Moonraker upload, per-plate export, gradient preview, own name and icon. Not affiliated with Snapmaker. AGPL-3.0, like its upstreams; this version was modified in December 2026.
+
+- What changed, what was tested, what is still wrong: [CHANGELOG.md](CHANGELOG.md)
+- Moving your settings between builds: [MIGRATION.md](MIGRATION.md)
+- To-do list and research: [trolli/docs](trolli/docs)
+- Build and test scripts: [trolli/tools](trolli/tools)
+
+Clone with `git clone --recurse-submodules` (the printer profiles are a submodule).
+
+The GitHub Actions workflows from upstream are parked in `.github/workflows-upstream-disabled/` so they do not run on this repository.
+
+Everything below is the upstream README.
+
+---
+
 
 <h1> <p "font-size:200px;"> Snapmaker Orca</p> </h1>
 
