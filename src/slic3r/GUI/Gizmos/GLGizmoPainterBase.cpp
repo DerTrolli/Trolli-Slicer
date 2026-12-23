@@ -134,6 +134,8 @@ void GLGizmoPainterBase::FinalizePaintingStroke(const wxString& actionName)
     m_strokeHasCommittedState = false;
     m_last_mouse_click = Vec2d::Zero();
     _heightRangeLastBottomZ.reset();
+    // also when a tool switch splits a drag: the second half is a stroke of its own
+    m_stroke_start_world.reset();
     m_finishingPaintingInteraction = false;
 }
 
@@ -159,6 +161,7 @@ void GLGizmoPainterBase::ResetPaintingStroke()
     m_strokeHasCommittedState = false;
     m_last_mouse_click = Vec2d::Zero();
     _heightRangeLastBottomZ.reset();
+    m_stroke_start_world.reset();
 }
 
 void GLGizmoPainterBase::CapturePaintingMouse()
@@ -1028,11 +1031,15 @@ bool GLGizmoPainterBase::gizmo_event(SLAGizmoEventType action, const Vec2d& mous
                 m_button_down = action == SLAGizmoEventType::LeftDown ? Button::Left : Button::Right;
                 m_strokeHasCommittedState = false;
                 _heightRangeLastBottomZ.reset();
+                m_stroke_start_world.reset();
             }
 
             const size_t hitMeshIndex = static_cast<size_t>(m_rr.mesh_id);
             const Vec3d worldHit = trafo_matrices[hitMeshIndex] * m_rr.hit.cast<double>();
             const float hitZWorld = static_cast<float>(worldHit.z());
+            if (!m_stroke_start_world)
+                m_stroke_start_world = worldHit;
+            m_stroke_end_world = worldHit;
             // Sweep from the previous event's band to this one so fast drags leave no gaps.
             float zBottomWorld = hitZWorld;
             float zTopWorld = hitZWorld + m_cursor_height;
@@ -1108,6 +1115,7 @@ bool GLGizmoPainterBase::gizmo_event(SLAGizmoEventType action, const Vec2d& mous
                 if (m_button_down == Button::None) {
                     m_button_down = ((action == SLAGizmoEventType::LeftDown) ? Button::Left : Button::Right);
                     m_strokeHasCommittedState = false;
+                    m_stroke_start_world.reset();
                 }
 
             // In case we have no valid hit, we can return. The event will be stopped when
@@ -1120,6 +1128,10 @@ bool GLGizmoPainterBase::gizmo_event(SLAGizmoEventType action, const Vec2d& mous
             }
 
             assert(mesh_idx < int(m_triangle_selectors.size()));
+            // where this stroke began and where it is now (the gradient brush ramps between them)
+            if (!m_stroke_start_world)
+                m_stroke_start_world = trafo_matrices[mesh_idx] * projected_mouse_positions.front().mesh_hit.cast<double>();
+            m_stroke_end_world = trafo_matrices[mesh_idx] * projected_mouse_positions.back().mesh_hit.cast<double>();
             if (pointerTool) {
                 // Rebuild the preview at the click: no move event may have restored it after the last stroke.
                 if (action != SLAGizmoEventType::Dragging)

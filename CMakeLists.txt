@@ -976,6 +976,11 @@ if(SLIC3R_BUILD_SANDBOXES)
     add_subdirectory(sandboxes)
 endif()
 
+# Trolli Slicer: gradient tests that need no download (see trolli/tools/tests/native).
+if(TROLLI_TESTS)
+    add_subdirectory(trolli/tools/tests/native)
+endif()
+
 if(BUILD_TESTS)
     add_subdirectory(tests)
 endif()

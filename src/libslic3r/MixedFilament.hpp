@@ -9,6 +9,9 @@
 #include <cstdint>
 #include <unordered_map>
 #include <utility>
+#include <array>
+
+#include "GradientBake.hpp"
 
 namespace Slic3r {
 
@@ -217,6 +220,25 @@ public:
     // Any mixed filament that contains the removed component is deleted.
     // Remaining component IDs are shifted down to stay aligned with physical IDs.
     void remove_physical_filament(unsigned int deleted_filament_id);
+
+    // Trolli Slicer: the "ladder" rows of the gradient paint tool (see GradientBake.hpp).
+    // ensure_ladder_rows() appends the missing rows for these filament pairs (existing ids never move) and returns in
+    // ids[pair][k-1] the virtual filament id of step k. Returns false and changes nothing if they would not fit under
+    // MAXIMUM_FILAMENT_NUMBER. `added` says whether rows were appended (the caller then has to save and refresh).
+    bool ensure_ladder_rows(const std::vector<std::pair<unsigned int, unsigned int>>&           pairs,
+                            const std::vector<std::string>&                                     filament_colours,
+                            std::vector<std::array<unsigned int, GradientBake::STEPS - 1>>&     ids,
+                            bool&                                                               added);
+    // Lookup only: the same ids as above, 0 for a missing row. Returns true if every row exists.
+    bool find_ladder_rows(const std::vector<std::pair<unsigned int, unsigned int>>&             pairs,
+                          size_t                                                                num_physical,
+                          std::vector<std::array<unsigned int, GradientBake::STEPS - 1>>&       ids) const;
+    static bool is_ladder_row(const MixedFilament& mf) { return mf.ui_mode == GradientBake::LADDER_UI_MODE; }
+    bool        is_ladder(unsigned int filament_id, size_t num_physical) const
+    {
+        const MixedFilament* mf = mixed_filament_from_id(filament_id, num_physical);
+        return mf != nullptr && is_ladder_row(*mf);
+    }
 
     // Add a custom mixed filament.
     void add_custom_filament(unsigned int component_a, unsigned int component_b, int mix_b_percent, const std::vector<std::string> &filament_colours);

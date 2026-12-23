@@ -55,7 +55,15 @@ static std::vector<unsigned int> ui_ordered_filament_ids()
 {
     if (wxGetApp().plater() == nullptr)
         return {};
-    return wxGetApp().plater()->sidebar().get_ui_ordered_filament_ids();
+    std::vector<unsigned int> ids = wxGetApp().plater()->sidebar().get_ui_ordered_filament_ids();
+    // Trolli Slicer: keep the in-between steps of painted gradients out of the filament menus.
+    if (PresetBundle *bundle = wxGetApp().preset_bundle) {
+        const size_t num_physical = bundle->filament_presets.size();
+        ids.erase(std::remove_if(ids.begin(), ids.end(),
+                                 [bundle, num_physical](unsigned int id) { return bundle->mixed_filaments.is_ladder(id, num_physical); }),
+                  ids.end());
+    }
+    return ids;
 }
 
 static wxString filament_menu_item_name(const int filament_id_1based, const int display_filament_id_1based)

@@ -648,6 +648,103 @@ void TriangleSelector::NotifyFullReset()
     OnSelectorMutation(MutationKind::FullReset, -1);
 }
 
+struct TriangleSelector::BakeContext
+{
+    EnforcerBlockerType                                  marker;
+    const std::function<double(const Vec3f &)>          &position_of;
+    const std::function<long long(double)>              &bin_of;
+    const std::function<EnforcerBlockerType(long long)> &state_of_bin;
+    double                                               min_edge_sqr; // world mm
+    Transform3d                                          linear;       // mesh to world without translation
+    size_t                                               splits_left;
+    bool                                                 truncated = false; // ran out of splits somewhere
+};
+
+void TriangleSelector::for_each_leaf_with_state(EnforcerBlockerType state,
+                                                const std::function<void(const Vec3f &, const Vec3f &, const Vec3f &)> &fn) const
+{
+    for (const Triangle &tr : m_triangles)
+        if (tr.valid() && !tr.is_split() && tr.get_state() == state)
+            fn(m_vertices[tr.verts_idxs[0]].v, m_vertices[tr.verts_idxs[1]].v, m_vertices[tr.verts_idxs[2]].v);
+}
+
+bool TriangleSelector::bake_ramp(EnforcerBlockerType                                  marker,
+                                 const Transform3d                                   &mesh_to_world,
+                                 float                                                min_edge_mm,
+                                 const std::function<double(const Vec3f &)>          &position_of,
+                                 const std::function<long long(double)>              &bin_of,
+                                 const std::function<EnforcerBlockerType(long long)> &state_of_bin,
+                                 size_t                                               max_splits)
+{
+    if (m_orig_size_indices == 0)
+        return true;
+    // split_triangle() takes the mesh-to-world scaling and the side length limit from the cursor, so set one up.
+    PrepareSelectionCursor(SinglePointCursor::cursor_factory(m_vertices.front().v, Vec3f::Zero(), 1.f, CursorType::SPHERE,
+                                                            mesh_to_world, ClippingPlane()));
+    set_edge_limit(min_edge_mm * m_cursor->meshUnitsPerMm);
+    m_old_cursor_radius_sqr = 0.f; // the next brush stroke sets its own limit again
+
+    Transform3d linear = mesh_to_world;
+    linear.translation().setZero();
+    BakeContext context{marker, position_of, bin_of, state_of_bin, double(min_edge_mm) * double(min_edge_mm), linear, max_splits};
+    for (int root = 0; root < m_orig_size_indices; ++root)
+        bake_ramp_recursive(root, m_neighbors[root], context);
+    FlushDeferredCleanup();
+    return !context.truncated;
+}
+
+void TriangleSelector::bake_ramp_recursive(int facet_idx, const Vec3i32 &neighbors, BakeContext &context)
+{
+    if (!m_triangles[facet_idx].valid())
+        return;
+
+    if (!m_triangles[facet_idx].is_split()) {
+        if (m_triangles[facet_idx].get_state() != context.marker)
+            return;
+
+        std::array<Vec3f, 3> v;
+        for (int i = 0; i < 3; ++i)
+            v[i] = m_vertices[m_triangles[facet_idx].verts_idxs[i]].v;
+        const double s0    = context.position_of(v[0]);
+        const double s1    = context.position_of(v[1]);
+        const double s2    = context.position_of(v[2]);
+        const double s_min = std::min({s0, s1, s2});
+        const double s_max = std::max({s0, s1, s2});
+        const long long bin_min = context.bin_of(s_min);
+        const long long bin_max = context.bin_of(s_max);
+        const long long bin_mid = context.bin_of((s0 + s1 + s2) / 3.);
+
+        // one colour everywhere, or a face lying flat on a boundary (splitting it would not separate anything)
+        if (bin_min == bin_max || s_max - s_min < 0.02) {
+            SetLeafState(facet_idx, context.state_of_bin(bin_mid), CleanupMode::Deferred);
+            return;
+        }
+        double longest_sqr = 0.;
+        for (int i = 0; i < 3; ++i)
+            longest_sqr = std::max(longest_sqr, (context.linear * (v[(i + 1) % 3] - v[i]).cast<double>()).squaredNorm());
+        if (longest_sqr > context.min_edge_sqr) {
+            // out of splits: the leaf still has to lose the marker, so it takes the colour of its centre
+            if (context.splits_left == 0)
+                context.truncated = true;
+            else {
+                --context.splits_left;
+                split_triangle(facet_idx, neighbors);
+            }
+        }
+        if (!m_triangles[facet_idx].is_split()) {
+            SetLeafState(facet_idx, context.state_of_bin(bin_mid), CleanupMode::Deferred);
+            return;
+        }
+    }
+
+    const int children = m_triangles[facet_idx].number_of_split_sides() + 1;
+    for (int i = 0; i < children; ++i) {
+        // re-read through the index every time: splitting a child may move m_triangles
+        const Vec3i32 child_neighbor = child_neighbors(m_triangles[facet_idx], neighbors, i);
+        bake_ramp_recursive(m_triangles[facet_idx].children[i], child_neighbor, context);
+    }
+}
+
 bool TriangleSelector::PrepareSelectionCursor(std::unique_ptr<Cursor> cursor)
 {
     if (cursor == nullptr)

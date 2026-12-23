@@ -17,6 +17,7 @@
 #include <boost/log/trivial.hpp>
 #include "nlohmann/json.hpp"
 #include "libslic3r/Utils.hpp"
+#include "libslic3r/FilamentRenumberLog.hpp"
 #include "libslic3r/LocalesUtils.hpp"
 #include "libslic3r/Model.hpp"
 #include "libslic3r/Print.hpp"
@@ -1984,6 +1985,18 @@ void apply_batch_match_to_model(const BatchMatchResult& result)
     //      early-continued on non-MODEL_PART, dropping the modifier's colour
     //      (it then fell back to the object's extruder, which itself may have
     //      been remapped — surfacing as "colour reset to extruder 1").
+    // Trolli Slicer: this moves paint and object settings to other filament numbers without an undo step.
+    {
+        std::vector<unsigned int> settings_map(size_t(EnforcerBlockerType::ExtruderMax) + 1);
+        for (size_t i = 0; i < settings_map.size(); ++i)
+            settings_map[i] = static_cast<unsigned int>(i);
+        for (const auto &[from, to] : extruder_remap)
+            if (size_t(from) < settings_map.size())
+                settings_map[size_t(from)] = static_cast<unsigned int>(to);
+        filament_renumber_log().add(state_map, true, FilamentRenumberLog::Settings::None);
+        filament_renumber_log().add(settings_map, false, FilamentRenumberLog::Settings::Extruder);
+    }
+
     for (ModelObject* mo : wxGetApp().model().objects) {
         // Pre-read the object's effective extruder ONCE, before iterating volumes.
         // ModelVolume::extruder_id() falls back to the OBJECT config when a volume

@@ -1229,8 +1229,14 @@ static inline std::vector<std::vector<ExPolygons>> segmentation_top_and_bottom_l
         for (const ModelVolume *mv : print_object.model_object()->volumes)
             if (mv->is_model_part()) {
                 const Transform3d volume_trafo = object_trafo * mv->get_matrix();
+                const ModelVolumeFacetsInfo facets_info = extract_facets_info(*mv);
                 for (size_t extruder_idx = 0; extruder_idx < num_facets_states; ++extruder_idx) {
-                    const indexed_triangle_set painted = extract_facets_info(*mv).facets_annotation.get_facets_strict(*mv, EnforcerBlockerType(extruder_idx));
+                    // Trolli Slicer: a state no triangle is painted with needs no (costly) facet extraction. State 0 is
+                    // the unpainted rest and is not recorded in used_states.
+                    const auto &used_states = facets_info.facets_annotation.get_data().used_states;
+                    if (extruder_idx > 0 && extruder_idx < used_states.size() && !used_states[extruder_idx])
+                        continue;
+                    const indexed_triangle_set painted = facets_info.facets_annotation.get_facets_strict(*mv, EnforcerBlockerType(extruder_idx));
 #ifdef MM_SEGMENTATION_DEBUG_TOP_BOTTOM
                     {
                         static int iRun = 0;
@@ -2052,6 +2058,9 @@ std::vector<std::vector<ExPolygons>> segmentation_by_painting(const PrintObject 
         tbb::parallel_for(tbb::blocked_range<size_t>(1, num_facets_states), [&mv, &print_object, &facets_info, &layers, &edge_grids, &painted_lines, &painted_lines_mutex, &input_expolygons, &throw_on_cancel_callback](const tbb::blocked_range<size_t> &range) {
             for (size_t extruder_idx = range.begin(); extruder_idx < range.end(); ++extruder_idx) {
                 throw_on_cancel_callback();
+                const auto &used_states = facets_info.facets_annotation.get_data().used_states;
+                if (extruder_idx < used_states.size() && !used_states[extruder_idx])
+                    continue;
                 const indexed_triangle_set custom_facets = facets_info.facets_annotation.get_facets(*mv, EnforcerBlockerType(extruder_idx));
                 if (!mv->is_model_part() || custom_facets.indices.empty())
                     continue;

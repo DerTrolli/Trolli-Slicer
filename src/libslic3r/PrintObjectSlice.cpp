@@ -4211,7 +4211,9 @@ static inline void apply_mm_segmentation(PrintObject &print_object, std::vector<
 
             for (size_t channel_idx = 1; channel_idx < num_channels; ++channel_idx) {
                 const unsigned int channel_id = segmentation_channel_filament_id(channel_idx);
-                if (!mixed_mgr.is_mixed(channel_id, num_physical))
+                // Trolli Slicer: gradient ladder rows keep counting layers from the bottom of the object (no entry
+                // here means "use layer_id" below), so that a band shorter than the pattern still prints its share.
+                if (!mixed_mgr.is_mixed(channel_id, num_physical) || mixed_mgr.is_ladder(channel_id, num_physical))
                     continue;
 
                 const ExPolygons &state_masks = segmentation[layer_id][channel_idx];

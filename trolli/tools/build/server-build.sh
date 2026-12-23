@@ -7,7 +7,8 @@
 #   pristine/               copy of cmake/ and deps/ (only the dependency module reads it, so code edits keep its cache)
 #
 #   server-build.sh test    # only check that flatpak-builder works inside the container
-#   server-build.sh build   # full build -> $BASE/out/trolli-slicer.flatpak
+#   server-build.sh compile # compile and run the gradient tests only, nothing is packaged
+#   server-build.sh build   # full build -> $BASE/out/trolli-slicer.flatpak (the gradient tests run on the way)
 # Tune with JOBS, MAKEJ, MEM, CPUS (10 parallel compiles ran out of memory at 24 GB).
 set -euo pipefail
 
@@ -59,6 +60,14 @@ if use_resume == "1":
 b1 = '--target Snapmaker_Orca -j"${FLATPAK_BUILDER_N_JOBS:-4}"'
 b2 = '--target install -j"${FLATPAK_BUILDER_N_JOBS:-4}"'
 assert t.count(b1) == 1 and t.count(b2) == 1
+# the gradient tests are built and run right after the program; a failing test stops the build
+line = next(l for l in t.splitlines() if b1 in l)
+indent = line[:len(line) - len(line.lstrip())]
+tests = (f"{indent}CXXFLAGS=-std=gnu++20 cmake --build build_flatpak --target trolli_gradient_tests -j{makej}\n"
+         f"{indent}./build_flatpak/trolli_tests/trolli_gradient_tests\n")
+t = t.replace(line + "\n", line + "\n" + tests)
+assert t.count("-DBUILD_TESTS=OFF") == 1
+t = t.replace("-DBUILD_TESTS=OFF", "-DBUILD_TESTS=OFF -DTROLLI_TESTS=ON")
 t = t.replace(b1, f"--target Snapmaker_Orca -j{makej} -- -k").replace(b2, f"--target install -j{makej}")
 open(dst, "w", encoding="utf-8").write(t)
 PY
@@ -68,6 +77,12 @@ RUN=(podman run --rm --name orca-build --privileged --cpus="$CPUS" --cpu-shares=
 
 if [ "$MODE" = test ]; then
   "${RUN[@]}" bash -c 'flatpak --version; flatpak-builder --version; flatpak remotes; flatpak list --columns=application,branch | grep -E "gnome.(Platform|Sdk)"; nproc'
+  exit 0
+fi
+
+if [ "$MODE" = compile ]; then
+  "${RUN[@]}" bash -c "nice -n 10 flatpak-builder --jobs=$JOBS --disable-rofiles-fuse --force-clean --keep-build-dirs --build-only \
+    --state-dir=/work/state /work/build-dir /work/snapmaker-orca-linux/scripts/flatpak/custom-build.yml"
   exit 0
 fi
 

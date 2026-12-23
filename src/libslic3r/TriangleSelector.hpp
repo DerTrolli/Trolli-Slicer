@@ -7,6 +7,7 @@
 #include <array>
 #include <cfloat>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <utility>
@@ -435,6 +436,21 @@ public:
     void remap_triangle_state(const EnforcerBlockerStateMap& state_map);
 
 
+    // Trolli Slicer, gradient paint: calls fn with the corners (mesh coordinates) of every leaf painted `state`.
+    void for_each_leaf_with_state(EnforcerBlockerType state, const std::function<void(const Vec3f &, const Vec3f &, const Vec3f &)> &fn) const;
+    // Gradient paint: repaints every leaf painted `marker`. position_of() is the place along the ramp (mm) of a mesh
+    // point and must be linear in the point; bin_of() must never decrease with position. A leaf whose corners share a
+    // bin gets state_of_bin(bin); other leaves are split until no side is longer than min_edge_mm and then take the
+    // bin of their centre. No marker leaf is left afterwards. Returns false if max_splits ran out, so that some
+    // leaves took the bin of their centre while still large.
+    bool bake_ramp(EnforcerBlockerType                                  marker,
+                   const Transform3d                                   &mesh_to_world,
+                   float                                                min_edge_mm,
+                   const std::function<double(const Vec3f &)>          &position_of,
+                   const std::function<long long(double)>              &bin_of,
+                   const std::function<EnforcerBlockerType(long long)> &state_of_bin,
+                   size_t                                               max_splits);
+
     // Store the division trees in compact form (a long stream of bits for each triangle of the original mesh).
     // First vector contains pairs of (triangle index, first bit in the second vector).
     TriangleSplittingData serialize() const;
@@ -581,6 +597,8 @@ protected:
     // Private functions:
 private:
     bool PrepareSelectionCursor(std::unique_ptr<Cursor> cursor);
+    struct BakeContext;
+    void bake_ramp_recursive(int facet_idx, const Vec3i32 &neighbors, BakeContext &context);
     bool SetLeafStateWithoutCleanup(int triangleIndex, EnforcerBlockerType state, int* sourceTriangle = nullptr);
     //Returns true when every valid leaf in the subtree already carries the given state.
     bool SubtreeAllLeavesHaveState(int triangleIndex, EnforcerBlockerType state) const;

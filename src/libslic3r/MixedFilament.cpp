@@ -582,7 +582,7 @@ static bool parse_row_definition(const std::string &row,
         if ((tok[0] == 'c' || tok[0] == 'C') && tok.size() >= 3 && (tok[1] == 'm' || tok[1] == 'M')) {
             int v = cm_mode;
             if (parse_int_token(tok.substr(2), v))
-                cm_mode = std::clamp(v, -1, 3);
+                cm_mode = std::clamp(v, -1, GradientBake::LADDER_UI_MODE);
             continue;
         }
         if (tok[0] == 'r' || tok[0] == 'R') {
@@ -1798,6 +1798,18 @@ void MixedFilamentManager::remove_physical_filament(unsigned int deleted_filamen
     filtered.reserve(m_mixed.size());
     for (MixedFilament mf : m_mixed) {
 
+        // Trolli Slicer: the "1"/"2" of a ladder pattern mean component_a/component_b, so only those two move.
+        if (is_ladder_row(mf)) {
+            if (mf.component_a == deleted_filament_id || mf.component_b == deleted_filament_id)
+                continue;
+            if (mf.component_a > deleted_filament_id)
+                --mf.component_a;
+            if (mf.component_b > deleted_filament_id)
+                --mf.component_b;
+            filtered.emplace_back(std::move(mf));
+            continue;
+        }
+
         // ---- 1. manual_pattern ----
         bool uses_deleted_in_pattern = false;
         const std::string norm = normalize_manual_pattern(mf.manual_pattern);
@@ -2042,6 +2054,87 @@ void MixedFilamentManager::add_batch_custom_filaments(
     }
 
     refresh_display_colors(filament_colours);
+}
+
+bool MixedFilamentManager::find_ladder_rows(const std::vector<std::pair<unsigned int, unsigned int>>&       pairs,
+                                            size_t                                                          num_physical,
+                                            std::vector<std::array<unsigned int, GradientBake::STEPS - 1>>& ids) const
+{
+    ids.assign(pairs.size(), {});
+    // called for every mouse event while painting, so the patterns are built only once
+    static const std::array<std::string, GradientBake::STEPS - 1> patterns = [] {
+        std::array<std::string, GradientBake::STEPS - 1> all;
+        for (int k = 1; k < GradientBake::STEPS; ++k)
+            all[size_t(k - 1)] = GradientBake::ladder_pattern(k);
+        return all;
+    }();
+    unsigned int id = static_cast<unsigned int>(num_physical);
+    for (const MixedFilament &mf : m_mixed) {
+        if (!mf.enabled || mf.deleted)
+            continue;
+        ++id;
+        if (!is_ladder_row(mf))
+            continue;
+        for (size_t p = 0; p < pairs.size(); ++p) {
+            if (mf.component_a != pairs[p].first || mf.component_b != pairs[p].second)
+                continue;
+            for (int k = 1; k < GradientBake::STEPS; ++k)
+                if (ids[p][size_t(k - 1)] == 0 && mf.manual_pattern == patterns[size_t(k - 1)])
+                    ids[p][size_t(k - 1)] = id;
+        }
+    }
+    for (const auto &steps : ids)
+        if (std::find(steps.begin(), steps.end(), 0u) != steps.end())
+            return false;
+    return true;
+}
+
+bool MixedFilamentManager::ensure_ladder_rows(const std::vector<std::pair<unsigned int, unsigned int>>&       pairs,
+                                              const std::vector<std::string>&                                 filament_colours,
+                                              std::vector<std::array<unsigned int, GradientBake::STEPS - 1>>& ids,
+                                              bool&                                                           added)
+{
+    added = false;
+    ids.assign(pairs.size(), {});
+    const size_t n = filament_colours.size();
+    for (const auto &pair : pairs)
+        if (pair.first < 1 || pair.second > n || pair.first >= pair.second)
+            return false;
+
+    find_ladder_rows(pairs, n, ids);
+
+    std::vector<MixedFilamentBatchEntry> missing;
+    for (size_t p = 0; p < pairs.size(); ++p)
+        for (int k = 1; k < GradientBake::STEPS; ++k) {
+            if (ids[p][size_t(k - 1)] != 0)
+                continue;
+            MixedFilamentBatchEntry entry;
+            entry.component_a       = pairs[p].first;
+            entry.component_b       = pairs[p].second;
+            entry.manual_pattern    = GradientBake::ladder_pattern(k);
+            entry.mix_b_percent     = (100 * k + GradientBake::STEPS / 2) / GradientBake::STEPS;
+            entry.distribution_mode = int(MixedFilament::Simple);
+            entry.gradient_enabled  = false;
+            missing.emplace_back(std::move(entry));
+        }
+
+    if (total_filaments(n) + missing.size() > size_t(MAXIMUM_FILAMENT_NUMBER))
+        return false;
+
+    if (!missing.empty()) {
+        const size_t first_new = m_mixed.size();
+        add_batch_custom_filaments(missing, filament_colours, nullptr);
+        if (m_mixed.size() != first_new + missing.size()) {
+            m_mixed.resize(first_new);
+            return false;
+        }
+        for (size_t i = first_new; i < m_mixed.size(); ++i)
+            m_mixed[i].ui_mode = GradientBake::LADDER_UI_MODE;
+        refresh_display_colors(filament_colours);
+        added = true;
+    }
+
+    return find_ladder_rows(pairs, n, ids);
 }
 
 // --------------------------------------------------------------------------

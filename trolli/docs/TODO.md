@@ -2,7 +2,18 @@
 
 Last updated 2026-12-23. The source now lives in this private repository.
 
-## 1. Current state (0.1.5)
+## 1. Current state
+
+Installed: 0.2.0 (gradient brush), built and tested headless; see `CHANGELOG.md`.
+
+### 0.2.0: still open
+
+- [ ] First print on the real printer (a small part: a 20 mm cube with three colours was estimated at about 2 h, most filament going into the prime tower)
+- [ ] Not tried by hand in the program: the directions "left-right" and "front-back", "Replace with STL" with an identical mesh, "Reload from disk", merging filaments, batch colour match
+- [ ] Cut print time: fewer tool changes and a smaller prime tower for gradients
+- [ ] After the batch colour match, undo can put an object with the default filament back on filament 1
+
+### Done up to 0.1.5
 
 - [x] Dark splash, update checker (inactive: it needs a public release URL), gradient preview, plate-name file names
 - [x] Device tab (printer's own web page, retries after a failed load), send plate / send all plates / export G-code / export each plate
@@ -13,7 +24,9 @@ Last updated 2026-12-23. The source now lives in this private repository.
 
 ## 2. Gradient v2 (next, in this order)
 
-Today: the gradient runs from the lowest to the highest painted layer of that gradient filament over ALL strokes (gaps filled), and the ratio depends on the layer height above the bed, not on the model's own orientation.
+The older gradient filament (colour-mix panel, unchanged): it runs from the lowest to the highest painted layer of that gradient filament over ALL strokes (gaps filled), and the ratio depends on the layer height above the bed, not on the model's own orientation.
+
+0.2.0 takes the paint route (C) with a gradient brush. A to D are built (see section 1); they stay unticked until a real print confirms them. The descriptions below are the planning notes from before the code was written; what differs: 7 fixed shades per colour pair made by alternating whole layers, no blue-noise specks.
 
 - [ ] **A. Each stroke its own start and end.** A stroke = one connected painted region in 3D. Each gets its own ramp. Idea: treat every stroke as its own temporary copy of the gradient row (the slicer already gives rows their own sublayer heights when several are active in one layer). Option to keep the old shared ramp. Preview must show it.
 - [ ] **B. Several colours and repeating ("circular") gradients.** Colour list (2 or more), "go back to the first colour", repeat height in mm (blue-red-blue every 10 mm, magenta-cyan-yellow rainbow). The slicer already mixes N colours per layer for other mixed filaments; the preview already has a multi-point colour ramp.
@@ -70,4 +83,5 @@ Still to check: the upstream Full Spectrum source (does its "spatial gradient" a
 
 - Moonraker upload to the real U1 is not tested on hardware (only a fake server will be).
 - The camera is not announced by the printer's Moonraker; not confirmed whether it can be reached while it is active.
-- The gradient preview range is accurate to about one layer and refreshes when a stroke ends.
+- The gradient preview range (older gradient filament) is accurate to about one layer and refreshes when a stroke ends.
+- Gradient brush: flat tops and bottoms show a hard colour edge; layers in a gradient need two tools (longer prints); a painted gradient is changed by repainting, not by editing; short gradients look coarser; each colour pair uses 7 of the 64 filament slots; not tried on the real printer.

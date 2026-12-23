@@ -541,6 +541,12 @@ static std::vector<unsigned int> get_ui_ordered_filament_ids(Plater *plater, siz
     std::vector<unsigned int> sanitized_ids;
     sanitized_ids.reserve(total_filaments);
     std::vector<bool> used(total_filaments + 1, false);
+    // Trolli Slicer: keep the in-between steps of painted gradients out of the object filament buttons and shortcuts.
+    if (PresetBundle *bundle = wxGetApp().preset_bundle) {
+        const size_t num_physical = bundle->filament_presets.size();
+        for (unsigned int filament_id = 1; filament_id <= total_filaments; ++filament_id)
+            used[filament_id] = bundle->mixed_filaments.is_ladder(filament_id, num_physical);
+    }
     for (const unsigned int filament_id : ordered_ids) {
         if (filament_id == 0 || filament_id > total_filaments || used[filament_id])
             continue;

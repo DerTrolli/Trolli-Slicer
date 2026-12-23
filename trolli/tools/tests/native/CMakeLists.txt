@@ -1,0 +1,20 @@
+# Trolli Slicer: tests/libslic3r/test_gradient_bake.cpp without Catch2 (-DTROLLI_TESTS=ON).
+find_package(JPEG REQUIRED)
+find_package(PNG REQUIRED)
+find_package(ZLIB REQUIRED)
+find_package(libnoise REQUIRED)
+
+add_executable(trolli_gradient_tests
+    main.cpp
+    ${CMAKE_SOURCE_DIR}/tests/libslic3r/test_gradient_bake.cpp
+    ${CMAKE_SOURCE_DIR}/tests/libslic3r/test_filament_renumber_log.cpp
+    ${CMAKE_SOURCE_DIR}/tests/nanosvg_impl.cpp)
+target_include_directories(trolli_gradient_tests PRIVATE mini_catch)
+if (UNIX AND NOT APPLE)
+    target_link_options(trolli_gradient_tests PRIVATE "-Wl,--no-as-needed")
+endif()
+# same libraries as the Catch2 test programs (tests/CMakeLists.txt)
+target_link_libraries(trolli_gradient_tests PRIVATE
+    libslic3r boost_libs Boost::log TBB::tbb TBB::tbbmalloc OpenSSL::Crypto clipper qhull mcut glu-libtess
+    JPEG::JPEG PNG::PNG ZLIB::ZLIB noise::noise qoi semver libslic3r_cgal ${EXPAT_LIBRARIES} ${OCCT_LIBS} ${FREETYPE_LIBRARIES})
+set_target_properties(trolli_gradient_tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/trolli_tests)

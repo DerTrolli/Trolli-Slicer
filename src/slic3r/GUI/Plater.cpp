@@ -101,6 +101,7 @@
 #include "libslic3r/SLAPrint.hpp"
 #include "libslic3r/Utils.hpp"
 #include "libslic3r/PresetBundle.hpp"
+#include "libslic3r/FilamentRenumberLog.hpp"
 #include "libslic3r/Preset.hpp"
 #include "libslic3r/PresetFlowVariant.hpp"
 #include "libslic3r/ClipperUtils.hpp"
@@ -2729,6 +2730,7 @@ Sidebar::Sidebar(Plater *parent)
                         continue;  // stays NONE: deleted/expired row, config falls back to default
                     batch_state_map[i] = EnforcerBlockerType(mapped);
                 }
+                filament_renumber_log().add(batch_state_map, false, FilamentRenumberLog::Settings::Extruder);
                 auto remap_config_extruder = [&batch_state_map](ModelConfig& cfg) {
                     if (!cfg.has("extruder"))
                         return;
@@ -6590,14 +6592,25 @@ void Sidebar::init_color_mix_panel(wxWindow* parent, wxSizer* sizer)
 
         auto& mgr = pb->mixed_filaments;
         auto& mfs = mgr.mixed_filaments();
+        const std::vector<MixedFilament> old_mixed = mfs;
+        size_t deleted_idx = size_t(-1);
         for (int i = static_cast<int>(mfs.size()) - 1; i >= 0; --i) {
-            if (mfs[i].custom && !mfs[i].deleted) {
+            // Trolli Slicer: never delete a painted gradient's step rows from here (hidden in the list, and deleting
+            // without a paint remap would erase the paint).
+            if (mfs[i].custom && !mfs[i].deleted && !MixedFilamentManager::is_ladder_row(mfs[i])) {
                 mfs[i].deleted = true;
+                mfs[i].enabled = false;
+                deleted_idx = size_t(i);
                 break;
             }
         }
         if (auto* opt = pb->project_config.option<ConfigOptionString>("mixed_filament_definitions"))
             opt->value = mgr.serialize_custom_entries();
+        // Trolli Slicer: rows after the deleted one (gradient steps) move down by one id, so painting must follow.
+        if (deleted_idx != size_t(-1)) {
+            const size_t num_physical = pb->filament_presets.size();
+            pb->update_mixed_filament_id_remap(old_mixed, num_physical, num_physical, deleted_idx);
+        }
         wxGetApp().plater()->post_slice_state_change_update();
         wxGetApp().plater()->on_filaments_change(p->combos_filament.size());
         update_color_mix_panel();
@@ -6667,9 +6680,10 @@ void Sidebar::update_color_mix_panel()
     preset_bundle->mixed_filaments.set_display_context(display_context);
 
     auto& mfs = preset_bundle->mixed_filaments.mixed_filaments();
+    // Trolli Slicer: the in-between steps of painted gradients are managed by the paint tool and not listed here.
     bool any_visible = false;
     for (const MixedFilament& mf : mfs)
-        if (!mf.deleted) { any_visible = true; break; }
+        if (!mf.deleted && !MixedFilamentManager::is_ladder_row(mf)) { any_visible = true; break; }
 
     if (!any_visible) {
         p->m_scrolled_color_mix->Hide();
@@ -6689,10 +6703,15 @@ void Sidebar::update_color_mix_panel()
     grid_sizer->Add(col0, 1, wxEXPAND);
     grid_sizer->Add(col1, 1, wxEXPAND);
 
-    int visible_idx = 0;
+    int visible_idx = 0; // position among all rows that have a virtual id
+    int shown_idx   = 0; // position in the two-column list
     for (size_t i = 0; i < mfs.size(); ++i) {
         MixedFilament& mf = mfs[i];
         if (mf.deleted) continue;
+        if (MixedFilamentManager::is_ladder_row(mf)) {
+            ++visible_idx; // hidden, but it still takes its virtual id
+            continue;
+        }
 
         const std::string synced_color = compute_mixed_filament_display_color(mf, display_context);
         if (mf.display_color != synced_color)
@@ -6938,8 +6957,8 @@ void Sidebar::update_color_mix_panel()
             for (size_t j = 0; j < total_mixed; ++j) {
                 if (mfs_for_menu[j].deleted) continue;
                 
-                // Skip self (compare by visible index)
-                if (target_visible_idx == visible_idx) {
+                // Skip self (compare by visible index) and hidden gradient steps
+                if (target_visible_idx == visible_idx || MixedFilamentManager::is_ladder_row(mfs_for_menu[j])) {
                     target_visible_idx++;
                     continue;
                 }
@@ -7006,20 +7025,21 @@ void Sidebar::update_color_mix_panel()
 
         auto* cell = new wxBoxSizer(wxHORIZONTAL);
         // Match physical filament asymmetric layout: left column gets left spacer, right doesn't
-        if (visible_idx % 2 == 0)
+        if (shown_idx % 2 == 0)
             cell->AddSpacer(FromDIP(SidebarProps::ContentMargin()));
         cell->Add(badge,    0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(SidebarProps::ElementSpacing()) - FromDIP(2));
         cell->Add(name_panel, 1, wxEXPAND | wxALL, FromDIP(2));
         cell->Add(menu_btn, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(SidebarProps::ElementSpacing()) - FromDIP(2));
         cell->AddSpacer(FromDIP(SidebarProps::ContentMargin()));
 
-        (visible_idx % 2 == 0 ? col0 : col1)->Add(cell, 0, wxEXPAND | wxBOTTOM, FromDIP(4));
+        (shown_idx % 2 == 0 ? col0 : col1)->Add(cell, 0, wxEXPAND | wxBOTTOM, FromDIP(4));
 
         ++visible_idx;
+        ++shown_idx;
     }
 
     // If odd count, pad right column so left column doesn't stretch
-    if (visible_idx % 2 == 1)
+    if (shown_idx % 2 == 1)
         col1->AddStretchSpacer(1);
 
     // Wrap grid in vertical sizer for padding, then set as panel sizer (matches physical structure)
@@ -7030,7 +7050,7 @@ void Sidebar::update_color_mix_panel()
 
     // Dynamic height: grow with rows up to 3, only cap when > 3 rows
     const wxSize content_best = p->m_panel_color_mix_content->GetBestSize();
-    const int row_count = (visible_idx + 1) / 2; // rows (2 columns)
+    const int row_count = (shown_idx + 1) / 2; // rows (2 columns)
     const int desired_h = row_count > 3
         ? (content_best.GetHeight() / row_count) * 3
         : content_best.GetHeight();
@@ -8336,6 +8356,7 @@ void Sidebar::change_filament(size_t from_id, size_t to_id)
             
             const auto& mfs = pb.mixed_filaments.mixed_filaments();
             size_t visible_idx = 0;
+            bool   gradient_steps = false;
             for (size_t j = 0; j < mfs.size(); ++j) {
                 if (mfs[j].deleted) continue;
                 
@@ -8343,7 +8364,9 @@ void Sidebar::change_filament(size_t from_id, size_t to_id)
                 bool is_dependent = std::find(dependent_mixed_indices.begin(), dependent_mixed_indices.end(), j) 
                                    != dependent_mixed_indices.end();
                 
-                if (is_dependent) {
+                if (is_dependent && MixedFilamentManager::is_ladder_row(mfs[j]))
+                    gradient_steps = true; // Trolli Slicer: hidden rows, mentioned once below
+                else if (is_dependent) {
                     const int virtual_id = static_cast<int>(num_physical) + visible_idx + 1;
                     msg += wxString::Format(_L("• Mixed Filament %d\n"), virtual_id);
                 }
@@ -8351,6 +8374,9 @@ void Sidebar::change_filament(size_t from_id, size_t to_id)
                 visible_idx++;
             }
             
+            if (gradient_steps)
+                msg += _L("• Painted gradients that use this filament\n");
+
             msg += _L("\nMerging this filament will invalidate these mixed filament configurations. Continue?");
 
             MessageDialog dlg(wxGetApp().plater(), msg, _L("Warning"), wxOK | wxCANCEL | wxICON_WARNING);
@@ -8495,6 +8521,7 @@ void Sidebar::delete_filament(size_t filament_id, int replace_filament_id,
 
             const auto& mfs = pb.mixed_filaments.mixed_filaments();
             size_t visible_idx = 0;
+            bool   gradient_steps = false;
             for (size_t j = 0; j < mfs.size(); ++j) {
                 if (mfs[j].deleted) continue;
 
@@ -8502,13 +8529,18 @@ void Sidebar::delete_filament(size_t filament_id, int replace_filament_id,
                 bool is_dependent = std::find(dependent_mixed_indices.begin(), dependent_mixed_indices.end(), j)
                                    != dependent_mixed_indices.end();
 
-                if (is_dependent) {
+                if (is_dependent && MixedFilamentManager::is_ladder_row(mfs[j]))
+                    gradient_steps = true; // Trolli Slicer: hidden rows, mentioned once below
+                else if (is_dependent) {
                     const int virtual_id = static_cast<int>(num_physical) + visible_idx + 1;
                     msg += wxString::Format(_L("• Mixed Filament %d\n"), virtual_id);
                 }
 
                 visible_idx++;
             }
+
+            if (gradient_steps)
+                msg += _L("• Painted gradients that use this filament\n");
 
             msg += _L("\nDeleting this filament will invalidate these mixed filament configurations. Continue?");
 
@@ -8725,6 +8757,14 @@ void Sidebar::cleanup_unused_filaments_after_batch_match(const BatchMatchResult 
             guard_config_ref(lr.second);
     }
 
+    // Trolli Slicer: keep prepared gradient steps.
+    {
+        const size_t total = pb->mixed_filaments.total_filaments(num_physical);
+        for (size_t id = num_physical + 1; id <= total; ++id)
+            if (pb->mixed_filaments.is_ladder(unsigned(id), num_physical))
+                kept_mixed.push_back(static_cast<unsigned int>(id));
+    }
+
     RedundantFilamentSet red = compute_redundant_filaments(
         num_physical, kept_physical, kept_mixed,
         pb->mixed_filaments.mixed_filaments());
@@ -8875,6 +8915,7 @@ void Sidebar::cleanup_unused_filaments_after_batch_match(const BatchMatchResult 
                     else
                         state_map[i] = EnforcerBlockerType(mapped);
                 }
+                filament_renumber_log().add(state_map, true, FilamentRenumberLog::Settings::None);
                 for (ModelObject* mo : wxGetApp().model().objects)
                     for (ModelVolume* mv : mo->volumes)
                         if (mv->type() == ModelVolumeType::MODEL_PART)
@@ -8967,6 +9008,8 @@ void Sidebar::cleanup_unused_filaments_after_batch_match(const BatchMatchResult 
             for (ModelVolume* mv : mo->volumes)
                 if (mv->type() == ModelVolumeType::MODEL_PART)
                     mv->remap_extruder_ids(t3_total, state_map);
+        filament_renumber_log().add(state_map, true, FilamentRenumberLog::Settings::None);
+        filament_renumber_log().add(mixed_deletion_remap, false, FilamentRenumberLog::Settings::Extruder);
 
         // Config "extruder" references (object/volume/layer) must follow the same
         // remap as painting — remap_extruder_ids above touches triangle data only,
@@ -9515,6 +9558,15 @@ void Sidebar::continue_sync_filament_dialog(bool got_machine_info, const std::st
             }
             if (auto* opt = preset_bundle->project_config.option<ConfigOptionString>("mixed_filament_definitions"))
                 opt->value = preset_bundle->mixed_filaments.serialize_custom_entries();
+
+            // Trolli Slicer: with the same number of filaments there is no remap, on_filaments_change only clips the
+            // paint on the deleted mixes. Note that for undo/redo, or a later mix would take over the restored paint.
+            if (preset_bundle->last_filament_id_remap().empty()) {
+                std::vector<unsigned int> gone(size_t(EnforcerBlockerType::ExtruderMax) + 1, 0);
+                for (size_t id = 1; id <= effective_size && id < gone.size(); ++id)
+                    gone[id] = static_cast<unsigned int>(id);
+                filament_renumber_log().add(gone, true, FilamentRenumberLog::Settings::None);
+            }
         }
 
         const size_t num_filaments = effective_size;
@@ -14060,6 +14112,31 @@ void Plater::priv::update_sla_scene()
     this->update_restart_background_process(true, true);
 }
 
+// Paint (supports, seam, colors, fuzzy skin) is stored by triangle number, so it only fits a new mesh
+// with the same triangle list and vertex positions.
+static bool has_same_triangles(const ModelVolume& old_volume, const ModelVolume& new_volume)
+{
+    const indexed_triangle_set& old_its = old_volume.mesh().its;
+    const indexed_triangle_set& new_its = new_volume.mesh().its;
+    // The tolerance covers the rounding left by re-centering a mesh that was exported at another position.
+    return old_its.indices == new_its.indices &&
+           std::equal(old_its.vertices.begin(), old_its.vertices.end(), new_its.vertices.begin(), new_its.vertices.end(),
+                      [](const stl_vertex& a, const stl_vertex& b) { return (a - b).cwiseAbs().maxCoeff() <= float(EPSILON); });
+}
+
+static void notify_paint_dropped(const ModelVolume& old_volume, NotificationManager& notification_manager)
+{
+    if (old_volume.supported_facets.empty() && old_volume.seam_facets.empty() &&
+        old_volume.mmu_segmentation_facets.empty() && old_volume.fuzzy_skin_facets.empty())
+        return;
+
+    notification_manager.push_notification(
+        NotificationType::CustomSupportsAndSeamRemovedAfterRepair,
+        NotificationManager::NotificationLevel::WarningNotificationLevel,
+        _u8L("Painted supports, seams, colors and fuzzy skin were removed because the new mesh has different triangles. "
+             "Use Undo to get them back."));
+}
+
 bool Plater::priv::replace_volume_with_stl(int object_idx, int volume_idx, const fs::path& new_path, const std::string& snapshot)
 {
     const std::string path = new_path.string();
@@ -14111,10 +14188,14 @@ bool Plater::priv::replace_volume_with_stl(int object_idx, int volume_idx, const
         new_volume->convert_from_imperial_units();
     else if (old_volume->source.is_converted_from_meters)
         new_volume->convert_from_meters();
-    new_volume->supported_facets.assign(old_volume->supported_facets);
-    new_volume->seam_facets.assign(old_volume->seam_facets);
-    new_volume->mmu_segmentation_facets.assign(old_volume->mmu_segmentation_facets);
-    new_volume->fuzzy_skin_facets.assign(old_volume->fuzzy_skin_facets);
+    // Compare after the unit conversion above, the old mesh is already scaled.
+    if (has_same_triangles(*old_volume, *new_volume)) {
+        new_volume->supported_facets.assign(old_volume->supported_facets);
+        new_volume->seam_facets.assign(old_volume->seam_facets);
+        new_volume->mmu_segmentation_facets.assign(old_volume->mmu_segmentation_facets);
+        new_volume->fuzzy_skin_facets.assign(old_volume->fuzzy_skin_facets);
+    } else
+        notify_paint_dropped(*old_volume, *notification_manager);
     std::swap(old_model_object->volumes[volume_idx], old_model_object->volumes.back());
     old_model_object->delete_volume(old_model_object->volumes.size() - 1);
     if (!sinking)
@@ -14518,6 +14599,18 @@ void Plater::priv::reload_from_disk()
                     new_volume->convert_from_imperial_units();
                 else if (old_volume->source.is_converted_from_meters)
                     new_volume->convert_from_meters();
+                if (has_same_triangles(*old_volume, *new_volume)) {
+                    // Paint that the reloaded file brings along takes precedence.
+                    if (new_volume->supported_facets.empty())
+                        new_volume->supported_facets.assign(old_volume->supported_facets);
+                    if (new_volume->seam_facets.empty())
+                        new_volume->seam_facets.assign(old_volume->seam_facets);
+                    if (new_volume->mmu_segmentation_facets.empty())
+                        new_volume->mmu_segmentation_facets.assign(old_volume->mmu_segmentation_facets);
+                    if (new_volume->fuzzy_skin_facets.empty())
+                        new_volume->fuzzy_skin_facets.assign(old_volume->fuzzy_skin_facets);
+                } else
+                    notify_paint_dropped(*old_volume, *notification_manager);
                 std::swap(old_model_object->volumes[vol_idx], old_model_object->volumes.back());
                 old_model_object->delete_volume(old_model_object->volumes.size() - 1);
                 if (!sinking) old_model_object->ensure_on_bed();
@@ -17279,6 +17372,58 @@ int Plater::priv::get_active_snapshot_index()
     return it - ss_stack.begin();
 }
 
+// Trolli Slicer: paint and object settings hold filament numbers. Deleting or merging filaments renumbers them without
+// an undo step, so a model brought back by undo or redo goes through the renumberings it has not seen.
+static void renumber_restored_filaments(size_t seen, Model &model)
+{
+    const FilamentRenumberLog &log    = filament_renumber_log();
+    const PresetBundle        *bundle = wxGetApp().preset_bundle;
+    if (bundle == nullptr || seen >= log.size())
+        return;
+
+    const size_t                    max_id   = size_t(EnforcerBlockerType::ExtruderMax);
+    const std::vector<unsigned int> paint    = log.paint_since(seen, max_id);
+    const std::vector<unsigned int> extruder = log.extruder_since(seen, max_id);
+    const std::vector<unsigned int> features = log.features_since(seen, max_id);
+
+    EnforcerBlockerStateMap state_map;
+    for (size_t i = 0; i < state_map.size(); ++i)
+        state_map[i] = EnforcerBlockerType(i < paint.size() ? paint[i] : i);
+    const size_t total = bundle->mixed_filaments.total_filaments(bundle->filament_presets.size());
+
+    auto renumber_settings = [&extruder, &features](ModelConfig &config) {
+        if (!extruder.empty() && config.has("extruder")) {
+            const int old_id = config.extruder();
+            if (old_id > 0 && size_t(old_id) < extruder.size() && extruder[old_id] != unsigned(old_id))
+                config.set("extruder", int(extruder[old_id]));
+        }
+        if (features.empty())
+            return;
+        for (const std::string &key : mixed_filament_feature_keys()) {
+            if (!config.has(key))
+                continue;
+            const int old_id = config.opt_int(key);
+            if (old_id <= 0 || size_t(old_id) >= features.size() || features[old_id] == unsigned(old_id))
+                continue;
+            if (features[old_id] == 0)
+                config.erase(key);
+            else
+                config.set(key, int(features[old_id]));
+        }
+    };
+
+    for (ModelObject *mo : model.objects) {
+        renumber_settings(mo->config);
+        for (auto &layer_range : mo->layer_config_ranges)
+            renumber_settings(layer_range.second);
+        for (ModelVolume *mv : mo->volumes) {
+            renumber_settings(mv->config);
+            if (!paint.empty() && !mv->mmu_segmentation_facets.empty())
+                mv->remap_extruder_ids(total, state_map);
+        }
+    }
+}
+
 void Plater::priv::take_snapshot(const std::string& snapshot_name, const UndoRedo::SnapshotType snapshot_type)
 {
     if (m_prevent_snapshots > 0)
@@ -17290,6 +17435,7 @@ void Plater::priv::take_snapshot(const std::string& snapshot_name, const UndoRed
     UndoRedo::SnapshotData snapshot_data;
     snapshot_data.snapshot_type      = snapshot_type;
     snapshot_data.printer_technology = this->printer_technology;
+    snapshot_data.filament_renumberings_seen = filament_renumber_log().size();
     if (this->view3D->is_layers_editing_enabled())
         snapshot_data.flags |= UndoRedo::SnapshotData::VARIABLE_LAYER_EDITING_ACTIVE;
     if (this->sidebar->obj_list()->is_selected(itSettings)) {
@@ -17449,6 +17595,7 @@ void Plater::priv::undo_redo_to(std::vector<UndoRedo::Snapshot>::const_iterator 
     unsigned int new_flags = it_snapshot->snapshot_data.flags;
     UndoRedo::SnapshotData top_snapshot_data;
     top_snapshot_data.printer_technology = this->printer_technology;
+    top_snapshot_data.filament_renumberings_seen = filament_renumber_log().size();
     if (this->view3D->is_layers_editing_enabled())
         top_snapshot_data.flags |= UndoRedo::SnapshotData::VARIABLE_LAYER_EDITING_ACTIVE;
     if (this->sidebar->obj_list()->is_selected(itSettings)) {
@@ -17547,6 +17694,7 @@ void Plater::priv::undo_redo_to(std::vector<UndoRedo::Snapshot>::const_iterator 
         if (new_selected_settings_on_sidebar || new_selected_layer_on_sidebar)
             this->sidebar->obj_list()->set_selected_layers_range_idx(layer_range_idx);
 
+        renumber_restored_filaments(snapshot_copy.snapshot_data.filament_renumberings_seen, this->model);
         this->update_after_undo_redo(snapshot_copy, temp_snapshot_was_taken);
         // Enable layer editing after the Undo / Redo jump.
         if (!view3D->is_layers_editing_enabled() && this->layers_height_allowed() && new_variable_layer_editing_active)
@@ -22580,6 +22728,19 @@ void Plater::on_filaments_delete(size_t num_filaments, size_t filament_id, int r
         }
     }
 
+    // Trolli Slicer: note this renumbering for undo/redo. Without an explicit remap the higher ids move down by one.
+    {
+        EnforcerBlockerStateMap noted = state_map;
+        if (!should_remap_states) {
+            const size_t deleted = filament_id + 1;
+            for (size_t i = 0; i < noted.size(); ++i)
+                noted[i] = EnforcerBlockerType(i < deleted ? i :
+                                               i > deleted ? i - 1 :
+                                               replace_filament_id >= 0 ? size_t(replace_filament_id + 1) : 0);
+        }
+        filament_renumber_log().add(noted, p->m_batch_physical_deletion == 0, FilamentRenumberLog::Settings::All);
+    }
+
     // update mmu paint data
     // During batch physical deletion, skip per-deletion painting remap —
     // cleanup applies ONE composite remap after the loop covering all K
@@ -22701,8 +22862,20 @@ void Plater::on_filaments_change(size_t num_filaments)
         return out;
     };
     PresetBundle *preset_bundle = wxGetApp().preset_bundle;
-    if (preset_bundle != nullptr && auto_generate_before && !allow_auto_gradients)
+    if (preset_bundle != nullptr && auto_generate_before && !allow_auto_gradients) {
+        // Trolli Slicer: the call clears the pending paint remap (from a deleted or merged mix) and may build its own,
+        // so apply one after the other.
+        std::vector<unsigned int> pending = preset_bundle->consume_last_filament_id_remap();
         preset_bundle->update_multi_material_filament_presets(size_t(-1), old_num_filaments);
+        // With a changed number of physical filaments the call recomputes the whole remap itself.
+        if (!pending.empty() && old_num_filaments == num_filaments) {
+            const std::vector<unsigned int> &next = preset_bundle->last_filament_id_remap();
+            if (!next.empty())
+                for (unsigned int &id : pending)
+                    id = id < next.size() ? next[id] : 0;
+            preset_bundle->set_filament_id_remap(pending);
+        }
+    }
     // Consume remap before sidebar refresh, which may trigger config sync
     // paths that regenerate mixed filaments and clear this remap buffer.
     std::vector<unsigned int> id_remap;
@@ -22757,6 +22930,10 @@ void Plater::on_filaments_change(size_t num_filaments)
                             << " should_remap_states=" << (should_remap_states ? 1 : 0)
                             << " changed_entries=" << changed_entries
                             << " changed_map=" << changed_map_preview;
+
+    // Trolli Slicer: note this renumbering for undo/redo.
+    if (should_remap_states)
+        filament_renumber_log().add(state_map, true, FilamentRenumberLog::Settings::None);
 
     size_t obj_idx = 0;
     for (ModelObject* mo : wxGetApp().model().objects) {

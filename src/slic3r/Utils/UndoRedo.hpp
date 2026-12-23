@@ -58,6 +58,9 @@ struct SnapshotData
 	unsigned int        flags { 0 };
     int                 layer_range_idx { -1 };
 
+    // Trolli Slicer: how many filament renumberings (FilamentRenumberLog) the model had been through.
+    size_t              filament_renumberings_seen { 0 };
+
 	// Bitmask of various binary flags to be stored with the snapshot.
 	enum Flags {
 		VARIABLE_LAYER_EDITING_ACTIVE = 1,

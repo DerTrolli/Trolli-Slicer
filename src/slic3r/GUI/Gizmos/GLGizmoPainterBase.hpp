@@ -436,6 +436,10 @@ protected:
 
     // For each model-part volume, store status and division of the triangles.
     std::vector<std::unique_ptr<TriangleSelectorGUI>> m_triangle_selectors;
+
+    // World positions of the first and latest point of the current (or last) brush stroke.
+    std::optional<Vec3d> m_stroke_start_world;
+    std::optional<Vec3d> m_stroke_end_world;
     std::vector<TriangleSelector::HeightRangeIndex> m_heightRangeIndices;
 
     TriangleSelector::CursorType m_cursor_type = TriangleSelector::SPHERE;
