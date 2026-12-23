@@ -5,9 +5,9 @@
     <provides>
         <id>io.github.Snapmaker.Snapmaker_Orca.desktop</id>
     </provides>
-    <name>Snapmaker_Orca</name>
-    <summary>Get even more perfect prints!</summary>
-    <developer_name>Snapmaker</developer_name>
+    <name>Trolli Slicer</name>
+    <summary>Personal fork of Snapmaker Orca with Moonraker upload and gradient preview</summary>
+    <developer_name>Trolli</developer_name>
     <url type="homepage">https://github.com/Snapmaker/OrcaSlicer</url>
     <url type="help">https://github.com/Snapmaker/OrcaSlicer/wiki</url>
     <url type="bugtracker">https://github.com/Snapmaker/OrcaSlicer/issues/</url>

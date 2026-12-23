@@ -590,8 +590,8 @@ private:
 
         void init()
         {
-            title    = "Snapmaker Orca";
-            version  = wxString::Format("V%s %s", Snapmaker_VERSION, _L("Release"));
+            title    = SLIC3R_APP_NAME;
+            version  = wxString::Format("V%s %s", TROLLI_VERSION, "Preview");
 
             titleFont   = Label::sysFont(20, false);
             versionFont = Label::Body_13;
@@ -2609,7 +2609,7 @@ bool GUI_App::on_init_inner()
             RichMessageDialog
                 dlg(nullptr,
                     wxString::Format(_L("%s\nDo you want to continue?"), msg),
-                    "Snapmaker Orca", wxICON_QUESTION | wxYES_NO);
+                    SLIC3R_APP_NAME, wxICON_QUESTION | wxYES_NO);
             dlg.ShowCheckBox(_L("Remember my choice"));
             if (dlg.ShowModal() != wxID_YES) return false;
 
@@ -5456,13 +5456,13 @@ void GUI_App::check_github_release(bool show_tips, bool by_user)
             }
             return;
         }
-        if (!ForkUpdate::is_newer(info.version, Snapmaker_VERSION)) {
-            BOOST_LOG_TRIVIAL(info) << "update check: latest release " << info.version << " is not newer than " << Snapmaker_VERSION;
+        if (!ForkUpdate::is_newer(info.version, TROLLI_VERSION)) {
+            BOOST_LOG_TRIVIAL(info) << "update check: latest release " << info.version << " is not newer than " << TROLLI_VERSION;
             if (by_user)
                 this->no_new_version();
             return;
         }
-        BOOST_LOG_TRIVIAL(info) << "update check: newer release available: " << info.version << " (running " << Snapmaker_VERSION << ")";
+        BOOST_LOG_TRIVIAL(info) << "update check: newer release available: " << info.version << " (running " << TROLLI_VERSION << ")";
         this->CallAfter([this, info, by_user]() {
             if (m_is_closing || mainframe == nullptr)
                 return;
@@ -5484,7 +5484,7 @@ void GUI_App::check_github_release(bool show_tips, bool by_user)
                     notes.resize(cut);
                 notes += "\n...";
             }
-            wxString msg = wxString::Format(_L("Version %s is available (you are using %s)."), from_u8(info.version), from_u8(Snapmaker_VERSION));
+            wxString msg = wxString::Format(_L("Version %s is available (you are using %s)."), from_u8(info.version), from_u8(TROLLI_VERSION));
             if (!notes.empty())
                 msg += "\n\n" + from_u8(notes);
 
@@ -5543,7 +5543,7 @@ std::string GUI_App::format_display_version()
 {
     if (!version_display.empty()) return version_display;
 
-    version_display = std::string("Snapmaker Orca ") + Snapmaker_VERSION;
+    version_display = std::string(SLIC3R_APP_NAME) + " " + TROLLI_VERSION + " (based on " + TROLLI_BASE_NAME + " " + Snapmaker_VERSION + ")";
     return version_display;
 }
 
@@ -6625,10 +6625,10 @@ bool GUI_App::load_language(wxString language, bool initial)
                                     % language_info->CanonicalName.ToUTF8().data();
 #else
     	// Loading the language dictionary failed.
-        wxString message = "Switching Snapmaker Orca to language " + language_info->CanonicalName + " failed.";
+        wxString message = wxString("Switching ") + SLIC3R_APP_NAME + " to language " + language_info->CanonicalName + " failed.";
         if (initial)
         	message += "\n\nApplication will close.";
-        wxMessageBox(message, "Snapmaker Orca - Switching language failed", wxOK | wxICON_ERROR);
+        wxMessageBox(message, wxString(SLIC3R_APP_NAME) + " - Switching language failed", wxOK | wxICON_ERROR);
         if (initial)
 			std::exit(EXIT_FAILURE);
 		else

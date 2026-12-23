@@ -2545,7 +2545,7 @@ static wxMenu* generate_help_menu()
 
     // About
 #ifndef __APPLE__
-    wxString about_title = wxString::Format(_L("&About %s"), SLIC3R_APP_FULL_NAME);
+    wxString about_title = wxString::Format(_L("&About %s"), SLIC3R_APP_NAME);
     append_menu_item(helpMenu, wxID_ANY, about_title, about_title,
             [](wxCommandEvent&) { Slic3r::GUI::about(); });
 #endif
@@ -3069,7 +3069,7 @@ void MainFrame::init_menubar_as_editor()
    
 
 #ifdef __APPLE__
-    wxString about_title = wxString::Format(_L("&About %s"), SLIC3R_APP_FULL_NAME);
+    wxString about_title = wxString::Format(_L("&About %s"), SLIC3R_APP_NAME);
 
     append_menu_item(
         parent_menu, wxID_ANY, _L(about_title), "",
