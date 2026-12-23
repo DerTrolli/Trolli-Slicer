@@ -149,6 +149,8 @@ private:
     bool                    m_match_state_persisted { false };
 
     ScalableButton*         m_btn_swap_gradient_dir = nullptr;
+    // Only how a two-filament gradient is written: 1 = component_a is at the top (gradient_start < gradient_end).
+    // In the dialog the rows are always in order from the bottom of the gradient to its top.
     int                     m_gradient_direction   = 0;
 
     double m_tri_wx{1.0/3.0}, m_tri_wy{1.0/3.0}, m_tri_wz{1.0/3.0};
@@ -177,6 +179,10 @@ private:
     void refresh_all_combos();
     void rebuild_all_combos_with_selections(const std::vector<int>& selections);
     int  get_filament_index(int row_idx) const;
+    // 0-based filament of every row, as last stored in m_result.
+    std::vector<int> stored_row_filaments() const;
+    // Gradient mode: a filament picked while another row uses it trades places with that row.
+    void trade_duplicate_filament();
 
     struct FilamentRow {
         wxPanel*         swatch           = nullptr;

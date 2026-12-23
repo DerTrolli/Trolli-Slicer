@@ -293,6 +293,9 @@ set(lisbslic3r_sources
     MinAreaBoundingBox.hpp
     MinimumSpanningTree.cpp
     MinimumSpanningTree.hpp
+    GradientField.cpp
+    GradientField.hpp
+    MixedGradient.hpp
     MixedFilament.cpp
     MixedFilament.hpp
     filament_mixer.cpp

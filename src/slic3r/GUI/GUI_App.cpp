@@ -5946,6 +5946,13 @@ std::string GUI_App::gateway_locale() const
 
 bool GUI_App::start_gateway_service(bool restart)
 {
+    // Trolli Slicer: this build ships without Snapmaker's connection program. Starting the gateway anyway only retried it
+    // every 5 seconds, and each failure put its "set up your printer" page over the printer's own page in the Device tab.
+    // Everything that uses the gateway already copes with it being absent.
+    constexpr bool gateway_in_this_build = false;
+    if (!gateway_in_this_build)
+        return true;
+
     if (m_gateway_service && !restart)
         return true;
 

@@ -158,8 +158,9 @@ public:
 
     void set_ebt_colors(const std::vector<ColorRGBA> ebtColors);
     // States (filament ids) that are gradient mixed filaments, in ramp order: ramp n+1 belongs to states[n].
-    // The renderer then draws these triangles with the gradient ramp instead of one averaged colour.
-    void set_gradient_states(const std::vector<unsigned int>& states);
+    // The renderer then draws these triangles with the gradient ramp instead of one averaged colour, and the unpainted
+    // ones too if unpaintedFilament (the filament of the part) is one of them.
+    void set_gradient_states(const std::vector<unsigned int>& states, unsigned int unpaintedFilament);
     void set_filter_state(bool is_filter_state);
 
     void ReleaseRenderChunks();
@@ -436,10 +437,6 @@ protected:
 
     // For each model-part volume, store status and division of the triangles.
     std::vector<std::unique_ptr<TriangleSelectorGUI>> m_triangle_selectors;
-
-    // World positions of the first and latest point of the current (or last) brush stroke.
-    std::optional<Vec3d> m_stroke_start_world;
-    std::optional<Vec3d> m_stroke_end_world;
     std::vector<TriangleSelector::HeightRangeIndex> m_heightRangeIndices;
 
     TriangleSelector::CursorType m_cursor_type = TriangleSelector::SPHERE;

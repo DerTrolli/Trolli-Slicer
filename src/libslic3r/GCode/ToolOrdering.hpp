@@ -181,6 +181,7 @@ public:
     void clear() {
         m_layer_tools.clear();
         m_tool_order_cache.clear();
+        m_local_z_extruders.clear();
     }
 
     // Only valid for non-sequential print:
@@ -245,6 +246,9 @@ private:
     unsigned int               m_last_printing_extruder  = (unsigned int)-1;
     // All extruders, which extrude some material over m_layer_tools.
     std::vector<unsigned int>  m_all_printing_extruders;
+    // Trolli Slicer: extruders of the Local-Z passes. LayerTools::extruders names one filament of a mix per layer, so on a
+    // part with few layers it can miss one that the passes print with.
+    std::vector<unsigned int>  m_local_z_extruders;
     using uint128_t = boost::multiprecision::uint128_t;
     std::unordered_map<uint128_t, std::vector<uint8_t>> m_tool_order_cache;
     const DynamicPrintConfig*  m_print_full_config = nullptr;

@@ -31,6 +31,7 @@
 #include <chrono>
 #include <iostream>
 #include <numeric>
+#include <optional>
 #include <math.h>
 #include <stdlib.h>
 #include <string>
@@ -479,6 +480,11 @@ void Wipe::wipe(GCodeString &gcode, GCode& gcodegen, double length, bool toolcha
                 wipe_dist = wipe_dist < EPSILON ? EPSILON : wipe_dist;
             }
 
+            // Trolli Slicer: a gradient path changes its height, do not wipe through its higher part
+            if (gcodegen.m_gradient_wipe_z > gcodegen.writer().get_position().z() + EPSILON)
+                gcodegen.writer().travel_to_z(gcode, gcodegen.m_gradient_wipe_z, "clear the gradient path");
+            gcodegen.m_gradient_wipe_z = std::numeric_limits<double>::lowest();
+
             // add tag for processor
             gcode += ';';
             gcode += GCodeProcessor::reserved_tag(GCodeProcessor::ETags::Wipe_Start);
@@ -547,6 +553,11 @@ void Wipe::wipe(std::string &gcode, GCode& gcodegen, double length, bool toolcha
                 // BBS: avoid to divide 0
                 wipe_dist = wipe_dist < EPSILON ? EPSILON : wipe_dist;
             }
+
+            // Trolli Slicer: a gradient path changes its height, do not wipe through its higher part
+            if (gcodegen.m_gradient_wipe_z > gcodegen.writer().get_position().z() + EPSILON)
+                gcode += gcodegen.writer().travel_to_z(gcodegen.m_gradient_wipe_z, "clear the gradient path");
+            gcodegen.m_gradient_wipe_z = std::numeric_limits<double>::lowest();
 
             // add tag for processor
             gcode += ';';
@@ -2933,7 +2944,18 @@ void GCode::_do_export(Print& print, GCodeOutputStream& file, ThumbnailsGenerato
             throw Slic3r::SlicingError(_(L("No object can be printed. Maybe too small")));
         // We don't allow switching of extruders per layer by Model::custom_gcode_per_print_z in sequential mode.
         // Use the extruder IDs collected from Regions.
-        this->set_extruders(print.extruders());
+        std::vector<unsigned int> sequential_extruders = print.extruders();
+        // Trolli Slicer: for a colour mix that list holds the number of the mix, not the filaments it is printed with, and
+        // the writer cannot switch to a filament it does not know. Only for gradients, so that everything else stays as it was.
+        const std::vector<MixedFilament>& mixed_rows = print.mixed_filament_manager().mixed_filaments();
+        if (std::any_of(mixed_rows.begin(), mixed_rows.end(), [&print](const MixedFilament& row) {
+                return !gradient_stop_ids(row, print.config().filament_colour.size()).empty();
+            })) {
+            for (const PrintObject* object : print.objects())
+                append(sequential_extruders, ToolOrdering(*object, (unsigned int) -1).all_extruders());
+            sort_remove_duplicates(sequential_extruders);
+        }
+        this->set_extruders(sequential_extruders);
 
         has_wipe_tower = print.has_wipe_tower() && tool_ordering.has_wipe_tower();
     } else {
@@ -4249,6 +4271,184 @@ static inline void apply_local_z_flow_height_override(ExtrusionPath& path, const
     }
     path.height = float(flow_height_override);
 }
+
+// Trolli Slicer: one of the two passes of a layer whose painted gradient is tilted against the bed. The lower pass is
+// MixedGradient::PassSurface::bottom_height() thick and prints that high above the bottom of the layer, the upper pass
+// fills up to the flat top of the layer. All points are slice coordinates of the object, as in the extrusion paths.
+// A plan without gradient_regions prints at its own flat height; it is wrapped as well when it follows a tilted pass, whose
+// peaks its travels have to clear.
+struct GCode::LocalZGradient
+{
+    // A straight stretch of a segment: ends at t (0..1 of the segment) with the nozzle at z; flow_height is its mean height.
+    struct Piece
+    {
+        double t           = 1.;
+        double z           = 0.;
+        double flow_height = 0.;
+    };
+    struct PathInfo
+    {
+        double start_z     = 0.;
+        double start_flow  = 0.;
+        double max_ratio   = 1.; // highest and mean flow, relative to the nominal flow of the path
+        double mean_ratio  = 1.;
+        double wipe_z      = 0.; // highest nozzle Z within the wipe distance before the end
+    };
+
+    static constexpr double MAX_HEIGHT_STEP = 0.004; // mm
+    static constexpr double MIN_PIECE       = 0.5;   // mm
+    static constexpr double MASK_OVERLAP    = 0.15;  // mm, the masks are grown a little over their regions
+
+    LocalZGradient(const SubLayerPlan& plan, double z_offset, double clear_print_z)
+        : m_plan(plan), m_z_offset(z_offset), m_lower(plan.pass_index == 0), m_clearance_z(std::max(plan.print_z, clear_print_z) + z_offset)
+    {
+        if (plan.gradient_regions.empty())
+            return;
+        ExPolygons covered, masks;
+        for (const LocalZGradientRegion& region : plan.gradient_regions) {
+            const MixedGradient::PassSurface& s = region.surface;
+            m_steepness   = std::max(m_steepness, std::hypot(s.gx, s.gy) * s.height *
+                                                    (s.colours > 2 ? double(s.colours - 1) : std::abs(s.end - s.start)));
+            BoundingBox bbox = get_extents(region.area);
+            bbox.offset(scale_(MASK_OVERLAP));
+            m_bboxes.emplace_back(bbox);
+            append(covered, region.area);
+        }
+        for (const ExPolygons& by_extruder : plan.painted_masks_by_extruder)
+            append(masks, by_extruder);
+        for (const ExPolygons& by_extruder : plan.fixed_painted_masks_by_extruder)
+            append(masks, by_extruder);
+        const MixedGradient::PassSurface& first = plan.gradient_regions.front().surface;
+        m_uniform = std::all_of(plan.gradient_regions.begin(), plan.gradient_regions.end(), [&first](const LocalZGradientRegion& region) {
+                        const MixedGradient::PassSurface& s = region.surface;
+                        return s.gx == first.gx && s.gy == first.gy && s.c == first.c && s.start == first.start && s.end == first.end &&
+                               s.colours == first.colours && s.z0 == first.z0 && s.height == first.height && s.min_h == first.min_h &&
+                               s.max_h == first.max_h;
+                    }) &&
+                    area(diff_ex(masks, covered)) < scale_(0.1) * scale_(0.1);
+    }
+
+    bool lower() const { return m_lower; }
+    bool has_surface() const { return !m_plan.gradient_regions.empty(); }
+    // Nothing printed by this pass or below it reaches higher than this: the Z for travels.
+    double clearance_z() const { return m_clearance_z; }
+
+    double nozzle_z(const Point& point) const
+    {
+        return this->nozzle_z(this->surface_at(point), unscale(point));
+    }
+
+    void subdivide(const Point& a, const Point& b, std::vector<Piece>& pieces) const
+    {
+        pieces.clear();
+        const Vec2d  from = unscale(a), along = unscale(b) - from;
+        const double length  = along.norm();
+        const double longest = std::floor(length / MIN_PIECE);
+        // Where different gradients meet, the finest pieces keep the step between them short.
+        const double wanted = m_uniform ? std::ceil(length * m_steepness / MAX_HEIGHT_STEP) : longest;
+        const int    count  = std::max(1, int(std::min(wanted, longest)));
+        for (int i = 0; i < count; ++i) {
+            const double t0 = double(i) / count, t1 = double(i + 1) / count, tm = 0.5 * (t0 + t1);
+            const Vec2d  middle  = from + tm * along;
+            const auto*  surface = this->surface_at(Point::new_scale(middle.x(), middle.y()));
+            Piece        piece;
+            piece.t           = t1;
+            piece.z           = this->nozzle_z(surface, from + t1 * along);
+            piece.flow_height = (this->flow_height(surface, from + t0 * along) + 4. * this->flow_height(surface, middle) +
+                                 this->flow_height(surface, from + t1 * along)) / 6.;
+            // the gradient is flat at its ends: no need to split there
+            if (!pieces.empty() && std::abs(pieces.back().z - piece.z) < 1e-5 && std::abs(pieces.back().flow_height - piece.flow_height) < 1e-5)
+                pieces.back().t = t1;
+            else
+                pieces.emplace_back(piece);
+        }
+    }
+
+    PathInfo measure(const Polyline& polyline, double nominal_height, double wipe_distance) const
+    {
+        PathInfo           info;
+        std::vector<Piece> pieces;
+        double             length = 0., weighted = 0., highest = 0.;
+        std::vector<std::pair<double, double>> track; // length so far, nozzle Z
+        if (!polyline.points.empty()) {
+            info.start_z    = this->nozzle_z(polyline.points.front());
+            info.start_flow = this->flow_height(this->surface_at(polyline.points.front()), unscale(polyline.points.front()));
+            track.emplace_back(0., info.start_z);
+        }
+        for (size_t i = 1; i < polyline.points.size(); ++i) {
+            const double segment = unscale<double>((polyline.points[i] - polyline.points[i - 1]).cast<double>().norm());
+            if (segment < EPSILON)
+                continue;
+            this->subdivide(polyline.points[i - 1], polyline.points[i], pieces);
+            if (weighted == 0.)
+                info.start_flow = pieces.front().flow_height;
+            double t = 0.;
+            for (const Piece& piece : pieces) {
+                weighted += segment * (piece.t - t) * piece.flow_height;
+                highest = std::max(highest, piece.flow_height);
+                t       = piece.t;
+                track.emplace_back(length + segment * piece.t, piece.z);
+            }
+            length += segment;
+        }
+        if (nominal_height > EPSILON && length > 0.) {
+            info.max_ratio  = highest / nominal_height;
+            info.mean_ratio = weighted / length / nominal_height;
+        }
+        info.wipe_z = track.empty() ? info.start_z : track.back().second;
+        for (size_t i = track.size(); i-- > 0;) {
+            info.wipe_z = std::max(info.wipe_z, track[i].second);
+            if (length - track[i].first >= wipe_distance)
+                break;
+        }
+        return info;
+    }
+
+private:
+    const MixedGradient::PassSurface* surface_at(const Point& point) const
+    {
+        const std::vector<LocalZGradientRegion>& regions = m_plan.gradient_regions;
+        if (m_uniform)
+            return &regions.front().surface;
+        for (size_t i = 0; i < regions.size(); ++i)
+            if (m_bboxes[i].contains(point))
+                for (const ExPolygon& expolygon : regions[i].area)
+                    if (expolygon.contains(point))
+                        return &regions[i].surface;
+        const MixedGradient::PassSurface* nearest  = nullptr;
+        double                            distance = scale_(MASK_OVERLAP);
+        for (size_t i = 0; i < regions.size(); ++i)
+            if (m_bboxes[i].contains(point))
+                for (const ExPolygon& expolygon : regions[i].area)
+                    for (const Line& line : expolygon.lines())
+                        if (const double d = line.distance_to(point); d <= distance) {
+                            distance = d;
+                            nearest  = &regions[i].surface;
+                        }
+        return nearest;
+    }
+    double nozzle_z(const MixedGradient::PassSurface* surface, const Vec2d& p) const
+    {
+        if (surface == nullptr)
+            return m_plan.print_z + m_z_offset;
+        return m_z_offset + surface->z0 + (m_lower ? surface->bottom_height(p.x(), p.y()) : surface->height);
+    }
+    double flow_height(const MixedGradient::PassSurface* surface, const Vec2d& p) const
+    {
+        if (surface == nullptr)
+            return m_plan.flow_height;
+        const double bottom = surface->bottom_height(p.x(), p.y());
+        return m_lower ? bottom : surface->height - bottom;
+    }
+
+    const SubLayerPlan&      m_plan;
+    double                   m_z_offset;
+    bool                     m_lower;
+    double                   m_clearance_z;
+    double                   m_steepness = 0.; // highest change of the pass height per mm
+    bool                     m_uniform   = false; // one surface everywhere
+    std::vector<BoundingBox> m_bboxes;
+};
 
 static inline void append_clipped_path(const ExtrusionPath& src_path,
                                        const ExPolygons*    include_masks,
@@ -6489,6 +6689,16 @@ LayerResult GCode::process_layer(const Print& print,
                                 << " print_z=" << print_z
                                 << " path_passes=" << local_z_pass_refs.size();
         gcode += "; local-z phase-b path passes begin\n";
+        // Trolli Slicer: a tilted gradient has no single pass height. Everything that is not extruding stays at the top of
+        // the layer, above all that its passes up to the given print plane print. -DBL_MAX if none of them is tilted.
+        auto gradient_clear_print_z = [&local_z_pass_refs](double up_to_print_z) {
+            double clear_print_z = -DBL_MAX;
+            for (const LocalZPassRef& other : local_z_pass_refs)
+                if (const SubLayerPlan& other_plan = *other.bucket->plan; other_plan.print_z <= up_to_print_z + EPSILON)
+                    for (const LocalZGradientRegion& region : other_plan.gradient_regions)
+                        clear_print_z = std::max(clear_print_z, region.surface.z0 + region.surface.height);
+            return clear_print_z;
+        };
         auto emit_local_z_toolchange = [&](unsigned int extruder_id, double toolchange_print_z) {
             if (has_wipe_tower && m_wipe_tower) {
                 gcode += m_wipe_tower->tool_change(*this, int(extruder_id), false, true, print_z + m_config.z_offset.value);
@@ -6499,7 +6709,7 @@ LayerResult GCode::process_layer(const Print& print,
                 // actual local-Z pass height.
                 m_last_processor_extrusion_role = erWipeTower;
             } else {
-                gcode += this->set_extruder(extruder_id, toolchange_print_z);
+                gcode += this->set_extruder(extruder_id, std::max(toolchange_print_z, gradient_clear_print_z(toolchange_print_z)));
             }
         };
 
@@ -6514,7 +6724,11 @@ LayerResult GCode::process_layer(const Print& print,
                 return;
 
             const SubLayerPlan& pass_plan = *pass_ref.bucket->plan;
-            const double pass_z           = pass_plan.print_z + m_config.z_offset.value;
+            // Trolli Slicer: an ordinary pass that prints after a tilted one travels at the top of the layer too.
+            std::optional<LocalZGradient> gradient;
+            if (const double clear_print_z = gradient_clear_print_z(pass_plan.print_z); clear_print_z > -DBL_MAX)
+                gradient.emplace(pass_plan, m_config.z_offset.value, clear_print_z);
+            const double pass_z           = gradient ? gradient->clearance_z() : pass_plan.print_z + m_config.z_offset.value;
             const double saved_nominal_z  = m_nominal_z;
             const float  saved_last_layer_z = m_last_layer_z;
             // Ensure all travel/lift logic inside this pass references the micro-pass Z,
@@ -6550,6 +6764,10 @@ LayerResult GCode::process_layer(const Print& print,
             std::vector<InstanceToPrint> instances_to_print =
                 sort_print_object_instances(objects_by_extruder, layers, ordering, single_object_instance_idx);
 
+            m_local_z_gradient = gradient ? &*gradient : nullptr;
+            // an exception must not leave a pointer to the local pass behind
+            ScopeGuard reset_gradient([this]() { m_local_z_gradient = nullptr; });
+
             for (InstanceToPrint& instance_to_print : instances_to_print) {
                 const LayerToPrint& layer_to_print = layers[instance_to_print.layer_id];
                 const bool object_layer_over_raft =
@@ -6581,6 +6799,12 @@ LayerResult GCode::process_layer(const Print& print,
                     this->extrude_infill(gcode, print, island.by_region, true);
                 }
                 m_config.reduce_crossing_wall.value = saved_reduce_crossing_wall;
+            }
+
+            // Leave the gradient pass at the top of the layer, so that no tool change or travel starts below its peaks.
+            if (gradient && m_writer.get_position().z() < pass_z - EPSILON) {
+                gcode += this->retract(false, false, LiftType::NormalLift);
+                m_writer.travel_to_z(gcode, pass_z, "Local-Z leave gradient pass");
             }
 
             m_nominal_z   = saved_nominal_z;
@@ -8108,6 +8332,31 @@ void GCode::_extrude(GCodeString &gcode, const ExtrusionPath& path, std::string_
         return lerp(m_nominal_z - height, m_nominal_z, z_ratio);
     };
 
+    // Trolli Slicer: in a tilted gradient pass the nozzle height and the flow follow the gradient.
+    const LocalZGradient*    gradient = sloped == nullptr ? m_local_z_gradient : nullptr;
+    LocalZGradient::PathInfo gradient_info;
+    double                   gradient_travel_z = DBL_MAX;
+    if (gradient != nullptr) {
+        gradient_info = gradient->measure(path.polyline, path.height,
+                                          get_value_at(m_config, m_config.wipe_distance, ConfigFlowDomain::Filament, m_writer.extruder()->id()));
+        // Travel at the top of the layer and come down on the first point. Hopping to a neighbouring line can skip that
+        // if nothing in between is higher.
+        gradient_travel_z = m_nominal_z;
+        if (m_last_pos_defined && !m_need_change_layer_lift_z) {
+            const Vec2d travel = (path.first_point() - m_last_pos).cast<double>();
+            const double current_z = m_writer.get_position().z();
+            // Below the retraction threshold only: a retraction may wipe first and start the travel somewhere else.
+            bool direct = unscale<double>(travel.norm()) < std::min(2., EXTRUDER_CONFIG(retraction_minimum_travel));
+            // A flat pass knows nothing about the heights of the tilted one next to it.
+            direct = direct && (gradient->has_surface() || travel.norm() < SCALED_EPSILON);
+            for (const double t : {0.25, 0.5, 0.75})
+                direct = direct && gradient->nozzle_z(m_last_pos + Point((t * travel).cast<coord_t>())) <=
+                                       lerp(current_z, gradient_info.start_z, t) + 0.005;
+            if (direct)
+                gradient_travel_z = gradient_info.start_z;
+        }
+    }
+
     bool slope_need_z_travel = false;
     if (sloped != nullptr && !sloped->is_flat()) {
         auto target_z       = get_sloped_z(sloped->slope_begin.z_ratio);
@@ -8124,13 +8373,16 @@ void GCode::_extrude(GCodeString &gcode, const ExtrusionPath& path, std::string_
         comment += desc;
         comment += " point";
         this->travel_to(gcode, path.first_point(), path.role(), comment,
-                        sloped == nullptr ? DBL_MAX : get_sloped_z(sloped->slope_begin.z_ratio));
+                        sloped == nullptr ? gradient_travel_z : get_sloped_z(sloped->slope_begin.z_ratio));
         m_need_change_layer_lift_z = false;
         // Orca: force restore Z after unknown last pos
         if (_last_pos_undefined && !slope_need_z_travel) {
             this->writer().travel_to_z(gcode, m_last_layer_z, "force restore Z after unknown last pos", true);
         }
     }
+    if (gradient != nullptr)
+        m_writer.travel_to_z(gcode, gradient_info.start_z, "gradient height");
+    m_gradient_wipe_z = gradient != nullptr && gradient->lower() ? gradient_info.wipe_z : std::numeric_limits<double>::lowest();
 
     // if needed, write the gcode_label_objects_end then gcode_label_objects_start
     // should be already done by travel_to, but just in case
@@ -8250,6 +8502,12 @@ void GCode::_extrude(GCodeString &gcode, const ExtrusionPath& path, std::string_
     double e_per_mm = m_writer.extruder()->e_per_mm3() * _mm3_per_mm;
     e_per_mm /= filament_flow_ratio;
 
+    // Trolli Slicer: a gradient path is thicker in places than its nominal height. The volumetric speed limit must hold for
+    // the thickest place, pressure advance gets the mean flow.
+    const double limit_mm3_per_mm = gradient != nullptr ? _mm3_per_mm * gradient_info.max_ratio : _mm3_per_mm;
+    if (gradient != nullptr)
+        _mm3_per_mm *= gradient_info.mean_ratio;
+
     // set speed
     if (speed == -1) {
         if (path.role() == erPerimeter) {
@@ -8295,7 +8553,7 @@ void GCode::_extrude(GCodeString &gcode, const ExtrusionPath& path, std::string_
                                                                 ConfigFlowDomain::Filament, m_writer.extruder()->id());
     // BBS: if not set the speed, then use the filament_max_volumetric_speed directly
     if (speed == 0)
-        speed = filament_max_volumetric_speed / _mm3_per_mm;
+        speed = filament_max_volumetric_speed / limit_mm3_per_mm;
     if (this->on_first_layer()) {
         // BBS: for solid infill of initial layer, speed can be higher as long as
         // wall lines have be attached
@@ -8332,7 +8590,7 @@ void GCode::_extrude(GCodeString &gcode, const ExtrusionPath& path, std::string_
     // }
     if (filament_max_volumetric_speed > 0) {
         // cap speed with max_volumetric_speed anyway (even if user is not using autospeed)
-        speed = std::min(speed, filament_max_volumetric_speed / _mm3_per_mm);
+        speed = std::min(speed, filament_max_volumetric_speed / limit_mm3_per_mm);
     }
     // ORCA: resonance‑avoidance on short external perimeters
     {
@@ -8345,7 +8603,7 @@ void GCode::_extrude(GCodeString &gcode, const ExtrusionPath& path, std::string_
 
             // re‑apply volumetric cap
             if (filament_max_volumetric_speed > 0) {
-                speed = std::min(speed, filament_max_volumetric_speed / _mm3_per_mm);
+                speed = std::min(speed, filament_max_volumetric_speed / limit_mm3_per_mm);
             }
 
             // if still in avoidance mode and under “max”, clamp to “min”
@@ -8365,10 +8623,10 @@ void GCode::_extrude(GCodeString &gcode, const ExtrusionPath& path, std::string_
         bool   is_external = is_external_perimeter(path.role());
         double ref_speed   = is_external ? process_flow_value(m_config.outer_wall_speed) : process_flow_value(m_config.inner_wall_speed);
         if (ref_speed == 0)
-            ref_speed = filament_max_volumetric_speed / _mm3_per_mm;
+            ref_speed = filament_max_volumetric_speed / limit_mm3_per_mm;
 
         if (filament_max_volumetric_speed > 0) {
-            ref_speed = std::min(ref_speed, filament_max_volumetric_speed / _mm3_per_mm);
+            ref_speed = std::min(ref_speed, filament_max_volumetric_speed / limit_mm3_per_mm);
         }
         if (sloped) {
             ref_speed = std::min(ref_speed, m_config.scarf_joint_speed.get_abs_value(ref_speed));
@@ -8491,8 +8749,9 @@ void GCode::_extrude(GCodeString &gcode, const ExtrusionPath& path, std::string_
     }
 #endif // ENABLE_GCODE_VIEWER_DATA_CHECKING
 
-    if (last_was_wipe_tower || std::abs(m_last_height - path.height) > EPSILON) {
-        m_last_height = path.height;
+    const float path_height = gradient != nullptr ? float(gradient_info.start_flow) : path.height;
+    if (last_was_wipe_tower || std::abs(m_last_height - path_height) > EPSILON) {
+        m_last_height = path_height;
         sprintf(buf, ";%s%g\n", GCodeProcessor::reserved_tag(GCodeProcessor::ETags::Height).c_str(), m_last_height);
         gcode += buf;
     }
@@ -8604,6 +8863,30 @@ void GCode::_extrude(GCodeString &gcode, const ExtrusionPath& path, std::string_
         append_role_based_fan_marker(erIroning, "_IRONING"sv, ironing_fan_speed >= 0 && path.role() == erIroning);
     };
 
+    // Trolli Slicer: one straight segment a -> b of a gradient path, of which dE is the nominal extrusion.
+    std::vector<LocalZGradient::Piece> gradient_pieces;
+    auto extrude_gradient_segment = [&](const Point& a, const Point& b, const Vec2d& from, const Vec2d& to, double dE, std::string_view segment_comment) {
+        gradient->subdivide(a, b, gradient_pieces);
+        double t = 0.;
+        for (const LocalZGradient::Piece& piece : gradient_pieces) {
+            // the preview draws the line as thick as this tag says
+            if (std::abs(m_last_height - float(piece.flow_height)) > 0.01f) {
+                m_last_height = float(piece.flow_height);
+                char tag[64];
+                sprintf(tag, ";%s%g\n", GCodeProcessor::reserved_tag(GCodeProcessor::ETags::Height).c_str(), m_last_height);
+                gcode += tag;
+            }
+            const double piece_dE = path.height > EPSILON ? dE * (piece.t - t) * piece.flow_height / path.height : dE * (piece.t - t);
+            const Vec2d  dest     = &piece == &gradient_pieces.back() ? to : Vec2d(from + (to - from) * piece.t);
+            const bool   dry      = path.is_force_no_extrusion() || std::abs(piece_dE) <= std::numeric_limits<double>::epsilon();
+            if (std::abs(m_writer.get_position().z() - piece.z) < 0.0005)
+                m_writer.extrude_to_xy(gcode, dest, piece_dE, segment_comment, dry);
+            else
+                m_writer.extrude_to_xyz(gcode, Vec3d(dest.x(), dest.y(), piece.z), piece_dE, segment_comment, dry);
+            t = piece.t;
+        }
+    };
+
     if (!variable_speed) {
         // F is mm per minute.
         if ((std::abs(writer().get_current_speed() - F) > EPSILON) || (std::abs(_mm3_per_mm - m_last_mm3_mm) > EPSILON)) {
@@ -8668,7 +8951,7 @@ void GCode::_extrude(GCodeString &gcode, const ExtrusionPath& path, std::string_
             }
             // BBS: use G1 if not enable arc fitting or has no arc fitting result or in spiral_mode mode or we are doing sloped extrusion
             // Attention: G2 and G3 is not supported in spiral_mode mode
-            if (!m_config.enable_arc_fitting || path.polyline.fitting_result.empty() || m_config.spiral_mode || sloped != nullptr) {
+            if (!m_config.enable_arc_fitting || path.polyline.fitting_result.empty() || m_config.spiral_mode || sloped != nullptr || gradient != nullptr) {
                 double path_length  = 0.;
                 double total_length = sloped == nullptr ? 0. : path.polyline.length() * SCALING_FACTOR;
                 for (const Line& line : path.polyline.lines()) {
@@ -8689,7 +8972,10 @@ void GCode::_extrude(GCodeString &gcode, const ExtrusionPath& path, std::string_
                             temp_description = temp_description_modified;
                         }
                     }
-                    if (sloped == nullptr) {
+                    if (gradient != nullptr) {
+                        extrude_gradient_segment(line.a, line.b, this->point_to_gcode(line.a), this->point_to_gcode(line.b), dE,
+                                                 GCodeWriter::full_gcode_comment ? temp_description : std::string_view());
+                    } else if (sloped == nullptr) {
                         // Normal extrusion
                         m_writer.extrude_to_xy(gcode, this->point_to_gcode(line.b), dE,
                                                GCodeWriter::full_gcode_comment ? temp_description : std::string_view(),
@@ -8782,6 +9068,7 @@ void GCode::_extrude(GCodeString &gcode, const ExtrusionPath& path, std::string_
         }
         m_writer.set_speed(gcode, last_set_speed, "", comment);
         Vec2d prev            = this->point_to_gcode_quantized(new_points[0].p);
+        Point prev_point      = new_points[0].p;
         bool  pre_fan_enabled = false;
         bool  cur_fan_enabled = false;
         if (m_enable_cooling_markers && enable_overhang_bridge_fan)
@@ -8875,7 +9162,10 @@ void GCode::_extrude(GCodeString &gcode, const ExtrusionPath& path, std::string_
                     temp_description = temp_description_modified;
                 }
             }
-            if (sloped == nullptr) {
+            if (gradient != nullptr) {
+                extrude_gradient_segment(prev_point, processed_point.p, prev, p, dE,
+                                         GCodeWriter::full_gcode_comment ? temp_description : std::string_view());
+            } else if (sloped == nullptr) {
                 // Normal extrusion
                 m_writer.extrude_to_xy(gcode, p, dE, GCodeWriter::full_gcode_comment ? temp_description : std::string_view());
             } else {
@@ -8886,7 +9176,8 @@ void GCode::_extrude(GCodeString &gcode, const ExtrusionPath& path, std::string_
                                         GCodeWriter::full_gcode_comment ? temp_description : std::string_view());
             }
 
-            prev = p;
+            prev       = p;
+            prev_point = processed_point.p;
         }
     }
     if (m_enable_cooling_markers) {
@@ -9071,6 +9362,10 @@ void GCode::travel_to(GCodeString &gcode, const Point& point, ExtrusionRole role
 
     // if needed, write the gcode_label_objects_end then gcode_label_objects_start
     m_writer.add_object_change_labels(gcode);
+
+    // Trolli Slicer: go up before moving away in a gradient pass, not on the way. A z-hop requested above is added to this.
+    if (m_local_z_gradient != nullptr && z != DBL_MAX && z > m_writer.get_position().z() + EPSILON)
+        m_writer.travel_to_z(gcode, z, "clear the gradient pass");
 
     // use G1 because we rely on paths being straight (G0 may make round paths)
     if (travel.size() >= 2) {

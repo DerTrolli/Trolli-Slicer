@@ -2,6 +2,7 @@
 #include "../Exception.hpp"
 #include "../Model.hpp"
 #include "../MixedFilament.hpp"
+#include "../MixedGradient.hpp"
 #include "../Preset.hpp"
 #include "../Utils.hpp"
 #include "../LocalesUtils.hpp"
@@ -354,6 +355,8 @@ static constexpr const char* SOURCE_IN_METERS    = "source_in_meters";
 static constexpr const char* MERGED_GROUP_ID_KEY = "merged_group_id";
 
 static constexpr const char* MESH_SHARED_KEY = "mesh_shared";
+// Trolli Slicer: directions the painted gradients of a part are locked to, see MixedGradient::parse_anchors()
+static constexpr const char* GRADIENT_ANCHORS_KEY = "gradient_anchors";
 
 static constexpr const char* MESH_STAT_EDGES_FIXED          = "edges_fixed";
 static constexpr const char* MESH_STAT_DEGENERATED_FACETS   = "degenerate_facets";
@@ -4940,6 +4943,10 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
                     volume->set_merged_group_id(ObjectID((size_t) ::atoi(metadata.value.c_str())));
                 else if ((metadata.key == MATRIX_KEY) || (metadata.key == MESH_SHARED_KEY))
                     continue;
+                else if (metadata.key == GRADIENT_ANCHORS_KEY)
+                    // through the parser, so that a damaged value never reaches the model or the next saved file
+                    volume->mmu_segmentation_facets.set_gradient_anchors(
+                        MixedGradient::format_anchors(MixedGradient::parse_anchors(metadata.value)));
                 else
                     volume->config.set_deserialize(metadata.key, metadata.value, config_substitutions);
             }
@@ -7693,6 +7700,11 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
                             if (volume->merged_group_id().valid())
                                 stream << "      <" << METADATA_TAG << " " << KEY_ATTR << "=\"" << MERGED_GROUP_ID_KEY
                                        << "\" " << VALUE_ATTR << "=\"" << volume->merged_group_id().id << "\"/>\n";
+
+                            // stores the directions painted gradients are locked to; slicers that do not know the key skip it
+                            if (!volume->mmu_segmentation_facets.gradient_anchors().empty())
+                                stream << "      <" << METADATA_TAG << " " << KEY_ATTR << "=\"" << GRADIENT_ANCHORS_KEY
+                                       << "\" " << VALUE_ATTR << "=\"" << volume->mmu_segmentation_facets.gradient_anchors() << "\"/>\n";
 
                             // stores volume's config data
                             for (const std::string& key : volume->config.keys()) {

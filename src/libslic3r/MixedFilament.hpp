@@ -12,6 +12,7 @@
 #include <array>
 
 #include "GradientBake.hpp"
+#include "MixedGradient.hpp"
 
 namespace Slic3r {
 
@@ -545,6 +546,29 @@ inline bool is_simple_gradient(const MixedFilament& mf)
         && mf.component_a != mf.component_b
         && MixedFilamentManager::normalize_manual_pattern(mf.manual_pattern).empty()
         && count_ids(mf.gradient_component_ids) < 3;
+}
+
+// Trolli Slicer: the filaments of a height gradient, from its bottom to its top. 3 or more are a "multi-stop" gradient
+// made in the Gradient mode of the mix dialog (batch match also writes gradient_enabled with 3 ids on its Match rows,
+// hence the ui_mode test). Empty if the row is not a height gradient.
+inline std::vector<unsigned int> gradient_stop_ids(const MixedFilament& mf, size_t num_physical)
+{
+    if (!mf.gradient_enabled || mf.component_a == mf.component_b ||
+        !MixedFilamentManager::normalize_manual_pattern(mf.manual_pattern).empty())
+        return {};
+    std::vector<unsigned int> ids = MixedFilamentManager::decode_gradient_component_ids(mf.gradient_component_ids, num_physical);
+    if (ids.size() < 3)
+        ids = { mf.component_a, mf.component_b };
+    else if (mf.ui_mode != 3) // MixedFilamentDialog::MODE_GRADIENT
+        return {};
+    if (mf.gradient_start < mf.gradient_end)
+        std::reverse(ids.begin(), ids.end());
+    return ids;
+}
+
+inline bool is_multi_stop_gradient(const MixedFilament& mf, size_t num_physical)
+{
+    return gradient_stop_ids(mf, num_physical).size() >= 3;
 }
 
 } // namespace Slic3r

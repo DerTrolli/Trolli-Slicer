@@ -2,7 +2,6 @@
 #define slic3r_GLGizmoMmuSegmentation_hpp_
 
 #include "GLGizmoPainterBase.hpp"
-#include "libslic3r/GradientBake.hpp"
 #include "libslic3r/MixedFilament.hpp"
 
 namespace Slic3r::GUI {
@@ -73,9 +72,6 @@ public:
 
     void data_changed(bool is_serializing) override;
 
-    // Trolli Slicer: keeps the left button from painting while the gradient brush is not ready.
-    bool gizmo_event(SLAGizmoEventType action, const Vec2d& mouse_position, bool shift_down, bool alt_down, bool control_down) override;
-
     // Re-sync the in-memory painting session from the model after an external
     // rewrite of mmu_segmentation_facets (e.g. batch color-match apply).
     void refresh_from_model();
@@ -96,8 +92,6 @@ protected:
 
     EnforcerBlockerType get_left_button_state_type() const override
     {
-        if (gradient_ready())
-            return gradient_marker();
         if (m_selected_extruder_idx < m_display_filament_ids.size())
             return EnforcerBlockerType(m_display_filament_ids[m_selected_extruder_idx]);
         return EnforcerBlockerType::Extruder1;
@@ -130,20 +124,6 @@ protected:
     std::vector<size_t>               m_extruder_remap;      // index → target extruder index
     bool                              m_show_filament_remap_ui = false;
 
-    // Trolli Slicer, gradient brush: a stroke is painted in a temporary "marker" state (one above the last filament)
-    // and update_model_object() bakes the marker into ladder mixed filaments (see GradientBake.hpp).
-    enum class GradientAxis : int { Up, Stroke, LeftRight, FrontBack };
-    static const constexpr size_t     GradientMaxStops  = 6;
-    static const constexpr float      GradientPeriodMin = 2.f;
-    static const constexpr float      GradientPeriodMax = 1000.f;
-    bool                              m_gradient_mode = false;
-    std::vector<unsigned int>         m_gradient_stops; // physical filament ids, 1-based
-    GradientAxis                      m_gradient_axis = GradientAxis::Up;
-    bool                              m_gradient_repeat = false;
-    float                             m_gradient_period = 20.f;    // mm
-    bool                              m_gradient_rows_pending = false; // a deferred row creation or refresh has not run yet
-    bool                              m_gradient_rows_failed = false;  // ... and the rows did not fit
-
     // Minimal context for gradient rendering; only physical_colors is used
     MixedFilamentDisplayContext       m_mixed_display_context;
 
@@ -169,22 +149,15 @@ private:
     void init_extruders_data();
     void init_extruders_data(const std::vector<ColorRGBA> &extruder_colors);
     
-    // Trolli Slicer, gradient brush
-    GradientBake::Ramp     gradient_ramp() const;
-    bool                   gradient_available() const;
-    bool                   gradient_active() const { return m_gradient_mode && gradient_available(); }
-    bool                   gradient_rows_exist() const;
-    bool                   gradient_ready() const;
-    EnforcerBlockerType    gradient_marker() const { return static_cast<EnforcerBlockerType>(m_extruders_colors.size() + 1); }
-    ColorRGBA              gradient_marker_color() const;
+    // Colours by painted state: the volume's own filament, then all filaments.
     std::vector<ColorRGBA> build_ebt_colors(int volume_extruder_id) const;
-    void                   sanitize_gradient_stops();
-    void                   gradient_stops_changed();
-    void                   select_swatch(size_t extruder_idx);
-    void                   create_gradient_rows();
-    void                   apply_gradient_to_whole_part();
-    void                   bake_gradient_markers();
-    void                   render_gradient_ui(float window_width, float max_tooltip_width);
+
+    // Trolli Slicer: a gradient painted on the model is locked to it (see libslic3r/GradientField.hpp).
+    unsigned int selected_filament_id() const;                      // 0 = none
+    bool         is_gradient_filament(unsigned int filament_id) const;
+    bool         lock_gradients(ModelObject &object) const;         // true if a lock changed
+    void         realign_gradient(unsigned int filament_id);        // lock it to "up" as the object stands now
+    void         render_gradient_info(unsigned int filament_id, float wrap_width, float max_tooltip_width);
 
     // Filament remapping methods
     void remap_filament_assignments();

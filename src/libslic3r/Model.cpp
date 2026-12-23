@@ -1,4 +1,5 @@
 #include "Model.hpp"
+#include "MixedGradient.hpp"
 #include "libslic3r.h"
 #include "BuildVolume.hpp"
 #include "Exception.hpp"
@@ -3754,6 +3755,14 @@ void FacetsAnnotation::set_enforcer_block_type_limit(const ModelVolume&  mv,
     TriangleSelector selector(mv.mesh());
     selector.deserialize(m_data, false, max_type, to_delete_filament, replace_filament);
     this->set(selector);
+    // the locked gradient directions follow their filaments, by the same rules as the paint states above
+    this->remap_gradient_anchors([&](int id) {
+        if (id == int(to_delete_filament))
+            id = int(replace_filament);
+        else if (to_delete_filament != EnforcerBlockerType::NONE && id > int(to_delete_filament))
+            --id;
+        return id > int(max_type) ? 0 : id;
+    });
 }
 
 void FacetsAnnotation::remap_enforcer_block_types(const ModelVolume& mv,
@@ -3763,6 +3772,10 @@ void FacetsAnnotation::remap_enforcer_block_types(const ModelVolume& mv,
     TriangleSelector selector(mv.mesh());
     selector.deserialize(m_data, false, max_type, EnforcerBlockerType::NONE, EnforcerBlockerType::NONE, &state_map);
     this->set(selector);
+    this->remap_gradient_anchors([&](int id) {
+        id = id >= 0 && size_t(id) < state_map.size() ? int(state_map[size_t(id)]) : 0;
+        return id > int(max_type) ? 0 : id;
+    });
 }
 
 indexed_triangle_set FacetsAnnotation::get_facets_strict(const ModelVolume& mv, EnforcerBlockerType type) const
@@ -3800,11 +3813,23 @@ bool FacetsAnnotation::set(const TriangleSelector& selector)
     return false;
 }
 
+void FacetsAnnotation::remap_gradient_anchors(const std::function<int(int)>& new_id)
+{
+    if (m_gradient_anchors.empty())
+        return;
+    MixedGradient::Anchors remapped;
+    for (const auto& [id, direction] : MixedGradient::parse_anchors(m_gradient_anchors))
+        if (const int target = new_id(id); target > 0)
+            remapped.emplace(target, direction);
+    this->set_gradient_anchors(MixedGradient::format_anchors(remapped));
+}
+
 void FacetsAnnotation::reset()
 {
     m_data.triangles_to_split.clear();
     m_data.bitstream.clear();
     m_data.reset_used_states();
+    m_gradient_anchors.clear();
     this->touch();
 }
 
@@ -3865,7 +3890,7 @@ void FacetsAnnotation::set_triangle_from_string(int triangle_id, const std::stri
 bool FacetsAnnotation::equals(const FacetsAnnotation &other) const
 {
     const auto& data = other.get_data();
-    return (m_data == data);
+    return (m_data == data) && m_gradient_anchors == other.m_gradient_anchors;
 }
 
 // Test whether the two models contain the same number of ModelObjects with the same set of IDs

@@ -35,22 +35,22 @@ uniform vec4 uniform_color_clip_plane_2;
 uniform SlopeDetection slope;
 
 // ---- Full Spectrum gradient preview -------------------------------------------------------------------------------
-// A gradient mixed filament is drawn as a colour ramp along the model's height (world Z) instead of one averaged colour.
-// The ramps and the painted height range come from the application (GradientPreview.cpp); with the defaults below
+// A gradient mixed filament is drawn as a colour ramp instead of one averaged colour. The ramps and the planes that say
+// which way they run come from the application (GradientPreview.cpp); with the defaults below
 // (gradient_slot = 0, no ramp uploaded) nothing changes.
 #define GRADIENT_SLOTS  6
-#define GRADIENT_POINTS 6
+#define GRADIENT_POINTS 7
 #define GRADIENT_LUT(s, p, c) gradient_lut[((s) * GRADIENT_POINTS + (p)) * 3 + (c)]
 uniform int   gradient_slot;                                        // 0 = off, 1..GRADIENT_SLOTS = ramp for uniform-colour draws
 uniform float gradient_lut[GRADIENT_SLOTS * GRADIENT_POINTS * 3];   // ramp colours, from the 0 % end to the 100 % end
-uniform vec2  gradient_z[GRADIENT_SLOTS];                           // x = height of the 0 % end, y = height of the 100 % end
+uniform vec4  gradient_plane[GRADIENT_SLOTS];                       // position on the ramp (0..1) = dot(xyz, world position) + w
 
-vec3 gradient_color(int slot, float z)
+vec3 gradient_color(int slot, vec3 pos)
 {
     vec3 col = vec3(0.5);
     for (int s = 0; s < GRADIENT_SLOTS; ++s) {
         if (s == slot) {
-            float t = clamp((z - gradient_z[s].x) / max(gradient_z[s].y - gradient_z[s].x, 0.001), 0.0, 1.0) * float(GRADIENT_POINTS - 1);
+            float t = clamp(dot(gradient_plane[s].xyz, pos) + gradient_plane[s].w, 0.0, 1.0) * float(GRADIENT_POINTS - 1);
             for (int p = 0; p < GRADIENT_POINTS - 1; ++p) {
                 if (t >= float(p))
                     col = mix(vec3(GRADIENT_LUT(s, p, 0), GRADIENT_LUT(s, p, 1), GRADIENT_LUT(s, p, 2)),
@@ -95,8 +95,9 @@ void main()
     else
 	    color = uniform_color;
 
-    if (gradient_slot > 0)
-        color.rgb = gradient_color(gradient_slot - 1, world_pos.z);
+    // the cut tool's colours for the two halves come first
+    if (gradient_slot > 0 && !use_color_clip_plane)
+        color.rgb = gradient_color(gradient_slot - 1, world_pos.xyz);
 
     if (slope.actived) {
          if(world_pos.z<0.1&&world_pos.z>-0.1)

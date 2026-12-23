@@ -5,6 +5,7 @@
 #include "GradientPreview.hpp"
 #include "GUI_App.hpp"
 #include "GUI_Colors.hpp"
+#include "GLCanvas3D.hpp"
 #include "Plater.hpp"
 #include "BitmapCache.hpp"
 #include "Camera.hpp"
@@ -699,21 +700,33 @@ void GLVolume::simple_render(GLShaderProgram*        shader,
     // LOD evaluation is handled by GLVolumeCollection::render().
     // m_curLodLevel is already set before simple_render is called.
 
+    // Gradient mixed filaments: draw the real colour ramp instead of one averaged colour, painted or assigned to the part.
+    // Only the Prepare-view shader ("gouraud") carries the ramp; ban_light draws encode the extruder in alpha and keep their colour.
+    std::vector<GUI::GradientPreview::Slot> gradient_slots;
+    int                                     part_gradient_slot = 0; // ramp of the unpainted surface
+    if (shader != nullptr && !picking && !ban_light && model_volume != nullptr && model_volume->is_model_part() &&
+        (color_volume || (visible && !disabled && !force_neutral_color && model_volume->extruder_id() > GUI::wxGetApp().filaments_cnt())) &&
+        shader->get_name() == "gouraud") {
+        gradient_slots = GUI::GradientPreview::build_slots(extruder_colors);
+        if (!gradient_slots.empty()) {
+            // The assembly view shows the parts in other places, but the ramp follows the way they stand on the bed.
+            GUI::GLCanvas3D*  canvas     = GUI::wxGetApp().plater()->get_current_canvas3D();
+            const bool        assembling = canvas != nullptr && canvas->get_canvas_type() == GUI::GLCanvas3D::CanvasAssembleView &&
+                                    instance_idx() >= 0 && size_t(instance_idx()) < model_object->instances.size();
+            const Transform3d bed_matrix = assembling ? model_object->instances[instance_idx()]->get_transformation().get_matrix() :
+                                                        m_instance_transformation.get_matrix();
+            GUI::GradientPreview::upload(*shader, gradient_slots, false);
+            GUI::GradientPreview::set_ramps(*shader, GUI::GradientPreview::object_ramps(*model_object, instance_idx(), bed_matrix, gradient_slots),
+                                            model_volume->get_matrix() * world_matrix().inverse());
+            part_gradient_slot = GUI::GradientPreview::slot_of_state(gradient_slots, unsigned(std::max(model_volume->extruder_id(), 1)));
+        }
+    }
+
     if (color_volume && !picking) {
         // when force_transparent, we need to keep the alpha
         if (force_native_color && render_color.is_transparent()) {
             for (auto& extruder_color : extruder_colors)
                 extruder_color.a(render_color.a());
-        }
-
-        // Gradient mixed filaments: draw the real colour ramp along the model's height instead of one averaged colour.
-        // Only the Prepare-view shader ("gouraud") carries the ramp; ban_light draws encode the extruder in alpha and keep their colour.
-        std::vector<GUI::GradientPreview::Slot> gradient_slots;
-        if (shader && !ban_light && shader->get_name() == "gouraud") {
-            gradient_slots = GUI::GradientPreview::build_slots(extruder_colors);
-            if (!gradient_slots.empty())
-                GUI::GradientPreview::upload(*shader, gradient_slots,
-                                             GUI::GradientPreview::object_ranges(*model_object, this->instance_idx(), gradient_slots), false);
         }
 
         for (int idx = 0; idx < mmuseg_models.size(); idx++) {
@@ -753,7 +766,7 @@ void GLVolume::simple_render(GLShaderProgram*        shader,
                     }
                 }
             }
-            const int gradient_slot = (idx > 0 && !gradient_slots.empty()) ? GUI::GradientPreview::slot_of_state(gradient_slots, unsigned(idx)) : 0;
+            const int gradient_slot = idx == 0 ? part_gradient_slot : GUI::GradientPreview::slot_of_state(gradient_slots, unsigned(idx));
             if (gradient_slot > 0)
                 GUI::GradientPreview::select_slot(*shader, gradient_slot);
             if (tverts_range == std::make_pair<size_t, size_t>(0, -1))
@@ -764,6 +777,8 @@ void GLVolume::simple_render(GLShaderProgram*        shader,
                 GUI::GradientPreview::select_slot(*shader, 0);
         }
     } else {
+        if (part_gradient_slot > 0)
+            GUI::GradientPreview::select_slot(*shader, part_gradient_slot);
         // Select LOD model based on current LOD level
         static int lodRenderLogCounter = 0;
         lodRenderLogCounter++;
@@ -806,6 +821,8 @@ void GLVolume::simple_render(GLShaderProgram*        shader,
                     model.render(this->tverts_range);
             }
         }
+        if (part_gradient_slot > 0)
+            GUI::GradientPreview::select_slot(*shader, 0);
     }
     if (this->is_left_handed())
         glFrontFace(GL_CCW);

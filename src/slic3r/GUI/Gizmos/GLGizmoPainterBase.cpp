@@ -134,8 +134,6 @@ void GLGizmoPainterBase::FinalizePaintingStroke(const wxString& actionName)
     m_strokeHasCommittedState = false;
     m_last_mouse_click = Vec2d::Zero();
     _heightRangeLastBottomZ.reset();
-    // also when a tool switch splits a drag: the second half is a stroke of its own
-    m_stroke_start_world.reset();
     m_finishingPaintingInteraction = false;
 }
 
@@ -161,7 +159,6 @@ void GLGizmoPainterBase::ResetPaintingStroke()
     m_strokeHasCommittedState = false;
     m_last_mouse_click = Vec2d::Zero();
     _heightRangeLastBottomZ.reset();
-    m_stroke_start_world.reset();
 }
 
 void GLGizmoPainterBase::CapturePaintingMouse()
@@ -267,18 +264,20 @@ void GLGizmoPainterBase::render_triangles(const Selection& selection) const
     const ModelObject* mo = m_c->selection_info()->model_object();
 
     // Gradient mixed filaments (Full Spectrum): draw the real colour ramp, with both ends marked, instead of one averaged colour.
+    std::vector<GradientPreview::Slot> gradient_slots;
+    std::vector<GradientPreview::Ramp> gradient_ramps;
+    std::vector<unsigned int>          gradient_states;
     if (get_painter_type() == PainterGizmoType::MM_SEGMENTATION) {
-        const std::vector<GradientPreview::Slot> gradient_slots = GradientPreview::build_slots(get_extruders_colors());
-        std::vector<unsigned int>                gradient_states;
+        gradient_slots = GradientPreview::build_slots(get_extruders_colors());
         for (const GradientPreview::Slot& slot : gradient_slots)
             gradient_states.push_back(slot.state);
-        if (!gradient_slots.empty())
-            GradientPreview::upload(*shader, gradient_slots, GradientPreview::object_ranges(*mo, selection.get_instance_idx(), gradient_slots), true);
+        if (!gradient_slots.empty()) {
+            const int instance_idx = selection.get_instance_idx();
+            gradient_ramps = GradientPreview::object_ramps(*mo, instance_idx, mo->instances[instance_idx]->get_transformation().get_matrix(), gradient_slots);
+            GradientPreview::upload(*shader, gradient_slots, true);
+        }
         else
             GradientPreview::reset(*shader);
-        for (const std::unique_ptr<TriangleSelectorGUI>& selector : m_triangle_selectors)
-            if (TriangleSelectorPatch* patch = dynamic_cast<TriangleSelectorPatch*>(selector.get()))
-                patch->set_gradient_states(gradient_states);
     }
 
     int                mesh_id = -1;
@@ -316,6 +315,12 @@ void GLGizmoPainterBase::render_triangles(const Selection& selection) const
         shader->set_uniform("slope.actived", m_parent.is_using_slope());
         shader->set_uniform("slope.volume_world_normal_matrix", normal_matrix);
         shader->set_uniform("slope.normal_z", normal_z);
+        if (get_painter_type() == PainterGizmoType::MM_SEGMENTATION) {
+            if (TriangleSelectorPatch* patch = dynamic_cast<TriangleSelectorPatch*>(m_triangle_selectors[mesh_id].get()))
+                patch->set_gradient_states(gradient_states, static_cast<unsigned int>(std::max(mv->extruder_id(), 1)));
+            if (!gradient_ramps.empty())
+                GradientPreview::set_ramps(*shader, gradient_ramps, mv->get_matrix() * trafo_matrix.inverse());
+        }
         m_triangle_selectors[mesh_id]->render(m_imgui, trafo_matrix);
 
         if (is_left_handed)
@@ -1031,15 +1036,11 @@ bool GLGizmoPainterBase::gizmo_event(SLAGizmoEventType action, const Vec2d& mous
                 m_button_down = action == SLAGizmoEventType::LeftDown ? Button::Left : Button::Right;
                 m_strokeHasCommittedState = false;
                 _heightRangeLastBottomZ.reset();
-                m_stroke_start_world.reset();
             }
 
             const size_t hitMeshIndex = static_cast<size_t>(m_rr.mesh_id);
             const Vec3d worldHit = trafo_matrices[hitMeshIndex] * m_rr.hit.cast<double>();
             const float hitZWorld = static_cast<float>(worldHit.z());
-            if (!m_stroke_start_world)
-                m_stroke_start_world = worldHit;
-            m_stroke_end_world = worldHit;
             // Sweep from the previous event's band to this one so fast drags leave no gaps.
             float zBottomWorld = hitZWorld;
             float zTopWorld = hitZWorld + m_cursor_height;
@@ -1115,7 +1116,6 @@ bool GLGizmoPainterBase::gizmo_event(SLAGizmoEventType action, const Vec2d& mous
                 if (m_button_down == Button::None) {
                     m_button_down = ((action == SLAGizmoEventType::LeftDown) ? Button::Left : Button::Right);
                     m_strokeHasCommittedState = false;
-                    m_stroke_start_world.reset();
                 }
 
             // In case we have no valid hit, we can return. The event will be stopped when
@@ -1128,10 +1128,6 @@ bool GLGizmoPainterBase::gizmo_event(SLAGizmoEventType action, const Vec2d& mous
             }
 
             assert(mesh_idx < int(m_triangle_selectors.size()));
-            // where this stroke began and where it is now (the gradient brush ramps between them)
-            if (!m_stroke_start_world)
-                m_stroke_start_world = trafo_matrices[mesh_idx] * projected_mouse_positions.front().mesh_hit.cast<double>();
-            m_stroke_end_world = trafo_matrices[mesh_idx] * projected_mouse_positions.back().mesh_hit.cast<double>();
             if (pointerTool) {
                 // Rebuild the preview at the click: no move event may have restored it after the last stroke.
                 if (action != SLAGizmoEventType::Dragging)
@@ -1884,12 +1880,15 @@ void TriangleSelectorPatch::set_ebt_colors(const std::vector<ColorRGBA> ebtColor
     m_paint_changed = true;
 }
 
-void TriangleSelectorPatch::set_gradient_states(const std::vector<unsigned int>& states)
+void TriangleSelectorPatch::set_gradient_states(const std::vector<unsigned int>& states, unsigned int unpaintedFilament)
 {
     std::vector<int> slotOfState(m_ebt_colors.size(), 0);
-    for (size_t i = 0; i < states.size(); ++i)
+    for (size_t i = 0; i < states.size(); ++i) {
         if (states[i] < slotOfState.size())
             slotOfState[states[i]] = int(i) + 1;
+        if (states[i] == unpaintedFilament && !slotOfState.empty())
+            slotOfState[static_cast<size_t>(EnforcerBlockerType::NONE)] = int(i) + 1;
+    }
     if (slotOfState == m_gradientSlotOfState)
         return;
 

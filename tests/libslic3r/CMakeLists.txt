@@ -21,6 +21,7 @@ add_executable(${_TEST_NAME}_tests
 	test_triangle_selector.cpp
 	test_gradient_bake.cpp
 	test_filament_renumber_log.cpp
+	test_mixed_gradient.cpp
 	test_local_z_order_optimizer.cpp
 	test_placeholder_parser.cpp
 	test_polygon.cpp

@@ -710,6 +710,17 @@ void ToolOrdering::collect_local_z_layers(const PrintObject& object)
         const size_t count = std::min(interval->sublayer_count, plans.size() - first);
         if (std::any_of(plans.begin() + first, plans.begin() + first + count, [](const SubLayerPlan& plan) { return plan.split_interval; }))
             this->tools_for_layer(layer->print_z).has_local_z_subdivision = true;
+
+        for (size_t plan_idx = first; plan_idx < first + count; ++plan_idx) {
+            const SubLayerPlan& plan = plans[plan_idx];
+            if (!plan.split_interval)
+                continue;
+            for (const std::vector<ExPolygons>* masks_by_extruder : {&plan.painted_masks_by_extruder, &plan.fixed_painted_masks_by_extruder})
+                for (size_t extruder_id = 0; extruder_id < masks_by_extruder->size(); ++extruder_id)
+                    if (!(*masks_by_extruder)[extruder_id].empty())
+                        m_local_z_extruders.emplace_back((unsigned int) extruder_id);
+        }
+        sort_remove_duplicates(m_local_z_extruders);
     }
 }
 
@@ -1191,6 +1202,11 @@ void ToolOrdering::collect_extruder_statistics(bool prime_multi_material)
     m_all_printing_extruders.clear();
     for (const auto &lt : m_layer_tools) {
         append(m_all_printing_extruders, lt.extruders);
+        sort_remove_duplicates(m_all_printing_extruders);
+    }
+    // Trolli Slicer: the G-code writer only knows the extruders of this list. It stays empty if nothing can be printed.
+    if (! m_all_printing_extruders.empty()) {
+        append(m_all_printing_extruders, m_local_z_extruders);
         sort_remove_duplicates(m_all_printing_extruders);
     }
 

@@ -30,6 +30,7 @@
 
 #include <array>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <map>
 #include <set>
@@ -714,6 +715,12 @@ private:
     unsigned int m_toolchange_count;
     coordf_t m_nominal_z;
     bool m_need_change_layer_lift_z = false;
+    // Trolli Slicer: the tilted gradient pass being printed, null everywhere else. Its nozzle height and flow follow the
+    // gradient from place to place.
+    struct LocalZGradient;
+    const LocalZGradient* m_local_z_gradient = nullptr;
+    // Highest nozzle Z along the end of the last gradient path, where the nozzle wipes back over it.
+    double m_gradient_wipe_z = std::numeric_limits<double>::lowest();
     int m_start_gcode_filament = -1;
 
     std::set<unsigned int>                  m_initial_layer_extruders;

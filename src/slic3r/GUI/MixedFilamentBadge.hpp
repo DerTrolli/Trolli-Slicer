@@ -36,7 +36,7 @@ struct ColorBlockParams
     enum Mode { Solid, Gradient };
     Mode mode = Solid;
     wxColour solid_color;
-    std::vector<wxColour> gradient_colors; // 2-stop gradient, already sorted (bottom→top)
+    std::vector<wxColour> gradient_colors; // 2 or more stops, already sorted (bottom→top)
     wxString label;
     int width  = 20;
     int height = 20;
@@ -54,6 +54,9 @@ wxBitmap* get_color_block_bitmap_cached(const std::vector<wxColour>& colors, Fil
                                         int width, int height, const wxString& label,
                                         const wxColour& lightBorderColor,
                                         const CornerRadius& radius = {});
+
+// Filament colours of a height gradient, from bottom to top. Empty if the mix is not one.
+std::vector<wxColour> mixed_gradient_colors(const MixedFilament& mf, const std::vector<std::string>& physical_colors);
 
 class MixedFilamentBadge : public wxPanel
 {

@@ -34,6 +34,22 @@ wxColour interpolate_color(const std::vector<wxColour>& colors, double pos)
     return wxColour(r, g, b);
 }
 
+std::vector<wxColour> mixed_gradient_colors(const MixedFilament& mf, const std::vector<std::string>& physical_colors)
+{
+    std::vector<wxColour> colors;
+    for (unsigned int fid : gradient_stop_ids(mf, physical_colors.size()))
+        colors.push_back(fid == 0 || fid > physical_colors.size() ? wxColour("#26A69A") : parse_mixed_color(physical_colors[fid - 1]));
+    return colors;
+}
+
+static double average_luminance(const std::vector<wxColour>& colors)
+{
+    double sum = 0.;
+    for (const wxColour& c : colors)
+        sum += c.GetLuminance();
+    return colors.empty() ? 0. : sum / double(colors.size());
+}
+
 // Check whether a pixel lies inside a rounded rectangle.
 static inline bool pixelInRoundedRect(int x, int y, int w, int h, const CornerRadius& r)
 {
@@ -102,26 +118,12 @@ MixedFilamentBadge::MixedFilamentBadge(wxWindow* parent, wxWindowID id, int virt
 
     m_solid_color = parse_mixed_color(mf.display_color);
 
-    m_is_gradient = is_simple_gradient(mf);
+    m_gradient_colors = mixed_gradient_colors(mf, display_context.physical_colors);
+    m_is_gradient     = m_gradient_colors.size() >= 2;
 
+    // Font color: for gradient use average luminance of its colors
     if (m_is_gradient) {
-        auto get_color = [&](unsigned fid) -> wxColour {
-            if (fid == 0 || fid > display_context.physical_colors.size()) return wxColour("#26A69A");
-            return parse_mixed_color(display_context.physical_colors[fid - 1]);
-        };
-        const wxColour ca = get_color(mf.component_a);
-        const wxColour cb = get_color(mf.component_b);
-        const bool a_to_b = mf.gradient_start >= mf.gradient_end;
-        m_gradient_colors.push_back(a_to_b ? ca : cb);
-        m_gradient_colors.push_back(a_to_b ? cb : ca);
-    }
-
-    // Font color: for gradient use average luminance of the two endpoint colors
-    if (m_is_gradient && m_gradient_colors.size() >= 2) {
-        double lum0 = m_gradient_colors[0].GetLuminance();
-        double lum1 = m_gradient_colors[1].GetLuminance();
-        double avg_lum = (lum0 + lum1) * 0.5;
-        SetForegroundColour(avg_lum < 0.51 ? *wxWHITE : *wxBLACK);
+        SetForegroundColour(average_luminance(m_gradient_colors) < 0.51 ? *wxWHITE : *wxBLACK);
     } else {
         SetForegroundColour(m_solid_color.GetLuminance() < 0.51 ? *wxWHITE : *wxBLACK);
     }
@@ -146,12 +148,11 @@ void MixedFilamentBadge::on_paint(wxPaintEvent&)
             dc.DrawLine(rect.GetLeft(), y, rect.GetLeft() + rect.GetWidth(), y);
         }
 
-        // Draw grey border only if BOTH endpoint colors are very light (R/G/B all > 224)
-        const auto& c0 = m_gradient_colors[0];
-        const auto& c1 = m_gradient_colors[1];
-        bool both_light = (c0.Red() > 224 && c0.Green() > 224 && c0.Blue() > 224)
-                       && (c1.Red() > 224 && c1.Green() > 224 && c1.Blue() > 224);
-        if (both_light) {
+        // Draw grey border only if ALL colors are very light (R/G/B all > 224)
+        bool all_light = true;
+        for (const wxColour& c : m_gradient_colors)
+            all_light = all_light && c.Red() > 224 && c.Green() > 224 && c.Blue() > 224;
+        if (all_light) {
             dc.SetPen(*wxGREY_PEN);
             dc.SetBrush(*wxTRANSPARENT_BRUSH);
             dc.DrawRectangle(rect);
@@ -178,9 +179,7 @@ void MixedFilamentBadge::on_paint(wxPaintEvent&)
 
         double text_lum;
         if (m_is_gradient && m_gradient_colors.size() >= 2) {
-            double lum0 = m_gradient_colors[0].GetLuminance();
-            double lum1 = m_gradient_colors[1].GetLuminance();
-            text_lum = (lum0 + lum1) * 0.5;
+            text_lum = average_luminance(m_gradient_colors);
         } else {
             text_lum = m_solid_color.GetLuminance();
         }
@@ -482,21 +481,9 @@ wxBitmap* create_mixed_filament_menu_bitmap(const MixedFilament&               m
     params.height = height;
     params.label  = label;
 
-    const bool is_gradient = is_simple_gradient(mf);
-
-    if (is_gradient) {
-        auto get_c = [&](unsigned fid) -> wxColour {
-            if (fid == 0 || fid > ctx.physical_colors.size())
-                return wxColour("#26A69A");
-            return parse_mixed_color(ctx.physical_colors[fid - 1]);
-        };
-        const wxColour ca = get_c(mf.component_a);
-        const wxColour cb = get_c(mf.component_b);
-        const bool a_to_b = mf.gradient_start >= mf.gradient_end;
-
+    params.gradient_colors = mixed_gradient_colors(mf, ctx.physical_colors);
+    if (params.gradient_colors.size() >= 2) {
         params.mode = ColorBlockParams::Gradient;
-        params.gradient_colors.push_back(a_to_b ? ca : cb);
-        params.gradient_colors.push_back(a_to_b ? cb : ca);
     } else {
         params.mode = ColorBlockParams::Solid;
         params.solid_color = parse_mixed_color(mf.display_color.empty() ? "#808080" : mf.display_color);

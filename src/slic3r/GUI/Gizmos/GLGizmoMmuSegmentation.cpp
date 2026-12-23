@@ -12,7 +12,10 @@
 #include "slic3r/GUI/NotificationManager.hpp"
 #include "slic3r/GUI/GUI.hpp"
 #include "slic3r/GUI/Gizmos/GLGizmosCommon.hpp"
+#include "libslic3r/GradientField.hpp"
 #include "libslic3r/PresetBundle.hpp"
+#include "libslic3r/MixedFilament.hpp"
+#include "libslic3r/MixedGradient.hpp"
 #include "libslic3r/Model.hpp"
 #include "slic3r/Utils/UndoRedo.hpp"
 
@@ -20,8 +23,6 @@
 #include <GL/glew.h>
 #include <algorithm>
 #include <array>
-#include <functional>
-#include <limits>
 #include <boost/log/trivial.hpp>
 
 namespace Slic3r::GUI {
@@ -183,7 +184,6 @@ void GLGizmoMmuSegmentation::init_extruders_data(const std::vector<ColorRGBA> &e
     std::vector<std::string> physical_hex = wxGetApp().plater()->get_extruder_colors_from_plater_config(nullptr, false);
     // Only physical_colors is used for gradient rendering; other fields intentionally at defaults
     m_mixed_display_context = MixedFilamentDisplayContext{physical_hex.size(), std::move(physical_hex), {}, {}, false};
-    sanitize_gradient_stops();
 }
 
 void GLGizmoMmuSegmentation::init_extruders_data()
@@ -319,14 +319,8 @@ void GLGizmoMmuSegmentation::refresh_from_model()
 bool GLGizmoMmuSegmentation::on_number_key_down(int number)
 {
     int extruder_idx = number - 1;
-    if (extruder_idx >= 0 && size_t(extruder_idx) < m_display_filament_ids.size()) {
-        if (m_gradient_mode) {
-            // a drag that is still going on continues as a new stroke in the chosen filament
-            SplitPaintingStroke();
-            m_gradient_mode = false;
-        }
+    if (extruder_idx >= 0 && size_t(extruder_idx) < m_display_filament_ids.size())
         m_selected_extruder_idx = extruder_idx;
-    }
 
     return true;
 }
@@ -469,7 +463,7 @@ void GLGizmoMmuSegmentation::on_render_input_window(float x, float y, float bott
 {
     if (!m_c->selection_info()->model_object()) return;
 
-    const float approx_height = m_imgui->scaled(!gradient_available() ? 22.0f : m_gradient_mode ? 38.0f : 24.0f);
+    const float approx_height = m_imgui->scaled(is_gradient_filament(selected_filament_id()) ? 27.0f : 22.0f);
     y = std::min(y, std::max(bottom_limit - approx_height, 0.f));
     GizmoImguiSetNextWIndowPos(x, y, ImGuiCond_Always);
 
@@ -552,11 +546,14 @@ void GLGizmoMmuSegmentation::on_render_input_window(float x, float y, float bott
 
         // --- Gradient eligibility check ---
         const MixedFilament* mf_data = nullptr;
+        std::vector<unsigned int> ramp_ids; // filaments of the gradient, from the bottom to the top
         if (const auto* pb = wxGetApp().preset_bundle) {
             size_t num_phys = static_cast<size_t>(std::max(wxGetApp().filaments_cnt(), 0));
             mf_data = pb->mixed_filaments.mixed_filament_from_id(actual_filament_id, num_phys);
+            if (mf_data)
+                ramp_ids = gradient_stop_ids(*mf_data, num_phys);
         }
-        const bool is_gradient = mf_data && is_simple_gradient(*mf_data);
+        const bool is_gradient = mf_data && (ramp_ids.size() >= 3 || (ramp_ids.size() == 2 && is_simple_gradient(*mf_data)));
 
         float button_offset = start_pos_x;
         if (extruder_idx % max_filament_items_per_line != 0) {
@@ -566,26 +563,31 @@ void GLGizmoMmuSegmentation::on_render_input_window(float x, float y, float bott
 
         if (is_gradient) {
             // --- Gradient path: ColorButton for sizing + interaction, then draw gradient on top ---
-            // Resolve gradient endpoint colors first
-            ImU32 phys_a = IM_COL32(0x26, 0xA6, 0x9A, 255);
-            ImU32 phys_b = IM_COL32(0x26, 0xA6, 0x9A, 255);
-            if (mf_data->component_a > 0 && mf_data->component_a <= m_mixed_display_context.physical_colors.size())
-                phys_a = physical_color_to_ImU32(m_mixed_display_context.physical_colors[mf_data->component_a - 1]);
-            if (mf_data->component_b > 0 && mf_data->component_b <= m_mixed_display_context.physical_colors.size())
-                phys_b = physical_color_to_ImU32(m_mixed_display_context.physical_colors[mf_data->component_b - 1]);
-            bool a_to_b = mf_data->gradient_start >= mf_data->gradient_end;
-            ImU32 bottom_col = a_to_b ? phys_a : phys_b;
-            ImU32 top_col    = a_to_b ? phys_b : phys_a;
+            // Resolve the gradient colors first, from the bottom to the top
+            std::vector<ImU32> ramp_cols;
+            for (const unsigned int id : ramp_ids)
+                ramp_cols.push_back(id > 0 && id <= m_mixed_display_context.physical_colors.size() ?
+                                        physical_color_to_ImU32(m_mixed_display_context.physical_colors[id - 1]) :
+                                        IM_COL32(0x26, 0xA6, 0x9A, 255));
 
             // Average color for ColorButton's solid fill (hidden by gradient overlay)
-            int avg_r = int((((bottom_col >> IM_COL32_R_SHIFT) & 0xFF) + ((top_col >> IM_COL32_R_SHIFT) & 0xFF)) / 2);
-            int avg_g = int((((bottom_col >> IM_COL32_G_SHIFT) & 0xFF) + ((top_col >> IM_COL32_G_SHIFT) & 0xFF)) / 2);
-            int avg_b = int((((bottom_col >> IM_COL32_B_SHIFT) & 0xFF) + ((top_col >> IM_COL32_B_SHIFT) & 0xFF)) / 2);
+            int   avg_r = 0, avg_g = 0, avg_b = 0;
+            float lum_avg = 0.f;
+            for (const ImU32 c : ramp_cols) {
+                avg_r += int((c >> IM_COL32_R_SHIFT) & 0xFF);
+                avg_g += int((c >> IM_COL32_G_SHIFT) & 0xFF);
+                avg_b += int((c >> IM_COL32_B_SHIFT) & 0xFF);
+                lum_avg += bT601_luminance(c);
+            }
+            avg_r /= int(ramp_cols.size());
+            avg_g /= int(ramp_cols.size());
+            avg_b /= int(ramp_cols.size());
+            lum_avg /= float(ramp_cols.size());
             ImVec4 avg_color_vec(float(avg_r) / 255.f, float(avg_g) / 255.f, float(avg_b) / 255.f, 1.f);
 
             // ColorButton provides exact sizing, click detection, border, and cursor advance
             ImGuiColorEditFlags flags = ImGuiColorEditFlags_NoAlpha | ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_NoLabel | ImGuiColorEditFlags_NoPicker | ImGuiColorEditFlags_NoTooltip;
-            if (m_selected_extruder_idx != extruder_idx || gradient_active()) flags |= ImGuiColorEditFlags_NoBorder;
+            if (m_selected_extruder_idx != extruder_idx) flags |= ImGuiColorEditFlags_NoBorder;
             #ifdef __APPLE__
                 ImGui::PushStyleColor(ImGuiCol_FrameBg, ImGuiWrapper::COL_ORCA);
                 ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
@@ -602,7 +604,7 @@ void GLGizmoMmuSegmentation::on_render_input_window(float x, float y, float bott
                 ImGui::PopStyleColor(1);
             #endif
             color_button_high = ImGui::GetCursorPos().y - color_button - 2.0;
-            if (color_picked) { select_swatch(extruder_idx); }
+            if (color_picked) { m_selected_extruder_idx = extruder_idx; }
 
             // Draw gradient slightly inset to match solid color block visual size
             ImVec2 btn_min = ImGui::GetItemRectMin();
@@ -616,7 +618,9 @@ void GLGizmoMmuSegmentation::on_render_input_window(float x, float y, float bott
             if (fill_h > 0.0f) {
                 for (int y_i = 0; y_i < int(std::round(fill_h)); ++y_i) {
                     double pos = 1.0 - double(y_i) / double(fill_h);
-                    ImU32 c = interpolate_ImU32(bottom_col, top_col, pos);
+                    const double ramp_pos = pos * double(ramp_cols.size() - 1);
+                    const size_t segment  = std::min(size_t(ramp_pos), ramp_cols.size() - 2);
+                    ImU32 c = interpolate_ImU32(ramp_cols[segment], ramp_cols[segment + 1], ramp_pos - double(segment));
                     draw_list->AddRectFilled(
                         ImVec2(fill_min.x, fill_min.y + float(y_i)),
                         ImVec2(fill_max.x, fill_min.y + float(y_i + 1)), c);
@@ -624,7 +628,7 @@ void GLGizmoMmuSegmentation::on_render_input_window(float x, float y, float bott
             }
 
             // Very-light gradient border
-            if (very_light(bottom_col) && very_light(top_col))
+            if (std::all_of(ramp_cols.begin(), ramp_cols.end(), very_light))
                 draw_list->AddRect(fill_min, fill_max, IM_COL32(128, 128, 128, 255), ImGui::GetStyle().FrameRounding, 0, 1.0f);
 
             // Tooltip
@@ -636,7 +640,6 @@ void GLGizmoMmuSegmentation::on_render_input_window(float x, float y, float bott
             }
 
             // Number text centered on button
-            float lum_avg = (bT601_luminance(bottom_col) + bT601_luminance(top_col)) * 0.5f;
             ImU32 text_col = (lum_avg < 0.51f) ? IM_COL32(255, 255, 255, 255) : IM_COL32(0, 0, 0, 255);
             float text_w = ImGui::CalcTextSize(item_text.c_str()).x;
             draw_list->AddText(ImGui::GetFont(), ImGui::GetFontSize(),
@@ -647,7 +650,7 @@ void GLGizmoMmuSegmentation::on_render_input_window(float x, float y, float bott
         } else {
         // draw filament background
         ImGuiColorEditFlags flags = ImGuiColorEditFlags_NoAlpha | ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_NoLabel | ImGuiColorEditFlags_NoPicker | ImGuiColorEditFlags_NoTooltip;
-        if (m_selected_extruder_idx != extruder_idx || gradient_active()) flags |= ImGuiColorEditFlags_NoBorder;
+        if (m_selected_extruder_idx != extruder_idx) flags |= ImGuiColorEditFlags_NoBorder;
         #ifdef __APPLE__
             ImGui::PushStyleColor(ImGuiCol_FrameBg, ImGuiWrapper::COL_ORCA); // ORCA use orca color for selected filament border
             ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
@@ -664,7 +667,7 @@ void GLGizmoMmuSegmentation::on_render_input_window(float x, float y, float bott
             ImGui::PopStyleColor(1);
         #endif
         color_button_high = ImGui::GetCursorPos().y - color_button - 2.0;
-        if (color_picked) { select_swatch(extruder_idx); }
+        if (color_picked) { m_selected_extruder_idx = extruder_idx; }
 
         if (ImGui::IsItemHovered()) {
             if (extruder_idx < 9)
@@ -696,38 +699,16 @@ void GLGizmoMmuSegmentation::on_render_input_window(float x, float y, float bott
         ImGui::PushItemWidth(m_imgui->scaled(4.5f));
         if (ImGui::InputInt("##selected_filament", &selected_filament, 1, 10, ImGuiInputTextFlags_CharsDecimal)) {
             selected_filament = std::clamp(selected_filament, 1, int(n_extruder_colors));
-            select_swatch(size_t(selected_filament - 1));
+            m_selected_extruder_idx = size_t(selected_filament - 1);
         }
         ImGui::SameLine();
         m_imgui->text(wxString::Format(_L("/ %d"), int(n_extruder_colors)));
         ImGui::Dummy(ImVec2(0.0f, ImGui::GetFontSize() * 0.1));
 
-        // Gradient mixed filament: say which way it runs and where it starts and ends (the same two lines are drawn on the model).
-        if (m_selected_extruder_idx < m_display_filament_ids.size() && m_c->selection_info() != nullptr && m_c->selection_info()->model_object() != nullptr) {
-            const std::vector<GradientPreview::Slot> gradient_slots = GradientPreview::build_slots(m_extruders_colors);
-            const int gradient_slot = GradientPreview::slot_of_state(gradient_slots, m_display_filament_ids[m_selected_extruder_idx]);
-            if (gradient_slot > 0) {
-                const GradientPreview::Slot& slot = gradient_slots[size_t(gradient_slot) - 1];
-                const std::vector<GradientPreview::Range> ranges =
-                    GradientPreview::object_ranges(*m_c->selection_info()->model_object(), m_parent.get_selection().get_instance_idx(), gradient_slots);
-                const unsigned int bottom = slot.start >= slot.end ? slot.component_a : slot.component_b;
-                const unsigned int top    = slot.start >= slot.end ? slot.component_b : slot.component_a;
-                if (ranges[size_t(gradient_slot) - 1].valid())
-                    m_imgui->text_wrapped(wxString::Format(_L("Gradient: filament %d at the bottom, filament %d at the top, between the two marked lines "
-                                                              "(height %.2f to %.2f mm of the painted area)."),
-                                                           int(bottom), int(top), ranges[size_t(gradient_slot) - 1].lo, ranges[size_t(gradient_slot) - 1].hi),
-                                          window_width);
-                else
-                    m_imgui->text_wrapped(wxString::Format(_L("Gradient: filament %d at the bottom, filament %d at the top. Paint this filament to see "
-                                                              "where it starts and ends."),
-                                                           int(bottom), int(top)),
-                                          window_width);
-                ImGui::Dummy(ImVec2(0.0f, ImGui::GetFontSize() * 0.1));
-            }
-        }
+        if (const unsigned int filament_id = selected_filament_id(); is_gradient_filament(filament_id))
+            // window_width is about twice what the panel really uses; text that wide would stretch it over the model
+            render_gradient_info(filament_id, std::min(window_width, m_imgui->scaled(18.f)), max_tooltip_width);
     }
-
-    render_gradient_ui(window_width, max_tooltip_width);
 
     m_imgui->text(m_desc.at("tool_type"));
 
@@ -1019,445 +1000,105 @@ void GLGizmoMmuSegmentation::on_render_input_window(float x, float y, float bott
     ImGuiWrapper::pop_toolbar_style();
 }
 
-// --- Trolli Slicer: gradient brush ---
-
-bool GLGizmoMmuSegmentation::gizmo_event(SLAGizmoEventType action, const Vec2d& mouse_position, bool shift_down, bool alt_down, bool control_down)
-{
-    if (!shift_down && (action == SLAGizmoEventType::LeftDown || action == SLAGizmoEventType::Dragging) && gradient_active() && !gradient_ready()) {
-        // Nothing to paint with yet. A click is passed on, so that it moves the camera like a click beside the model.
-        if (action == SLAGizmoEventType::LeftDown)
-            return false;
-        if (m_button_down == Button::Left)
-            return true;
-    }
-    return GLGizmoPainterBase::gizmo_event(action, mouse_position, shift_down, alt_down, control_down);
-}
-
-GradientBake::Ramp GLGizmoMmuSegmentation::gradient_ramp() const
-{
-    GradientBake::Ramp ramp;
-    ramp.stops     = m_gradient_stops;
-    ramp.period_mm = m_gradient_repeat ? double(m_gradient_period) : 0.;
-    return ramp;
-}
-
-bool GLGizmoMmuSegmentation::gradient_available() const
-{
-    // up in the assembly view is not up on the print bed
-    return m_parent.get_canvas_type() != GLCanvas3D::CanvasAssembleView && m_mixed_display_context.num_physical >= 2;
-}
-
-bool GLGizmoMmuSegmentation::gradient_rows_exist() const
-{
-    const PresetBundle *bundle = wxGetApp().preset_bundle;
-    if (bundle == nullptr)
-        return false;
-    std::vector<std::array<unsigned int, GradientBake::STEPS - 1>> ids;
-    return bundle->mixed_filaments.find_ladder_rows(GradientBake::ladder_pairs(gradient_ramp()), bundle->filament_presets.size(), ids);
-}
-
-bool GLGizmoMmuSegmentation::gradient_ready() const
-{
-    if (!gradient_active() || !gradient_ramp().valid())
-        return false;
-    const PresetBundle *bundle = wxGetApp().preset_bundle;
-    if (bundle == nullptr)
-        return false;
-    // The marker is one above the last filament this gizmo knows, so its filament list has to be up to date.
-    const size_t num_physical = bundle->filament_presets.size();
-    if (num_physical != m_mixed_display_context.num_physical || bundle->mixed_filaments.total_filaments(num_physical) != m_extruders_colors.size() ||
-        m_extruders_colors.size() >= EXTRUDERS_LIMIT)
-        return false;
-    return gradient_rows_exist();
-}
-
-ColorRGBA GLGizmoMmuSegmentation::gradient_marker_color() const
-{
-    float  r = 0.f, g = 0.f, b = 0.f;
-    size_t count = 0;
-    for (const unsigned int id : m_gradient_stops)
-        if (id >= 1 && id <= m_extruders_colors.size()) {
-            const ColorRGBA &color = m_extruders_colors[id - 1];
-            r += color.r();
-            g += color.g();
-            b += color.b();
-            ++count;
-        }
-    if (count == 0)
-        return ColorRGBA(0.5f, 0.5f, 0.5f, 1.f);
-    return ColorRGBA(r / float(count), g / float(count), b / float(count), 1.f);
-}
-
-// Colours by painted state: the volume's own filament, all filaments, the gradient marker.
 std::vector<ColorRGBA> GLGizmoMmuSegmentation::build_ebt_colors(int volume_extruder_id) const
 {
     std::vector<ColorRGBA> ebt_colors;
     if (m_extruders_colors.empty())
         return ebt_colors;
     const int extruder_idx = std::min(std::max(volume_extruder_id - 1, 0), int(m_extruders_colors.size()) - 1);
-    ebt_colors.reserve(m_extruders_colors.size() + 2);
+    ebt_colors.reserve(m_extruders_colors.size() + 1);
     ebt_colors.push_back(m_extruders_colors[size_t(extruder_idx)]);
     ebt_colors.insert(ebt_colors.end(), m_extruders_colors.begin(), m_extruders_colors.end());
-    ebt_colors.push_back(gradient_marker_color());
     return ebt_colors;
 }
 
-void GLGizmoMmuSegmentation::sanitize_gradient_stops()
+// --- Trolli Slicer: gradients locked to the model ---
+
+unsigned int GLGizmoMmuSegmentation::selected_filament_id() const
 {
-    const size_t num_physical = std::min(m_mixed_display_context.num_physical, m_extruders_colors.size());
-    m_gradient_stops.erase(std::remove_if(m_gradient_stops.begin(), m_gradient_stops.end(),
-                                          [num_physical](unsigned int id) { return id < 1 || id > num_physical; }),
-                           m_gradient_stops.end());
-    m_gradient_stops.erase(std::unique(m_gradient_stops.begin(), m_gradient_stops.end()), m_gradient_stops.end());
+    return m_selected_extruder_idx < m_display_filament_ids.size() ? m_display_filament_ids[m_selected_extruder_idx] : 0;
 }
 
-void GLGizmoMmuSegmentation::gradient_stops_changed()
+bool GLGizmoMmuSegmentation::is_gradient_filament(unsigned int filament_id) const
 {
-    m_gradient_rows_failed = false;
-    update_triangle_selectors_colors();
-    m_parent.set_as_dirty();
+    const PresetBundle *bundle = wxGetApp().preset_bundle;
+    if (bundle == nullptr || filament_id == 0)
+        return false;
+    const size_t         num_physical = static_cast<size_t>(std::max(wxGetApp().filaments_cnt(), 0));
+    const MixedFilament *mixed        = bundle->mixed_filaments.mixed_filament_from_id(filament_id, num_physical);
+    return mixed != nullptr && !gradient_stop_ids(*mixed, num_physical).empty();
 }
 
-void GLGizmoMmuSegmentation::select_swatch(size_t extruder_idx)
+bool GLGizmoMmuSegmentation::lock_gradients(ModelObject &object) const
 {
-    if (m_gradient_mode) {
-        FinishPaintingInteraction();
-        m_gradient_mode = false;
-    }
-    m_selected_extruder_idx = extruder_idx;
+    return lock_painted_gradients(object, [this](int state) { return state > 0 && is_gradient_filament(static_cast<unsigned int>(state)); });
 }
 
-// Adds the mixed filaments of the current ramp. Rebuilds sidebar controls, so never call it while ImGui renders.
-void GLGizmoMmuSegmentation::create_gradient_rows()
+void GLGizmoMmuSegmentation::realign_gradient(unsigned int filament_id)
 {
-    m_gradient_rows_pending = false;
-    PresetBundle *bundle = wxGetApp().preset_bundle;
-    if (get_state() != On || !gradient_active() || bundle == nullptr || m_c->selection_info() == nullptr || m_c->selection_info()->model_object() == nullptr)
-        return;
-    const GradientBake::Ramp ramp = gradient_ramp();
-    if (!ramp.valid())
-        return;
-
     FinishPaintingInteraction();
-
-    Plater *plater = wxGetApp().plater();
-    // physical filaments only: the row ids are counted from the size of this list
-    const std::vector<std::string> physical_colors = plater->get_extruder_colors_from_plater_config(nullptr, false);
-    std::vector<std::array<unsigned int, GradientBake::STEPS - 1>> ids;
-    bool added = false;
-    m_gradient_rows_failed = !bundle->mixed_filaments.ensure_ladder_rows(GradientBake::ladder_pairs(ramp), physical_colors, ids, added);
-    if (m_gradient_rows_failed)
-        BOOST_LOG_TRIVIAL(warning) << "Gradient brush: could not create the colour steps, filaments in use: "
-                                   << bundle->mixed_filaments.total_filaments(physical_colors.size());
-
-    if (added) {
-        if (auto *opt = bundle->project_config.option<ConfigOptionString>("mixed_filament_definitions"))
-            opt->value = bundle->mixed_filaments.serialize_custom_entries();
-        plater->on_filaments_change(physical_colors.size());
-        plater->post_slice_state_change_update();
-        plater->sidebar().update_color_mix_panel();
-    }
-
-    // on_filaments_change() may have shown a dialog
-    if (get_state() == On && m_c->selection_info() != nullptr && m_c->selection_info()->model_object() != nullptr)
-        refresh_from_model();
-    m_parent.set_as_dirty();
-    m_parent.request_extra_frame();
-}
-
-void GLGizmoMmuSegmentation::apply_gradient_to_whole_part()
-{
-    if (!gradient_ready())
+    ModelObject *mo = m_c->selection_info()->model_object();
+    if (mo == nullptr)
         return;
-    FinishPaintingInteraction();
-    m_stroke_start_world.reset();
-    m_stroke_end_world.reset();
 
-    wxBusyCursor         wait;
-    Plater::TakeSnapshot snapshot(wxGetApp().plater(), "Apply gradient to whole object", UndoRedo::SnapshotType::GizmoAction);
-    const ModelObject   *mo  = m_c->selection_info()->model_object();
-    size_t               idx = 0;
-    for (const ModelVolume *mv : mo->volumes) {
+    Plater::TakeSnapshot snapshot(wxGetApp().plater(), "Re-align gradient", UndoRedo::SnapshotType::GizmoAction);
+    for (ModelVolume *mv : mo->volumes) {
         if (!mv->is_model_part())
             continue;
-        if (idx >= m_triangle_selectors.size())
-            break;
-        TriangleSelectorGUI &selector = *m_triangle_selectors[idx++];
-        selector.reset();
-        const int facet_count = int(mv->mesh().its.indices.size());
-        for (int facet_idx = 0; facet_idx < facet_count; ++facet_idx)
-            selector.set_facet(facet_idx, gradient_marker());
-        selector.request_update_render_data(true);
+        MixedGradient::Anchors anchors = MixedGradient::parse_anchors(mv->mmu_segmentation_facets.gradient_anchors());
+        if (anchors.erase(int(filament_id)) > 0)
+            mv->mmu_segmentation_facets.set_gradient_anchors(MixedGradient::format_anchors(anchors));
     }
-    update_model_object();
+    lock_gradients(*mo);
+    m_parent.post_event(SimpleEvent(EVT_GLCANVAS_SCHEDULE_BACKGROUND_PROCESS));
     m_parent.set_as_dirty();
 }
 
-// Repaints everything that carries the marker state. No marker is left afterwards, whatever state the panel is in.
-void GLGizmoMmuSegmentation::bake_gradient_markers()
+// Says which way the selected gradient runs. Both ends are also marked with a line on the model.
+void GLGizmoMmuSegmentation::render_gradient_info(unsigned int filament_id, float wrap_width, float max_tooltip_width)
 {
-    struct Part
-    {
-        TriangleSelectorGUI *selector;
-        Transform3d          trafo; // mesh to world
-    };
-
-    const ModelObject        *mo     = m_c->selection_info()->model_object();
-    const EnforcerBlockerType marker = gradient_marker();
-    if (mo == nullptr || mo->instances.empty())
+    const ModelObject   *mo     = m_c->selection_info()->model_object();
+    const PresetBundle  *bundle = wxGetApp().preset_bundle;
+    const int            instance_idx = m_parent.get_selection().get_instance_idx();
+    if (mo == nullptr || bundle == nullptr || instance_idx < 0 || size_t(instance_idx) >= mo->instances.size())
         return;
-    const int           selected_instance = m_parent.get_selection().get_instance_idx();
-    const size_t        instance_idx      = selected_instance >= 0 && size_t(selected_instance) < mo->instances.size() ? size_t(selected_instance) : 0;
-    const Transform3d   instance_trafo    = mo->instances[instance_idx]->get_transformation().get_matrix();
-
-    std::vector<Part> parts;
-    size_t            selector_idx = 0;
-    for (const ModelVolume *mv : mo->volumes) {
-        if (!mv->is_model_part())
-            continue;
-        if (selector_idx >= m_triangle_selectors.size())
-            break;
-        TriangleSelectorGUI *selector = m_triangle_selectors[selector_idx++].get();
-        if (selector->has_facets(marker))
-            parts.push_back({selector, instance_trafo * mv->get_matrix()});
-    }
-    if (parts.empty())
+    const size_t         num_physical = static_cast<size_t>(std::max(wxGetApp().filaments_cnt(), 0));
+    const MixedFilament *mixed        = bundle->mixed_filaments.mixed_filament_from_id(filament_id, num_physical);
+    if (mixed == nullptr)
         return;
 
-    const GradientBake::Ramp ramp  = gradient_ramp();
-    const bool               valid = ramp.valid();
+    std::string stops;
+    for (const unsigned int id : gradient_stop_ids(*mixed, num_physical))
+        stops += (stops.empty() ? "" : " > ") + std::to_string(id);
 
-    // Direction of the ramp and the positions along it where it starts and ends, shared by all parts.
-    Vec3d  axis = Vec3d::UnitZ();
-    double s0   = 0.;
-    double s1   = 0.;
-    bool   have_range = false;
-    if (m_gradient_axis == GradientAxis::LeftRight)
-        axis = Vec3d::UnitX();
-    else if (m_gradient_axis == GradientAxis::FrontBack)
-        axis = Vec3d::UnitY();
-    else if (m_gradient_axis == GradientAxis::Stroke && m_tool_type == ToolType::BRUSH && m_stroke_start_world && m_stroke_end_world) {
-        const Vec3d  stroke = *m_stroke_end_world - *m_stroke_start_world;
-        const double length = stroke.norm();
-        if (length >= 1.) {
-            axis       = stroke / length;
-            s0         = axis.dot(*m_stroke_start_world);
-            s1         = s0 + length;
-            have_range = true;
-        }
-    }
-    if (!have_range) {
-        if (ramp.repeating())
-            // the same origin for every stroke, so that separate strokes line up
-            s0 = axis.dot(mo->instance_bounding_box(instance_idx).min);
-        else {
-            s0 = std::numeric_limits<double>::max();
-            s1 = std::numeric_limits<double>::lowest();
-            for (const Part &part : parts)
-                part.selector->for_each_leaf_with_state(marker, [&](const Vec3f &a, const Vec3f &b, const Vec3f &c) {
-                    for (const Vec3f *v : {&a, &b, &c}) {
-                        const double s = axis.dot(part.trafo * v->cast<double>());
-                        s0 = std::min(s0, s);
-                        s1 = std::max(s1, s);
-                    }
-                });
-        }
-    }
+    // Asked from the preview, so that text and picture agree. Without a ramp there (layers that cannot be mixed) nothing is known.
+    const std::vector<GradientPreview::Slot> slots = GradientPreview::build_slots(m_extruders_colors);
+    const int                                slot  = GradientPreview::slot_of_state(slots, filament_id);
+    GradientPreview::Ramp                    ramp;
+    if (slot > 0)
+        ramp = GradientPreview::object_ramps(*mo, instance_idx, mo->instances[instance_idx]->get_transformation().get_matrix(), slots)[size_t(slot) - 1];
 
-    // Filament ids are looked up now: they move when mixed filaments are added or deleted.
-    const auto pairs = GradientBake::ladder_pairs(ramp);
-    std::vector<std::array<unsigned int, GradientBake::STEPS - 1>> ids(pairs.size());
-    bool rows_exist = false;
-    if (const PresetBundle *bundle = wxGetApp().preset_bundle)
-        rows_exist = bundle->mixed_filaments.find_ladder_rows(pairs, bundle->filament_presets.size(), ids);
-    if (!valid || !rows_exist)
-        BOOST_LOG_TRIVIAL(warning) << "Gradient brush: colour steps are missing, painting with plain filaments instead";
+    wxString text = wxString::Format(_L("Gradient: filaments %s from bottom to top."), wxString(stops));
+    if (ramp.locked && !ramp.upright)
+        text = wxString::Format(_L("Gradient: filaments %s, turned with the model."), wxString(stops));
+    text += " ";
+    if (ramp.painted && !ramp.locked)
+        text += _L("It does not turn with the model yet.");
+    else
+        text += _L("A painted gradient turns with the model.");
+    m_imgui->text_wrapped(text, wrap_width);
 
-    const std::function<long long(double)> bin_of = [&ramp, valid, s0, s1](double s) -> long long {
-        return valid ? GradientBake::bin(ramp, s, s0, s1) : 0;
-    };
-    const size_t max_id = m_extruders_colors.size();
-    const std::function<EnforcerBlockerType(long long)> state_of_bin = [&ramp, &pairs, &ids, valid, max_id](long long bin) -> EnforcerBlockerType {
-        if (!valid)
-            return ramp.stops.empty() ? EnforcerBlockerType::NONE : static_cast<EnforcerBlockerType>(ramp.stops.front());
-        const GradientBake::Step step = GradientBake::step_of_bin(ramp, bin);
-        if (!step.is_pure()) {
-            const auto it = std::find(pairs.begin(), pairs.end(), std::pair<unsigned int, unsigned int>(step.a, step.b));
-            if (it != pairs.end()) {
-                const unsigned int id = ids[size_t(it - pairs.begin())][size_t(step.k - 1)];
-                if (id >= 1 && id <= max_id)
-                    return static_cast<EnforcerBlockerType>(id);
-            }
-        }
-        // a pure end of the ramp, or a missing row: the nearer of the two filaments
-        return static_cast<EnforcerBlockerType>(step.k * 2 < GradientBake::STEPS ? step.a : step.b);
-    };
-
-    constexpr float  min_edge_mm = 0.35f;
-    constexpr size_t max_splits  = 300000; // per part
-    for (const Part &part : parts) {
-        const std::function<double(const Vec3f &)> position_of = [&part, &axis](const Vec3f &v) -> double {
-            return axis.dot(part.trafo * v.cast<double>());
-        };
-        if (!part.selector->bake_ramp(marker, part.trafo, min_edge_mm, position_of, bin_of, state_of_bin, max_splits))
-            BOOST_LOG_TRIVIAL(warning) << "Gradient brush: too many triangles, parts of the gradient have coarser steps";
-        part.selector->request_update_render_data(true);
-    }
-}
-
-void GLGizmoMmuSegmentation::render_gradient_ui(float window_width, float max_tooltip_width)
-{
-    if (!gradient_available())
-        return;
-
-    bool enabled = m_gradient_mode;
-    if (m_imgui->bbl_checkbox(_L("Gradient"), enabled)) {
-        FinishPaintingInteraction();
-        m_gradient_mode = enabled;
-        m_parent.set_as_dirty();
-    }
+    // Nothing to do before it is painted, or while it runs straight up already.
+    const bool can_realign = slot == 0 || (ramp.painted && !(ramp.locked && ramp.upright));
+    if (m_imgui->button(_L("Re-align gradient to the bed"), ImVec2(0.f, 0.f), can_realign))
+        realign_gradient(filament_id);
     if (ImGui::IsItemHovered())
-        m_imgui->tooltip(_L("Paint a colour gradient. It becomes part of the painting and stays on the model when you rotate it."), max_tooltip_width);
-    if (!m_gradient_mode) {
-        ImGui::Dummy(ImVec2(0.0f, ImGui::GetFontSize() * 0.1));
-        return;
-    }
-
-    ImDrawList *draw_list = ImGui::GetWindowDrawList();
-    // window_width is the nominal width for eight filament buttons, about twice what the panel really uses; anything
-    // that wide would stretch the panel over the model.
-    const float width = std::min(window_width, m_imgui->scaled(18.f));
-
-    // Physical filaments: every click appends one colour to the ramp.
-    m_imgui->text(_L("Click the colours in order"));
-    const size_t num_physical     = std::min(m_mixed_display_context.num_physical, m_extruders_colors.size());
-    const size_t buttons_per_line = 8;
-    const ImVec2 button_size(ImGui::CalcTextSize("88").x + m_imgui->scaled(0.5f), 0.f);
-    for (size_t idx = 0; idx < num_physical; ++idx) {
-        if (idx % buttons_per_line != 0)
-            ImGui::SameLine();
-        const unsigned int        filament_id = unsigned(idx + 1);
-        const ColorRGBA          &color       = m_extruders_colors[idx];
-        const std::string         button_id   = "##gradient color " + std::to_string(filament_id);
-        const ImGuiColorEditFlags flags       = ImGuiColorEditFlags_NoAlpha | ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_NoLabel | ImGuiColorEditFlags_NoPicker |
-                                                ImGuiColorEditFlags_NoTooltip | ImGuiColorEditFlags_NoBorder;
-        if (ImGui::ColorButton(button_id.c_str(), ImGuiWrapper::to_ImVec4(color), flags, button_size) && m_gradient_stops.size() < GradientMaxStops &&
-            (m_gradient_stops.empty() || m_gradient_stops.back() != filament_id)) {
-            m_gradient_stops.push_back(filament_id);
-            gradient_stops_changed();
-        }
-        const std::string label      = std::to_string(filament_id);
-        const ImVec2      label_size = ImGui::CalcTextSize(label.c_str());
-        const ImVec2      rect_min   = ImGui::GetItemRectMin();
-        const ImVec2      rect_max   = ImGui::GetItemRectMax();
-        const ImU32       label_col  = bT601_luminance(ImGuiWrapper::to_ImU32(color)) < 0.51f ? IM_COL32(255, 255, 255, 255) : IM_COL32(0, 0, 0, 255);
-        draw_list->AddText(ImVec2((rect_min.x + rect_max.x - label_size.x) / 2.f, (rect_min.y + rect_max.y - label_size.y) / 2.f), label_col, label.c_str());
-    }
-
-    // The chosen sequence, with a preview strip of one run of the ramp.
-    std::string sequence;
-    for (const unsigned int id : m_gradient_stops)
-        sequence += (sequence.empty() ? "" : " > ") + std::to_string(id);
-    if (m_gradient_repeat && m_gradient_stops.size() > 1)
-        sequence += " > " + std::to_string(m_gradient_stops.front()) + " ...";
-    ImGui::AlignTextToFramePadding();
-    m_imgui->text(_L("Sequence") + ": " + (sequence.empty() ? wxString("-") : wxString(sequence)));
-    ImGui::SameLine();
-    if (m_imgui->button(_L("Clear") + "##gradient", ImVec2(0.f, 0.f), !m_gradient_stops.empty())) {
-        m_gradient_stops.clear();
-        gradient_stops_changed();
-    }
-    if (!m_gradient_stops.empty()) {
-        const ImVec2 strip_pos    = ImGui::GetCursorScreenPos();
-        const float  strip_height = ImGui::GetFontSize() * 0.6f;
-        const size_t count        = m_gradient_stops.size();
-        const size_t segments     = std::max<size_t>(m_gradient_repeat ? count : count - 1, 1);
-        for (size_t i = 0; i < segments; ++i) {
-            const unsigned int from = m_gradient_stops[i % count];
-            const unsigned int to   = m_gradient_stops[(i + 1) % count];
-            if (from > m_extruders_colors.size() || to > m_extruders_colors.size())
-                continue;
-            const ImU32 col_from = ImGuiWrapper::to_ImU32(m_extruders_colors[from - 1]);
-            const ImU32 col_to   = ImGuiWrapper::to_ImU32(m_extruders_colors[to - 1]);
-            draw_list->AddRectFilledMultiColor(ImVec2(strip_pos.x + width * float(i) / float(segments), strip_pos.y),
-                                               ImVec2(strip_pos.x + width * float(i + 1) / float(segments), strip_pos.y + strip_height),
-                                               col_from, col_to, col_to, col_from);
-        }
-        ImGui::Dummy(ImVec2(width, strip_height));
-    }
-
-    ImGui::AlignTextToFramePadding();
-    m_imgui->text(_L("Direction"));
-    ImGui::SameLine();
-    const std::vector<std::string> directions = {_u8L("Up (height)"), _u8L("Along the stroke"), _u8L("Left-right (X)"), _u8L("Front-back (Y)")};
-    int                            direction  = int(m_gradient_axis);
-    if (m_imgui->combo(std::string("##gradient_direction"), directions, direction, 0, 0.0f, m_imgui->scaled(9.f)))
-        m_gradient_axis = static_cast<GradientAxis>(direction);
-
-    if (m_imgui->bbl_checkbox(_L("Repeat every"), m_gradient_repeat))
-        gradient_stops_changed();
-    ImGui::SameLine();
-    ImGui::PushItemWidth(m_imgui->scaled(4.f));
-    ImGui::BBLDragFloat("##gradient_period", &m_gradient_period, 0.5f, GradientPeriodMin, GradientPeriodMax, "%.1f");
-    ImGui::PopItemWidth();
-    ImGui::SameLine();
-    m_imgui->text(_L("mm"));
-
-    // What is missing, or what happens next.
-    const GradientBake::Ramp ramp = gradient_ramp();
-    if (ramp.stops.size() < 2)
-        m_imgui->text_wrapped(_L("Choose at least two colours."), width);
-    else if (!ramp.valid())
-        m_imgui->text_wrapped(_L("A repeating gradient already runs back into its first colour. Choose the colours again without the first one at the end."), width);
-    else if (!gradient_rows_exist()) {
-        if (m_gradient_rows_failed) {
-            ImGui::PushStyleColor(ImGuiCol_Text, ImGuiWrapper::to_ImVec4(ColorRGB::WARNING()));
-            m_imgui->text_wrapped(wxString::Format(_L("The colour steps do not fit: a project can have at most %d filaments, mixed ones included. "
-                                                      "Use fewer colours or delete mixed filaments."), int(MAXIMUM_FILAMENT_NUMBER)), width);
-            ImGui::PopStyleColor();
-        } else
-            m_imgui->text_wrapped(_L("The in-between colours have to be created once before you can paint."), width);
-        if (m_imgui->button(_L("Create colour steps"), ImVec2(0.f, 0.f), !m_gradient_rows_pending)) {
-            // adding filaments rebuilds the sidebar, which must not happen while ImGui renders
-            m_gradient_rows_pending = true;
-            wxGetApp().CallAfter([this]() { create_gradient_rows(); });
-        }
-    } else if (!gradient_ready()) {
-        // filaments were added or removed and this gizmo has not noticed yet
-        m_imgui->text_wrapped(_L("Updating the filament list..."), width);
-        if (!m_gradient_rows_pending) {
-            m_gradient_rows_pending = true;
-            wxGetApp().CallAfter([this]() {
-                m_gradient_rows_pending = false;
-                if (get_state() == On && m_c->selection_info() != nullptr && m_c->selection_info()->model_object() != nullptr) {
-                    FinishPaintingInteraction(); // the reload would drop an unfinished stroke
-                    refresh_from_model();
-                }
-                m_parent.set_as_dirty();
-                m_parent.request_extra_frame();
-            });
-        }
-    } else {
-        if (m_gradient_repeat)
-            m_imgui->text_wrapped(_L("Ready. Paint with the left mouse button."), width);
-        else if (m_gradient_axis == GradientAxis::Stroke)
-            m_imgui->text_wrapped(_L("Ready. Drag the brush: the gradient runs from where the stroke begins to where it ends. "
-                                     "A single click or a fill runs from bottom to top."), width);
-        else
-            m_imgui->text_wrapped(_L("Ready. Every stroke gets its own gradient over the area it paints."), width);
-        if (m_imgui->button(_L("Apply to whole object"), ImVec2(0.f, 0.f), true))
-            apply_gradient_to_whole_part();
-        if (ImGui::IsItemHovered())
-            m_imgui->tooltip(_L("Replaces the colour painting on all parts of this object. Undo brings it back."), max_tooltip_width);
-    }
+        m_imgui->tooltip(_L("Makes the painted gradient run from bottom to top as the object stands now, and locks it to the model that way."), max_tooltip_width);
     ImGui::Dummy(ImVec2(0.0f, ImGui::GetFontSize() * 0.1));
 }
 
 void GLGizmoMmuSegmentation::update_model_object()
 {
-    // before anything is saved: the gradient marker must never reach the model
-    bake_gradient_markers();
-
     bool updated = false;
     ModelObject* mo = m_c->selection_info()->model_object();
     int idx = -1;
@@ -1467,6 +1108,8 @@ void GLGizmoMmuSegmentation::update_model_object()
         ++idx;
         updated |= mv->mmu_segmentation_facets.set(*m_triangle_selectors[idx].get());
     }
+    // Trolli Slicer: a gradient is locked to the model when it is first painted. Same undo step as the paint.
+    updated |= lock_gradients(*mo);
 
     if (updated) {
         const size_t num_physical = static_cast<size_t>(std::max(wxGetApp().filaments_cnt(), 0));
@@ -1588,8 +1231,6 @@ PainterGizmoType GLGizmoMmuSegmentation::get_painter_type() const
 // BBS
 ColorRGBA GLGizmoMmuSegmentation::get_cursor_hover_color() const
 {
-    if (gradient_active())
-        return gradient_marker_color();
     if (m_selected_extruder_idx < m_display_filament_ids.size()) {
         const unsigned int actual_filament_id = m_display_filament_ids[m_selected_extruder_idx];
         if (actual_filament_id >= 1 && actual_filament_id <= m_extruders_colors.size())
@@ -1614,8 +1255,6 @@ wxString GLGizmoMmuSegmentation::handle_snapshot_action_name(bool shift_down, GL
     wxString action_name;
     if (shift_down)
         action_name = _L("Remove painted color");
-    else if (gradient_ready())
-        action_name = _L("Painted color gradient");
     else {
         action_name        = GUI::format(_L("Painted using: Filament %1%"), m_selected_extruder_idx + 1);
     }
@@ -1907,6 +1546,14 @@ void GLGizmoMmuSegmentation::remap_filament_assignments()
         if (!ts) continue;
         ts->remap_triangle_state(state_map);
         ts->request_update_render_data(true);
+        // A locked gradient keeps its direction under the new filament number, unless that filament has a lock already.
+        const MixedGradient::Anchors old_anchors = MixedGradient::parse_anchors(mv->mmu_segmentation_facets.gradient_anchors());
+        MixedGradient::Anchors       anchors;
+        for (const bool unchanged : {true, false})
+            for (const auto &[id, direction] : old_anchors)
+                if (size_t(id) < state_map.size() && (int(state_map[size_t(id)]) == id) == unchanged)
+                    anchors.emplace(int(state_map[size_t(id)]), direction);
+        mv->mmu_segmentation_facets.set_gradient_anchors(MixedGradient::format_anchors(anchors));
         updated = true;
     }
 

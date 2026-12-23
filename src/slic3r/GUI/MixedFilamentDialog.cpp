@@ -182,7 +182,20 @@ MixedFilamentDialog::MixedFilamentDialog(wxWindow* parent,
     //              Implemented as: gradient_start > gradient_end (e.g., 0.8 → 0.2)
     // Direction 1: B→A (component_b starts dominant, transitions to component_a)
     //              Implemented as: gradient_start < gradient_end (e.g., 0.2 → 0.8)
-    m_gradient_direction = (existing.gradient_start >= existing.gradient_end) ? 0 : 1;
+    // The rows show the filaments from bottom to top, so a direction 1 row is turned around here; a two-filament
+    // row is turned back when it is saved.
+    if (m_current_mode == MODE_GRADIENT) {
+        std::vector<unsigned int> stops = gradient_stop_ids(existing, filament_colours.size());
+        if (stops.size() > MixedGradient::MAX_COLOURS)
+            stops.resize(MixedGradient::MAX_COLOURS);
+        if (stops.size() >= 2) {
+            m_gradient_direction = (existing.gradient_start >= existing.gradient_end) ? 0 : 1;
+            m_result.component_a = stops[0];
+            m_result.component_b = stops[1];
+            m_result.gradient_component_ids = stops.size() >= 3 ?
+                MixedFilamentManager::encode_gradient_component_ids(stops) : std::string();
+        }
+    }
 
     // Restore tri-picker weights from slash-separated weight string
     if (m_current_mode == MODE_RATIO && !existing.gradient_component_weights.empty()) {
@@ -235,7 +248,7 @@ wxBitmap MixedFilamentDialog::make_color_bitmap(const wxColour& c, int size)
 int MixedFilamentDialog::max_filaments_for_mode(int mode) const
 {
     if (mode == MODE_RATIO)    return 3;
-    if (mode == MODE_GRADIENT) return 2;
+    if (mode == MODE_GRADIENT) return int(MixedGradient::MAX_COLOURS);
     return 4;
 }
 
@@ -551,20 +564,20 @@ void MixedFilamentDialog::build_ui()
         card_title_row->Add(m_filament_card_title, 1, wxALIGN_CENTER_VERTICAL);
 
         m_btn_swap_gradient_dir = new ScalableButton(m_filament_card, wxID_ANY, "reverse_arrow");
-        m_btn_swap_gradient_dir->SetToolTip(_L("Swap filaments"));
+        m_btn_swap_gradient_dir->SetToolTip(_L("Reverse order"));
         m_btn_swap_gradient_dir->SetMinSize(wxSize(FromDIP(24), FromDIP(24)));
         m_btn_swap_gradient_dir->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) {
             if (m_filament_rows.size() < 2) return;
             std::vector<int> selections;
             for (int i = 0; i < m_filament_rows.size(); ++i)
                 selections.push_back(get_filament_index((int)i));
-            std::swap(selections[0], selections[1]);
+            std::reverse(selections.begin(), selections.end());
             m_gradient_direction = 0;
             rebuild_all_combos_with_selections(selections);
             update_preview();
             update_compatibility_warning();
         });
-        card_title_row->Add(m_btn_swap_gradient_dir, 0, wxALIGN_CENTER_VERTICAL);
+        card_title_row->Add(m_btn_swap_gradient_dir, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(4));
 
         // Remove filament button
         m_btn_remove_filament = new ScalableButton(m_filament_card, wxID_ANY, "icon_minus");
@@ -915,19 +928,21 @@ void MixedFilamentDialog::build_ui()
             wxAutoBufferedPaintDC dc(m_preview_panel);
             if (m_current_mode == MODE_GRADIENT && m_filament_rows.size() >= 2) {
                 wxSize sz = m_preview_panel->GetClientSize();
-                int ia = std::max(0, std::min(get_filament_index(0), (int)m_filament_colours.size()-1));
-                int ib = std::max(0, std::min(get_filament_index(1), (int)m_filament_colours.size()-1));
-                wxColour ca = parse_mixed_color(m_filament_colours[ia]);
-                wxColour cb = parse_mixed_color(m_filament_colours[ib]);
-                if (m_gradient_direction != 0)
-                    std::swap(ca, cb);
+                // Positions in `colours`, from the bottom of the gradient to its top
+                std::vector<unsigned int> stops;
+                std::vector<wxColour>     colours;
+                for (int i = 0; i < (int)m_filament_rows.size(); ++i) {
+                    int idx = std::max(0, std::min(get_filament_index(i), (int)m_filament_colours.size()-1));
+                    stops.push_back((unsigned int)i);
+                    colours.push_back(parse_mixed_color(m_filament_colours[idx]));
+                }
                 wxImage img(sz.GetWidth(), sz.GetHeight());
                 unsigned char* data = img.GetData();
-                // Vertical gradient: top = cb-last, bottom = ca-first
-                // (t=1.0 at top→pure cb, t=0 at bottom→pure ca, matching gradient_start/end direction 0)
+                // Vertical gradient: bottom (t=0) = first row, top (t=1) = last row, with the slicer's own formula
                 for (int y = 0; y < sz.GetHeight(); ++y) {
                     float t = (sz.GetHeight() > 1) ? 1.0f - float(y) / float(sz.GetHeight() - 1) : 0.5f;
-                    wxColour c = blend_pair_filament_mixer(ca, cb, t);
+                    const MixedGradient::Sample mix = MixedGradient::sample(stops, t);
+                    wxColour c = blend_pair_filament_mixer(colours[mix.lower], colours[mix.upper], float(mix.share_upper));
                     for (int x = 0; x < sz.GetWidth(); ++x) {
                         int idx = (y * sz.GetWidth() + x) * 3;
                         data[idx]   = c.Red();
@@ -1351,7 +1366,10 @@ void MixedFilamentDialog::populate_combo(ComboBox* cb, const std::set<int>& excl
 
     int select_idx = -1;
     for (int j = 0; j < (int)m_filament_colours.size(); ++j) {
-        if (exclude_ids.find(j) != exclude_ids.end()) continue;
+        // In a gradient the order matters: filaments of other rows stay in the list, and picking one trades places
+        // with that row (as in Snapmaker Orca 2.5.0).
+        const bool used = exclude_ids.find(j) != exclude_ids.end();
+        if (used && m_current_mode != MODE_GRADIENT) continue;
 
         wxString display_name;
         if (preset_bundle && j < (int)filament_presets.size()) {
@@ -1359,6 +1377,7 @@ void MixedFilamentDialog::populate_combo(ComboBox* cb, const std::set<int>& excl
             if (preset) display_name = from_u8(preset->label(false));
         }
         if (display_name.empty()) display_name = wxString::Format("F%d", j + 1);
+        if (used) display_name += " (" + _L("Switch") + ")";
 
         wxBitmap* badge_icon = get_extruder_color_icon(m_filament_colours[j], std::to_string(j + 1), FromDIP(20), FromDIP(20));
         cb->Append(display_name, badge_icon ? badge_icon->ConvertToImage() : wxNullImage);
@@ -1391,12 +1410,8 @@ void MixedFilamentDialog::refresh_all_combos()
 
 void MixedFilamentDialog::rebuild_all_combos_with_selections(const std::vector<int>& selections)
 {
-    PresetBundle* preset_bundle = wxGetApp().preset_bundle;
-    const std::vector<std::string>& filament_presets = preset_bundle ? preset_bundle->filament_presets : std::vector<std::string>();
-
     for (size_t i = 0; i < m_filament_rows.size(); ++i) {
         auto& row = m_filament_rows[i];
-        ComboBox* cb = row.combo;
 
         // Build set of filaments already used by other rows
         std::set<int> used_by_others;
@@ -1406,37 +1421,8 @@ void MixedFilamentDialog::rebuild_all_combos_with_selections(const std::vector<i
             }
         }
 
-        // Clear and rebuild combo box
-        cb->Clear();
-        row.filament_indices.clear();
-
-        for (int j = 0; j < (int)m_filament_colours.size(); ++j) {
-            // Skip filaments already used by other rows
-            if (used_by_others.find(j) != used_by_others.end()) continue;
-
-            wxString display_name;
-            if (preset_bundle && j < (int)filament_presets.size()) {
-                const Preset* preset = preset_bundle->filaments.find_preset(filament_presets[j]);
-                if (preset) {
-                    display_name = from_u8(preset->label(false));
-                }
-            }
-            if (display_name.empty()) {
-                display_name = wxString::Format("F%d", j + 1);
-            }
-            wxBitmap* icon = get_extruder_color_icon(m_filament_colours[j], std::to_string(j + 1), FromDIP(20), FromDIP(20));
-            cb->Append(display_name, icon ? icon->ConvertToImage() : wxNullImage);
-            row.filament_indices.push_back(j);
-        }
-
-        // Restore selection from the provided selections vector
-        int sel = (i < selections.size()) ? selections[i] : 0;
-        for (int k = 0; k < (int)row.filament_indices.size(); ++k) {
-            if (row.filament_indices[k] == sel) {
-                cb->SetSelection(k);
-                break;
-            }
-        }
+        // Rebuild the combo box with the selection from the provided vector
+        populate_combo(row.combo, used_by_others, (i < selections.size()) ? selections[i] : 0, row.filament_indices);
     }
 
     for (size_t i = 0; i < m_filament_rows.size(); ++i)
@@ -1685,11 +1671,8 @@ void MixedFilamentDialog::update_legend_text()
 
 // ---------------------------------------------------------------------------
 
-void MixedFilamentDialog::rebuild_filament_rows()
+std::vector<int> MixedFilamentDialog::stored_row_filaments() const
 {
-    m_filament_rows_sizer->Clear(true);
-    m_filament_rows.clear();
-
     const int max_idx = std::max(0, (int)m_filament_colours.size() - 1);
     std::vector<int> sels;
 
@@ -1711,12 +1694,35 @@ void MixedFilamentDialog::rebuild_filament_rows()
             sels.push_back(std::clamp(int(id - 1), 0, max_idx));
         }
     }
+    return sels;
+}
 
-    int count = (int)sels.size();
-    if (m_current_mode == MODE_GRADIENT)
-        count = 2;
-    else
-        count = std::max(2, std::min(count, max_filaments_for_mode(m_current_mode)));
+void MixedFilamentDialog::trade_duplicate_filament()
+{
+    // m_result still holds the rows from before the pick
+    const std::vector<int> before = stored_row_filaments();
+    std::vector<int> now;
+    for (int i = 0; i < (int)m_filament_rows.size(); ++i)
+        now.push_back(get_filament_index(i));
+
+    for (size_t i = 0; i < now.size() && i < before.size(); ++i) {
+        if (now[i] == before[i]) continue;
+        for (size_t k = 0; k < now.size(); ++k)
+            if (k != i && now[k] == now[i]) {
+                now[k] = before[i];
+                rebuild_all_combos_with_selections(now);
+                return;
+            }
+    }
+}
+
+void MixedFilamentDialog::rebuild_filament_rows()
+{
+    m_filament_rows_sizer->Clear(true);
+    m_filament_rows.clear();
+
+    const std::vector<int> sels = stored_row_filaments();
+    const int count = std::max(2, std::min((int)sels.size(), max_filaments_for_mode(m_current_mode)));
 
     for (int i = 0; i < count; ++i) {
         auto* row = new wxBoxSizer(wxHORIZONTAL);
@@ -1726,6 +1732,8 @@ void MixedFilamentDialog::rebuild_filament_rows()
                                          wxDefaultPosition, wxSize(FromDIP(50), -1));
         row_lbl->SetForegroundColour(StateColor::darkModeColorFor(wxColour("#242424")));
         row_lbl->SetBackgroundColour(StateColor::darkModeColorFor(wxColour("#FFFFFF")));
+        if (m_current_mode == MODE_GRADIENT)
+            row_lbl->SetToolTip(_L("The first filament is at the bottom of the gradient, the last one at the top."));
         row->Add(row_lbl, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(12));
 
         // Note: sw (color swatch panel) is kept for internal state tracking but hidden
@@ -1770,6 +1778,8 @@ void MixedFilamentDialog::rebuild_filament_rows()
         int row_idx = (int)m_filament_rows.size() - 1;
 
         cb->Bind(wxEVT_COMBOBOX, [this](wxCommandEvent&) {
+            if (m_current_mode == MODE_GRADIENT)
+                trade_duplicate_filament();
             sync_rows_to_result();
             refresh_all_combos();
             rebuild_legend();
@@ -1805,6 +1815,12 @@ void MixedFilamentDialog::rebuild_filament_rows()
     // Set combined arrow+icon for newly created combos
     for (size_t i = 0; i < m_filament_rows.size(); ++i)
         set_combo_combined_icon(m_filament_rows[i].combo, get_filament_index((int)i));
+
+    // The dialog has a fixed size, so the scroll range does not follow the number of rows by itself
+    if (m_scrolled_content) {
+        m_scrolled_content->FitInside();
+        m_scrolled_content->Layout();
+    }
 
     update_preview();
 }
@@ -2121,8 +2137,8 @@ void MixedFilamentDialog::update_ratio_or_tri_visibility()
     if (m_swatch_card) m_swatch_card->Show(show_swatches);
 
     // Update add/remove button visibility
-    bool can_remove = !is_match_mode && !is_gradient_mode && !is_cycle_mode && (n > 2);
-    bool show_add = !is_match_mode && !is_gradient_mode && !is_cycle_mode && n < max_filaments_for_mode(m_current_mode);
+    bool can_remove = !is_match_mode && !is_cycle_mode && (n > 2);
+    bool show_add = !is_match_mode && !is_cycle_mode && n < max_filaments_for_mode(m_current_mode);
     bool can_add = n < (int)m_filament_colours.size();
     if (m_btn_remove_filament) m_btn_remove_filament->Show(can_remove);
     if (m_btn_add_filament) {
@@ -2133,7 +2149,7 @@ void MixedFilamentDialog::update_ratio_or_tri_visibility()
     // Update filament card title visibility
     if (m_filament_card_title) m_filament_card_title->Show(show_filament_rows);
 
-    const bool show_gradient_swap = is_gradient_mode && (n == 2);
+    const bool show_gradient_swap = is_gradient_mode && (n >= 2);
     if (m_btn_swap_gradient_dir)
         m_btn_swap_gradient_dir->Show(show_gradient_swap);
 
@@ -2320,11 +2336,9 @@ wxString MixedFilamentDialog::get_ratio_warning_msg()
         }
         break;
     case MODE_GRADIENT:
-        if (m_filament_rows.size() >= 2) {
-            int ia = get_filament_index(0);
-            int ib = get_filament_index(1);
-            if (ia < num_physical) { ratios[ia] = 0.5; total += 0.5; }
-            if (ib < num_physical) { ratios[ib] = 0.5; total += 0.5; }
+        for (int i = 0; i < (int)m_filament_rows.size(); ++i) {
+            int idx = get_filament_index(i);
+            if (idx < num_physical) { ratios[idx] += 1.0; total += 1.0; }
         }
         break;
     case MODE_MATCH:
@@ -2861,6 +2875,22 @@ void MixedFilamentDialog::build_swatch_grid()
                 update_compatibility_warning();
                 return;
             }
+            if (m_current_mode == MODE_GRADIENT && m_filament_rows.size() > 2) {
+                // A pair replaces the whole gradient. The rebuild also destroys this badge, so wait for its event to end.
+                wxWeakRef<wxWindow> weak_self(this);
+                CallAfter([weak_self, cand]() {
+                    if (!weak_self) return;
+                    auto* self = static_cast<MixedFilamentDialog*>(weak_self.get());
+                    if (self->m_current_mode != MODE_GRADIENT) return;
+                    self->m_result.component_a = (unsigned int)(cand.rows[0] + 1);
+                    self->m_result.component_b = (unsigned int)(cand.rows[1] + 1);
+                    self->m_result.gradient_component_ids.clear();
+                    self->m_gradient_direction = 0;
+                    self->rebuild_filament_rows();
+                    self->update_compatibility_warning();
+                });
+                return;
+            }
             std::vector<int> selections;
             for (int r = 0; r < cand.n_rows; ++r)
                 selections.push_back(cand.rows[r]);
@@ -2954,6 +2984,7 @@ void MixedFilamentDialog::on_mode_changed(int mode_index)
         const std::string raw = into_u8(m_pattern_ctrl->GetValue());
         m_result.manual_pattern = MixedFilamentManager::normalize_manual_pattern(raw);
     }
+    const bool from_long_gradient = m_current_mode == MODE_GRADIENT && m_filament_rows.size() > 2;
     m_current_mode = mode_index;
     int max_f = max_filaments_for_mode(mode_index);
     if ((int)m_filament_rows.size() > max_f)
@@ -2976,6 +3007,15 @@ void MixedFilamentDialog::on_mode_changed(int mode_index)
             m_match_tri_weights.clear();
             // Restore saved data if editing, otherwise use default 2:1:1
             auto saved_ids = MixedFilamentManager::decode_gradient_component_ids(m_result.gradient_component_ids);
+            std::string saved_weights = m_result.gradient_component_weights;
+            if (from_long_gradient) {
+                // The rows were just stored as component_a, component_b and the ids after them. A match has at most 3.
+                saved_ids.clear();
+                for (int idx : stored_row_filaments())
+                    if (saved_ids.size() < 3)
+                        saved_ids.push_back((unsigned int)(idx + 1));
+                saved_weights.clear();
+            }
             if (saved_ids.size() >= 3) {
                 // Restore from saved match data
                 for (unsigned int id : saved_ids) {
@@ -2984,7 +3024,7 @@ void MixedFilamentDialog::on_mode_changed(int mode_index)
                         m_match_tri_indices.push_back(idx);
                 }
                 if (m_match_tri_indices.size() >= 3) {
-                    auto w = decode_color_match_gradient_weights(m_result.gradient_component_weights, (int)m_match_tri_indices.size());
+                    auto w = decode_color_match_gradient_weights(saved_weights, (int)m_match_tri_indices.size());
                     double total = 0;
                     for (int v : w) total += v;
                     if (total > 0) {
@@ -3407,6 +3447,17 @@ void MixedFilamentDialog::collect_result()
         m_result.distribution_mode = int(MixedFilament::LayerCycle);
         // 2-filament Z gradient does not need extra component IDs/weights.
         m_result.gradient_component_ids.clear();
+        if (m_filament_rows.size() >= 3) {
+            // 3-4 filaments: all ids from bottom to top, always written as direction 0.
+            std::vector<unsigned int> all_ids;
+            for (int i = 0; i < (int)m_filament_rows.size(); ++i)
+                all_ids.push_back((unsigned int)(get_filament_index(i) + 1));
+            m_result.gradient_component_ids = MixedFilamentManager::encode_gradient_component_ids(all_ids);
+            m_gradient_direction = 0;
+        } else if (m_gradient_direction != 0) {
+            // The rows are bottom to top; direction 1 stores the top filament as component_a.
+            std::swap(m_result.component_a, m_result.component_b);
+        }
         m_result.gradient_component_weights.clear();
         m_result.manual_pattern.clear();
         m_result.gradient_enabled = true;

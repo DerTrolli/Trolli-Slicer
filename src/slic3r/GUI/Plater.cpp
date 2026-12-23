@@ -11,6 +11,8 @@
 #include "libslic3r/Config.hpp"
 #include "libslic3r/MixedFilament.hpp"
 #include "libslic3r/MixedFilamentConfigRemap.hpp"
+#include "libslic3r/GradientField.hpp"
+#include "libslic3r/MixedGradient.hpp"
 #include "libslic3r/filament_mixer.h"
 #include "common_func/common_func.hpp"
 #include "slic3r/Utils/SnapLogClient.hpp"
@@ -3609,9 +3611,6 @@ void Sidebar::update_all_preset_comboboxes(bool reload_printer_view)
                 print_btn_type = preset_bundle.is_bbl_vendor() ? MainFrame::PrintSelectType::ePrintPlate :
                                                                  MainFrame::PrintSelectType::eSendGcode;
 
-                if (url.find("127.0.0.1") != std::string::npos) {
-                    url = wxGetApp().gateway_web_url("device_control");
-                }
             }
             
             p_mainframe->load_printer_url(url, apikey);
@@ -3622,16 +3621,9 @@ void Sidebar::update_all_preset_comboboxes(bool reload_printer_view)
                                                              MainFrame::PrintSelectType::eSendGcode;
             p_mainframe->set_print_button_to_default(print_btn_type);
 
-            if (is_snapmaker_u1) {
-                if (wxGetApp().gateway_device_connected())
-                    p->combo_printer->set_show_machine_connecting_button(true);
-    
-                wxString url = wxGetApp().gateway_web_url("device_control");
-                
-                if (reload_printer_view && !showing_u1_device) {
-                    wxGetApp().mainframe->load_printer_url(url);
-                }
-            }
+            // Trolli Slicer: the Device tab shows the printer's own web page, at the address from the connect dialog.
+            if (is_snapmaker_u1 && reload_printer_view)
+                wxGetApp().mainframe->load_printer_url();
 
             if (!p->combo_printer->get_show_machine_connecting_button()) {
                 p->combo_printer->set_show_connection_button(true);
@@ -6725,12 +6717,14 @@ void Sidebar::update_color_mix_panel()
 
         const std::string normalized_pattern_cm = MixedFilamentManager::normalize_manual_pattern(mf.manual_pattern);
         std::vector<unsigned int> gradient_ids = MixedFilamentManager::decode_gradient_component_ids(mf.gradient_component_ids, 0);
-        const bool z_gradient_tile = mf.gradient_enabled && mf.component_a != mf.component_b
-                                  && normalized_pattern_cm.empty() && gradient_ids.size() < 3;
+        const std::vector<unsigned int> gradient_stops = gradient_stop_ids(mf, num_physical); // bottom to top
         wxString lbl;
         if (!normalized_pattern_cm.empty())
             lbl = wxString(summarize_cycle_pattern_text(normalized_pattern_cm, mf, int(num_physical)));
-        else if (gradient_ids.size() >= 3) {
+        else if (!gradient_stops.empty()) {
+            for (size_t k = 0; k < gradient_stops.size(); ++k)
+                lbl += wxString::Format(k > 0 ? "->F%u" : "F%u", gradient_stops[k]);
+        } else if (gradient_ids.size() >= 3) {
             // parse weights
             const size_t n = gradient_ids.size();
             std::vector<int> weights;
@@ -6752,12 +6746,6 @@ void Sidebar::update_color_mix_panel()
                 if (k > 0) lbl += "+";
                 lbl += wxString::Format("F%u %d%%", fid, pct);
             }
-        } else if (z_gradient_tile) {
-            const unsigned from_id =
-                mf.gradient_start >= mf.gradient_end ? mf.component_a : mf.component_b;
-            const unsigned to_id =
-                mf.gradient_start >= mf.gradient_end ? mf.component_b : mf.component_a;
-            lbl = wxString::Format("F%u->F%u", from_id, to_id);
         } else {
             const int pct_b = std::clamp(mf.mix_b_percent, 0, 100);
             const int pct_a = 100 - pct_b;
@@ -10574,6 +10562,7 @@ struct Plater::priv
         return m_is_slicing || background_process.running();
     }
     void update_print_volume_state();
+    void lock_gradient_directions();
     void schedule_background_process();
     // Update background processing thread from the current config and Model.
     enum UpdateBackgroundProcessReturnState {
@@ -13719,6 +13708,31 @@ bool Plater::priv::can_current_plate_be_sliced() const
 }
 
 
+// Trolli Slicer: locks gradients that were painted, or loaded from an older project, to the model as it stands now.
+// Runs before every slicing update and before every undo snapshot: rotating takes its snapshot before it changes the
+// model, so a rotation right after painting cannot come first. Takes no snapshot itself; a repeated call changes nothing.
+void Plater::priv::lock_gradient_directions()
+{
+    const PresetBundle *bundle = wxGetApp().preset_bundle;
+    if (printer_technology != ptFFF || bundle == nullptr)
+        return;
+
+    const size_t num_physical = bundle->filament_presets.size();
+    for (ModelObject *object : model.objects) {
+        // A lock stays while its filament is painted, also while that filament is not a gradient (its mix was edited, or
+        // the filament list is just being rebuilt). Otherwise a rotated model would be locked anew, in the wrong direction.
+        MixedGradient::Anchors locked;
+        for (const ModelVolume *volume : object->volumes)
+            locked.merge(MixedGradient::parse_anchors(volume->mmu_segmentation_facets.gradient_anchors()));
+        lock_painted_gradients(*object, [&](int state) {
+            if (locked.count(state) > 0)
+                return true;
+            const MixedFilament *mixed = bundle->mixed_filaments.mixed_filament_from_id(unsigned(state), num_physical);
+            return mixed != nullptr && !gradient_stop_ids(*mixed, num_physical).empty();
+        });
+    }
+}
+
 // Update background processing thread from the current config and Model.
 // Returns a bitmask of UpdateBackgroundProcessReturnState.
 unsigned int Plater::priv::update_background_process(bool force_validation, bool postpone_error_messages, bool switch_print)
@@ -13741,6 +13755,7 @@ unsigned int Plater::priv::update_background_process(bool force_validation, bool
         this->partplate_list.update_slice_context_to_current_plate(background_process);
         this->preview->update_gcode_result(partplate_list.get_current_slice_result());
     }
+    lock_gradient_directions();
     Print::ApplyStatus invalidated = background_process.apply(this->model, wxGetApp().preset_bundle->full_config());
     notify_filament_compatibility_after_apply();
 
@@ -17429,6 +17444,7 @@ void Plater::priv::take_snapshot(const std::string& snapshot_name, const UndoRed
     if (m_prevent_snapshots > 0)
         return;
     assert(m_prevent_snapshots >= 0);
+    lock_gradient_directions();
     // BBS: single snapshot
     if (m_single && !m_single->check(snapshot_modifies_project(snapshot_type) && (snapshot_name.empty() || snapshot_name.back() != '!')))
         return;

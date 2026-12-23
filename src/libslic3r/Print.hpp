@@ -1,6 +1,7 @@
 #ifndef slic3r_Print_hpp_
 #define slic3r_Print_hpp_
 
+#include "MixedGradient.hpp"
 #include "Fill/FillAdaptive.hpp"
 #include "Fill/FillLightning.hpp"
 #include "PrintBase.hpp"
@@ -72,6 +73,13 @@ struct LocalZInterval
     size_t sublayer_count { 0 };
 };
 
+// Trolli Slicer: part of a tilted gradient layer, whose pass heights change from place to place.
+struct LocalZGradientRegion
+{
+    ExPolygons                 area;
+    MixedGradient::PassSurface surface;
+};
+
 struct SubLayerPlan
 {
     size_t layer_id { 0 };
@@ -86,6 +94,7 @@ struct SubLayerPlan
     std::vector<ExPolygons> painted_masks_by_extruder;
     std::vector<ExPolygons> fixed_painted_masks_by_extruder;
     ExPolygons              base_masks;
+    std::vector<LocalZGradientRegion> gradient_regions; // empty unless the pass height varies
 };
 
 enum SupportNecessaryType {

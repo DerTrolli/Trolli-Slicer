@@ -743,8 +743,20 @@ enum class En3mfType : int {
 class FacetsAnnotation final : public ObjectWithTimestamp {
 public:
     // Assign the content if the timestamp differs, don't assign an ObjectID.
-    void assign(const FacetsAnnotation &rhs) { if (! this->timestamp_matches(rhs)) { m_data = rhs.m_data; this->copy_timestamp(rhs); } }
-    void assign(FacetsAnnotation &&rhs) { if (! this->timestamp_matches(rhs)) { m_data = std::move(rhs.m_data); this->copy_timestamp(rhs); } }
+    void assign(const FacetsAnnotation &rhs) { if (! this->timestamp_matches(rhs)) { m_data = rhs.m_data; m_gradient_anchors = rhs.m_gradient_anchors; this->copy_timestamp(rhs); } }
+    void assign(FacetsAnnotation &&rhs) { if (! this->timestamp_matches(rhs)) { m_data = std::move(rhs.m_data); m_gradient_anchors = std::move(rhs.m_gradient_anchors); this->copy_timestamp(rhs); } }
+    // Trolli Slicer: the directions painted gradients are locked to (colour paint only), see MixedGradient::parse_anchors.
+    const std::string& gradient_anchors() const { return m_gradient_anchors; }
+    // Moves the locks to new filament ids when the painted states are renumbered; 0 drops one.
+    void remap_gradient_anchors(const std::function<int(int)>& new_id);
+    bool set_gradient_anchors(const std::string& anchors)
+    {
+        if (anchors == m_gradient_anchors)
+            return false;
+        m_gradient_anchors = anchors;
+        this->touch();
+        return true;
+    }
     const TriangleSelector::TriangleSplittingData &get_data() const noexcept { return m_data; }
     bool set(const TriangleSelector& selector);
     indexed_triangle_set get_facets(const ModelVolume& mv, EnforcerBlockerType type) const;
@@ -799,10 +811,11 @@ private:
 
     template<class Archive> void serialize(Archive &ar)
     {
-        ar(cereal::base_class<ObjectWithTimestamp>(this), m_data);
+        ar(cereal::base_class<ObjectWithTimestamp>(this), m_data, m_gradient_anchors);
     }
 
     TriangleSelector::TriangleSplittingData m_data;
+    std::string                             m_gradient_anchors;
 
     // To access set_new_unique_id() when copy / pasting a ModelVolume.
     friend class ModelVolume;

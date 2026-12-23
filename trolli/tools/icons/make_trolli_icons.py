@@ -102,8 +102,32 @@ def main(dest):
     with open(os.path.join(dest, "splash_app_icon.svg"), "w") as f:
         f.write(svg_icon(140, 140, tile=True, tile_rx=112, bg="#171717"))
     with open(os.path.join(dest, "Snapmaker_Orca_about.svg"), "w") as f:
-        f.write(svg_icon(562, 238, tile=True, scale=0.95))
+        # drawn at two thirds, so the version text of the About window does not overlap it
+        head, shapes = svg_icon(562, 238, tile=True, scale=0.95).split("\n", 1)
+        f.write(head + '\n<g transform="translate(281 0) scale(0.66) translate(-281 0)">\n' + shapes.replace("</svg>", "</g>\n</svg>"))
     print("wrote svg files")
+    # The other places that showed Snapmaker's mark: the info / question icons of pop-up windows, unused gradient logos
+    for name in ("info.png", "question.png"):
+        put(name, render(128))
+    for name in ("Snapmaker_Orca_gradient.png", "Snapmaker_Orca_gradient_circle.png", "Snapmaker_Orca_gradient_narrow.png"):
+        path = os.path.join(dest, name)
+        if os.path.exists(path):
+            put(name, render(Image.open(path).size[0]))
+    web = os.path.join(os.path.dirname(os.path.abspath(dest)), "web")
+    for rel in ("image/logo.png", "image/logo2.png", "flutter_web/favicon.png", "flutter_web/assets/assets/images/logo.png"):
+        path = os.path.join(web, rel)
+        if not os.path.exists(path):
+            continue
+        w, h = Image.open(path).size
+        canvas = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        side = min(w, h)
+        canvas.paste(render(side), ((w - side) // 2, (h - side) // 2))
+        canvas.save(path)
+        print("wrote web/" + rel, (w, h))
+    # Printed on the build plate instead of the "snapmaker" wordmark (270 x 270 canvas, like the original artwork)
+    with open(os.path.join(dest, "trolli_bed_texture.svg"), "w") as f:
+        f.write(svg_icon(270, 270, tile=False, scale=0.3))
+    print("wrote trolli_bed_texture.svg")
 
 
 if __name__ == "__main__":
