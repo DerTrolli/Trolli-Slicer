@@ -7,9 +7,7 @@ function OnInit()
 	//-----Official-----
     TranslatePage();
 
-	SendMsg_GetLoginInfo();
 	SendMsg_GetRecentFile();
-	SendMsg_GetStaffPick();
 }
 
 //------最佳打开文件的右键菜单功能----------
@@ -76,12 +74,9 @@ function Set_RecentFile_MouseRightBtn_Event()
 }
 
 function SetLoginPanelVisibility(visible) {
+  // No login panel in this build: the left board always stays hidden.
   var leftBoard = document.getElementById("LeftBoard");
-  if (visible) {
-    leftBoard.style.display = "block";
-  } else {
-    leftBoard.style.display = "none";
-  }
+  if (leftBoard) leftBoard.style.display = "none";
 }
 
 function HandleStudio( pVal )

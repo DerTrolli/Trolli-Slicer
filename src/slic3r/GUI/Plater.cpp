@@ -1,4 +1,5 @@
 #include "Plater.hpp"
+#include "libslic3r/GCode/PostProcessor.hpp"
 #include "MixedFilamentDialog.hpp"
 #include "MixedFilamentBatchDialog.hpp"
 #include "MixedGradientSelector.hpp"
@@ -61,6 +62,7 @@
 #include <wx/numdlg.h>
 #include <wx/debug.h>
 #include <wx/busyinfo.h>
+#include <wx/dirdlg.h>
 #include <wx/dcbuffer.h>
 #include <wx/scrolwin.h>
 #include <wx/event.h>
@@ -153,6 +155,7 @@
 #include "../Utils/Process.hpp"
 #include "../Utils/GatewayProtocol.hpp"
 #include "../Utils/GatewayDevice.hpp"
+#include "../Utils/MoonrakerHttp.hpp"
 #include "RemovableDriveManager.hpp"
 #include "InstanceCheck.hpp"
 #include "NotificationManager.hpp"
@@ -785,12 +788,15 @@ void build_design_filament_list(PresetBundle* preset_bundle, std::vector<Filamen
     }
 }
 
+// Filaments loaded in the printer, as last read from its Moonraker interface (filled by Sidebar::show_sync_filament_dialog).
+std::vector<ConnectMachineInfo> g_printer_filament_slots;
+
 void build_machine_filament_list(PresetBundle* preset_bundle, std::vector<FilamentData>& out_list)
 {
     if (!preset_bundle)
         return;
 
-    for (const auto& info : preset_bundle->m_connect_machine_info_list) {
+    for (const auto& info : g_printer_filament_slots) {
         FilamentData fd;
         fd.m_index = info.index;
         fd.m_name  = info.filament_info;
@@ -3625,7 +3631,7 @@ void Sidebar::update_all_preset_comboboxes(bool reload_printer_view)
                 }
             }
 
-            if (!p->combo_printer->get_show_machine_connecting_button() && !is_snapmaker_u1) {
+            if (!p->combo_printer->get_show_machine_connecting_button()) {
                 p->combo_printer->set_show_connection_button(true);
             }
         }
@@ -9297,23 +9303,64 @@ void Sidebar::show_sync_filament_dialog()
     if (p->m_bpButton_sync_filament == nullptr || !p->m_bpButton_sync_filament->IsEnabled())
         return;
 
-    p->m_bpButton_sync_filament->Disable();
-    const auto      gateway    = wxGetApp().gateway_service();
-    const auto      sync_state = p->nozzle_sync_state;
-    ScalableButton* button      = p->m_bpButton_sync_filament;
-    std::thread([gateway, sync_state, button]() {
-        std::string              machine_type;
-        std::string              device_name;
-        std::vector<std::string> nozzle_diameters;
-        std::vector<std::string> nozzle_volume_types;
-        const bool got_machine_info = Gateway::GatewayDevice::query_machine_info(gateway, machine_type, nozzle_diameters, nozzle_volume_types, device_name);
+    // Read the loaded filaments (colour, material) straight from the printer's Moonraker interface: no Snapmaker account or gateway.
+    DynamicPrintConfig printer_config = wxGetApp().preset_bundle->printers.get_edited_preset().config;
+    if (printer_config.opt_string("print_host").empty()) {
+        MessageDialog dlg(this,
+                          _L("No printer address is set yet.\n\nClick the connect icon next to the printer name, choose \"Moonraker\" as the host type and enter "
+                             "the printer's IP address. After that, this button loads the filaments that are loaded in the printer."),
+                          _L("Sync Filament Information"), wxOK | wxICON_INFORMATION);
+        dlg.ShowModal();
+        return;
+    }
 
-        wxTheApp->CallAfter([sync_state, button, got_machine_info, machine_type = std::move(machine_type)]() {
+    p->m_bpButton_sync_filament->Disable();
+    const auto      sync_state = p->nozzle_sync_state;
+    ScalableButton* button     = p->m_bpButton_sync_filament;
+    std::thread([printer_config, sync_state, button]() mutable {
+        std::vector<MoonrakerFilamentSlot> slots;
+        wxString                           error;
+        bool                               is_moonraker = false;
+        bool                               ok           = false;
+        {
+            std::unique_ptr<PrintHost> host(PrintHost::get_print_host(&printer_config, false));
+            if (auto* moonraker = dynamic_cast<MoonrakerHttp*>(host.get())) {
+                is_moonraker = true;
+                ok           = moonraker->query_loaded_filaments(slots, error);
+            }
+        }
+
+        wxTheApp->CallAfter([sync_state, button, slots = std::move(slots), error, is_moonraker, ok]() {
             if (!sync_state->alive.load(std::memory_order_acquire))
                 return;
             if (button != nullptr)
                 button->Enable();
-            sync_state->sidebar->continue_sync_filament_dialog(got_machine_info, machine_type);
+            if (!ok) {
+                wxString msg = is_moonraker ? (_L("Could not read the loaded filaments from the printer.") + (error.empty() ? wxString() : "\n\n" + error)) :
+                                              _L("Choose \"Moonraker\" as the host type in the connect dialog to read the loaded filaments.");
+                MessageDialog dlg(sync_state->sidebar, msg, _L("Sync Filament Information"), wxOK | wxICON_WARNING);
+                dlg.ShowModal();
+                return;
+            }
+            g_printer_filament_slots.clear();
+            for (const MoonrakerFilamentSlot& slot : slots) {
+                ConnectMachineInfo info;
+                info.index = slot.index;
+                if (slot.exists) {
+                    const bool has_sub = !slot.sub_type.empty() && slot.sub_type != "NONE";
+                    info.filament_info = slot.sub_type == "Support" ? slot.vendor + " Support For " + slot.type :
+                                                                      slot.vendor + " " + slot.type + (has_sub ? " " + slot.sub_type : std::string());
+                    info.filament_type = slot.type;
+                } else {
+                    info.filament_info = "NONE";
+                    info.filament_type = "NONE";
+                }
+                info.color_info = slot.color;
+                info.multiColors.push_back(slot.color);
+                info.colorMode = FilamentColorMode::Segment;
+                g_printer_filament_slots.push_back(std::move(info));
+            }
+            sync_state->sidebar->continue_sync_filament_dialog(true, "Snapmaker U1");
         });
     }).detach();
 }
@@ -15896,34 +15943,10 @@ void Plater::priv::on_tab_selection_changing(wxBookCtrlEvent& e)
         }
     } else {
         if (new_sel == MainFrame::tpMonitor && wxGetApp().preset_bundle != nullptr) {
-            auto     cfg = wxGetApp().preset_bundle->printers.get_edited_preset().config;
-            wxString url = cfg.opt_string("print_host_webui").empty() ? cfg.opt_string("print_host") : cfg.opt_string("print_host_webui");
-            if (main_frame->m_printer_view && url.empty()) {
-                // It's missing_connection page, reload so that we can replay the gif image
-                // main_frame->m_printer_view->reload();
-            }
-            // Device WKWebView is hidden on Prepare/Preview; GIF LoadURL may never settle,
-            // so a queued path=2 never runs. Sync once the tab is shown.
-            if (main_frame->m_printer_view) {
-                auto printer_model_opt = cfg.option<ConfigOptionString>("printer_model");
-                bool is_snapmaker_u1   = false;
-                if (printer_model_opt) {
-                    const std::string &printer_model = printer_model_opt->value;
-                    is_snapmaker_u1 = boost::icontains(printer_model, "Snapmaker") && boost::icontains(printer_model, "U1");
-                }
-                const bool showing_u1 = main_frame->m_printer_view->is_u1_device_page();
-                if (is_snapmaker_u1 && !showing_u1) {
-                    main_frame->load_printer_url(wxGetApp().gateway_web_url("device_control"));
-                } else if (!is_snapmaker_u1 && showing_u1) {
-                    wxString non_u1 = url;
-                    if (non_u1.empty()) {
-                        std::string base_url = LOCALHOST_URL + std::to_string(wxGetApp().m_page_http_server.get_port());
-                        non_u1               = wxString::Format("%s/web/orca/missing_connection.html", from_u8(base_url));
-                    } else if (!non_u1.Lower().starts_with("http"))
-                        non_u1 = wxString::Format("http://%s", non_u1);
-                    main_frame->load_printer_url(non_u1);
-                }
-            }
+            // The Device tab shows the printer's own web interface (address from the connect dialog); it is
+            // only (re)loaded when that address changed. Snapmaker's web pages are never used.
+            if (main_frame->m_printer_view)
+                main_frame->load_printer_url();
         }
     }
 }
@@ -20655,6 +20678,226 @@ void Plater::export_gcode(bool prefer_removable)
     }
 }
 
+// Export every sliced plate as its own G-code file into one folder.
+// One folder prompt, no per-plate file dialogs. The files are the plates' own sliced G-code
+// (the same temp file that "Export G-code file" copies), followed by the user's post-process scripts if any.
+void Plater::export_all_gcode_separately() { export_or_send_all_gcode(false); }
+
+void Plater::send_all_gcode_to_printer() { export_or_send_all_gcode(true); }
+
+void Plater::export_or_send_all_gcode(bool upload_to_printer)
+{
+    if (p->model.objects.empty())
+        return;
+
+    PartPlateList& plate_list = p->partplate_list;
+    const wxString caption = upload_to_printer ? _L("Send all plates to printer") : _L("Export each plate as G-code");
+
+    // Sending needs the printer address that is set in the connect dialog.
+    DynamicPrintConfig* printer_config = &wxGetApp().preset_bundle->printers.get_edited_preset().config;
+    std::string         printer_host;
+    if (upload_to_printer) {
+        if (const auto* host_opt = printer_config->option<ConfigOptionString>("print_host"))
+            printer_host = host_opt->value;
+        if (printer_host.empty()) {
+            MessageDialog dlg(this,
+                              _L("No printer address is set yet.\n\nClick the connect icon next to the printer name, choose \"Moonraker\" as the host type and enter "
+                                 "the printer's IP address. After that, \"Send all plates to printer\" uploads the G-code of every plate straight to the printer."),
+                              caption, wxOK | wxICON_INFORMATION);
+            dlg.ShowModal();
+            return;
+        }
+        PrintHostJob probe(printer_config);
+        if (probe.empty()) {
+            MessageDialog dlg(this, _L("The selected host type cannot receive files. Choose \"Moonraker\" in the connect dialog."), caption,
+                              wxOK | wxICON_WARNING);
+            dlg.ShowModal();
+            return;
+        }
+    }
+
+    // Which plates have something to export, and which still need slicing.
+    std::vector<int> export_plates;
+    std::vector<int> unsliced_plates;
+    for (int i = 0; i < plate_list.get_plate_count(); ++i) {
+        PartPlate* plate = plate_list.get_plate(i);
+        if (plate == nullptr || plate->empty() || plate->is_all_instances_unprintable())
+            continue;
+        if (plate->is_slice_result_ready_for_print())
+            export_plates.push_back(i);
+        else
+            unsliced_plates.push_back(i + 1);
+    }
+
+    if (export_plates.empty() || !unsliced_plates.empty()) {
+        wxString msg;
+        if (export_plates.empty() && unsliced_plates.empty()) {
+            msg = _L("There is nothing to export. Put an object on a plate and slice it first.");
+        } else {
+            wxString list;
+            for (size_t k = 0; k < unsliced_plates.size(); ++k)
+                list += (k ? wxString(", ") : wxString()) + wxString::Format("%d", unsliced_plates[k]);
+            msg = _L("Some plates are not sliced yet. Please slice all plates first.") + "\n" + _L("Plates not sliced:") + " " + list;
+        }
+        MessageDialog dlg(this, msg, caption, wxOK | wxICON_WARNING);
+        dlg.ShowModal();
+        return;
+    }
+
+    // One folder for all files (sending: a working folder next to the temporary G-code of the plates, the user is not asked).
+    AppConfig& appconfig = *wxGetApp().app_config;
+    fs::path   out_dir;
+    if (upload_to_printer) {
+        out_dir = fs::path(plate_list.get_plate(export_plates.front())->get_tmp_gcode_path()).parent_path() / "send_all";
+    } else {
+        // (Plater::priv::m_project_folder is private, so go through the public project-file getter; empty when no project file exists.)
+        const wxString proj_file = get_project_filename(".3mf");
+        const std::string alt_dir = proj_file.empty() ? std::string() : into_path(proj_file).parent_path().string();
+        const std::string start_dir = appconfig.get_last_output_dir(alt_dir, false);
+        wxDirDialog dir_dlg(this, _L("Choose a folder for the G-code files (one file per plate):"), from_u8(start_dir), wxDD_DEFAULT_STYLE);
+        if (dir_dlg.ShowModal() != wxID_OK)
+            return;
+        out_dir = into_path(dir_dlg.GetPath());
+    }
+
+    // File names: <project or first object>_<plate name | plate_N>.gcode
+    const wxString project_name = p->get_project_name();
+    std::string base_name = into_u8(project_name);
+    if ((base_name.empty() || project_name == _L("Untitled")) && !p->model.objects.empty())
+        base_name = fs::path(p->model.objects.front()->name).replace_extension().string();
+    if (base_name.empty())
+        base_name = "plate";
+
+    // Plate names are free text: make them safe as file names on every system (illegal characters, control
+    // characters, trailing dots/spaces, and a length limit so the full name stays below the 255-byte file name limit).
+    auto sanitize = [](std::string s) {
+        static const std::string illegal = "<>:/\\|?*\"";
+        for (char& c : s)
+            if (illegal.find(c) != std::string::npos || static_cast<unsigned char>(c) < 0x20)
+                c = '_';
+        while (!s.empty() && (s.back() == '.' || s.back() == ' '))
+            s.pop_back();
+        return s;
+    };
+    // Limit each part on its own (project name, plate name), so a long project name can never cut off the plate name.
+    auto limit_utf8 = [](std::string s, size_t max_bytes) {
+        if (s.size() <= max_bytes)
+            return s;
+        while (max_bytes > 0 && (static_cast<unsigned char>(s[max_bytes]) & 0xC0) == 0x80)
+            --max_bytes;
+        s.resize(max_bytes);
+        return s;
+    };
+
+    std::vector<fs::path> targets;
+    std::set<std::string> used_names;
+    for (int idx : export_plates) {
+        PartPlate* plate = plate_list.get_plate(idx);
+        const std::string plate_name = plate->get_plate_name();
+        std::string stem = sanitize(limit_utf8(base_name, 80)) + (plate_name.empty() ? ("_plate_" + std::to_string(idx + 1)) : ("_" + sanitize(limit_utf8(plate_name, 80))));
+        stem = Slic3r::fold_utf8_to_ascii(stem);
+        if (!used_names.insert(stem).second) {
+            stem += "_" + std::to_string(idx + 1);
+            used_names.insert(stem);
+        }
+        targets.push_back(out_dir / (stem + ".gcode"));
+    }
+
+    int existing = 0;
+    for (const fs::path& t : targets) {
+        boost::system::error_code ec;
+        if (fs::exists(t, ec))
+            ++existing;
+    }
+    if (!upload_to_printer && existing > 0) {
+        MessageDialog dlg(this, format_wxstr(_L("%1% of the files already exist in this folder. Overwrite them?"), existing), caption,
+                          wxYES_NO | wxICON_QUESTION);
+        if (dlg.ShowModal() != wxID_YES)
+            return;
+    }
+    if (upload_to_printer) {
+        wxString names;
+        for (const fs::path& t : targets)
+            names += "\n  " + from_u8(t.filename().string());
+        MessageDialog dlg(this,
+                          format_wxstr(_L("Send %1% plate(s) to the printer at %2%?\n\nThe files are only uploaded, nothing is started on the printer.\n%3%"),
+                                       int(targets.size()), from_u8(printer_host), names),
+                          caption, wxYES_NO | wxICON_QUESTION);
+        if (dlg.ShowModal() != wxID_YES)
+            return;
+    }
+
+    {
+        boost::system::error_code ec;
+        fs::create_directories(out_dir, ec);
+    }
+
+    std::unique_ptr<wxBusyCursor> busy(new wxBusyCursor);
+    const DynamicPrintConfig config = wxGetApp().preset_bundle->full_config();
+    int exported = 0;
+    std::string failures;
+    std::vector<fs::path> written_files;
+    for (size_t k = 0; k < export_plates.size(); ++k) {
+        PartPlate* plate = plate_list.get_plate(export_plates[k]);
+        const std::string src = plate->get_tmp_gcode_path();
+        const std::string dst = targets[k].string();
+        const std::string label = "plate " + std::to_string(export_plates[k] + 1);
+
+        boost::system::error_code ec;
+        if (!fs::exists(src, ec)) {
+            failures += "\n" + label + ": sliced G-code file not found, please slice it again.";
+            continue;
+        }
+        std::string error_message;
+        const Slic3r::CopyFileResult res = Slic3r::copy_file(src, dst, error_message, true);
+        if (res != Slic3r::CopyFileResult::SUCCESS) {
+            failures += "\n" + label + ": copy failed (" + error_message + ")";
+            continue;
+        }
+        try {
+            std::string pp_path = dst;
+            std::string pp_name = dst;
+            run_post_process_scripts(pp_path, false, "File", pp_name, config); // no-op when no script is configured
+        } catch (const std::exception& ex) {
+            failures += "\n" + label + ": post-processing failed (" + ex.what() + ")";
+            continue;
+        }
+        BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << ": exported " << label << " to " << dst;
+        written_files.push_back(targets[k]);
+        ++exported;
+    }
+    busy.reset(); // normal cursor again before any dialog is shown
+
+    if (upload_to_printer) {
+        // One upload job per plate; the print host queue shows progress and errors. post_action None = upload only.
+        int queued = 0;
+        for (const fs::path& file : written_files) {
+            PrintHostJob job(printer_config);
+            if (job.empty())
+                continue;
+            job.upload_data.use_3mf               = false;
+            job.upload_data.source_path           = file;
+            job.upload_data.upload_path           = file.filename();
+            job.upload_data.post_action           = PrintHostPostUploadAction::None;
+            job.switch_to_device_tab              = false;
+            wxGetApp().printhost_job_queue().enqueue(std::move(job));
+            ++queued;
+            BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << ": queued upload of " << file.string() << " to " << printer_host;
+        }
+        if (queued > 0)
+            p->notification_manager->push_notification(
+                into_u8(format_wxstr(_L("Sending %1% G-code files to %2%"), queued, from_u8(printer_host))));
+    } else {
+        appconfig.update_last_output_dir(out_dir.string(), false);
+
+        if (exported > 0)
+            p->notification_manager->push_notification(
+                into_u8(format_wxstr(_L("Exported %1% G-code files to %2%"), exported, from_u8(out_dir.string()))));
+    }
+    if (!failures.empty())
+        show_error(this, (upload_to_printer ? _L("Some plates could not be sent:") : _L("Some plates could not be exported:")) + from_u8(failures));
+}
+
 void Plater::send_to_printer(bool isall)
 {
     p->on_action_send_to_printer(isall);
@@ -21884,7 +22127,22 @@ void Plater::send_gcode_legacy(int plate_idx, Export3mfProgressFn proFn, bool us
         is_snapmaker_u1           = boost::icontains(printer_model, "Snapmaker") && boost::icontains(printer_model, "U1");
     }
 
-    if (wxGetApp().physical_printer_connected() || is_snapmaker_u1) {
+    // A printer address is configured (connect icon next to the printer name -> host type, e.g. "Moonraker"):
+    // upload straight to the printer through that host, without any Snapmaker account/device dialogs.
+    bool has_print_host = false;
+    if (const auto *print_host_opt = printer_config.option<ConfigOptionString>("print_host"))
+        has_print_host = !print_host_opt->value.empty();
+
+    if (is_snapmaker_u1 && !has_print_host) {
+        MessageDialog hint(this,
+                           _L("No printer address is set yet.\n\nClick the connect icon next to the printer name, choose \"Moonraker\" as the host type and enter "
+                              "the printer's IP address. After that, \"Send plate to printer\" uploads the G-code straight to the printer."),
+                           _L("Send plate to printer"), wxOK | wxICON_INFORMATION);
+        hint.ShowModal();
+        return;
+    }
+
+    if (!has_print_host && (wxGetApp().physical_printer_connected() || is_snapmaker_u1)) {
         // firstly upload and open upload download dialog,
         // get default name       
         // Obtain default output path

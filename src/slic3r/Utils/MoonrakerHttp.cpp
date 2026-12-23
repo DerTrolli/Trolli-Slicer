@@ -1,0 +1,300 @@
+#include "MoonrakerHttp.hpp"
+
+#include <string>
+#include <vector>
+#include <exception>
+#include <cctype>
+#include <boost/algorithm/string/predicate.hpp>
+#include <boost/algorithm/string/trim.hpp>
+#include <boost/format.hpp>
+#include <boost/log/trivial.hpp>
+
+#include "slic3r/GUI/GUI.hpp"
+#include "slic3r/GUI/I18N.hpp"
+#include "slic3r/GUI/format.hpp"
+#include "libslic3r/PrintConfig.hpp"
+#include "Http.hpp"
+
+namespace Slic3r {
+
+namespace {
+
+struct HostParts
+{
+    std::string scheme{"http"};
+    std::string authority;   // host[:port]
+    std::string path_prefix; // optional, e.g. "/printer1" when Moonraker sits behind a reverse proxy
+};
+
+HostParts parse_host(const std::string &host_in)
+{
+    HostParts p;
+    std::string rest = host_in;
+    boost::trim(rest);
+    if (boost::istarts_with(rest, "https://")) {
+        p.scheme = "https";
+        rest.erase(0, 8);
+    } else if (boost::istarts_with(rest, "http://")) {
+        rest.erase(0, 7);
+    }
+    const auto slash = rest.find('/');
+    if (slash == std::string::npos) {
+        p.authority = rest;
+    } else {
+        p.authority   = rest.substr(0, slash);
+        p.path_prefix = rest.substr(slash);
+        while (!p.path_prefix.empty() && p.path_prefix.back() == '/')
+            p.path_prefix.pop_back();
+    }
+    return p;
+}
+
+bool authority_has_port(std::string authority)
+{
+    const auto at = authority.rfind('@');
+    if (at != std::string::npos)
+        authority.erase(0, at + 1);
+    if (!authority.empty() && authority.front() == '[') { // [IPv6]:port
+        const auto close = authority.find(']');
+        return close != std::string::npos && close + 1 < authority.size() && authority[close + 1] == ':';
+    }
+    return authority.find(':') != std::string::npos;
+}
+
+std::string build_url(const HostParts &p, const std::string &authority, const std::string &path)
+{
+    return p.scheme + "://" + authority + p.path_prefix + "/" + path;
+}
+
+} // namespace
+
+MoonrakerHttp::MoonrakerHttp(DynamicPrintConfig *config)
+    : m_host(config->opt_string("print_host"))
+    , m_apikey(config->opt_string("printhost_apikey"))
+    , m_cafile(config->opt_string("printhost_cafile"))
+    , m_ssl_revoke_best_effort(config->opt_bool("printhost_ssl_ignore_revoke"))
+{}
+
+const char* MoonrakerHttp::get_name() const { return "Moonraker"; }
+
+std::vector<std::string> MoonrakerHttp::candidate_urls(const std::string &path) const
+{
+    const HostParts p = parse_host(m_host);
+    std::vector<std::string> urls{build_url(p, p.authority, path)};
+    if (p.scheme == "http" && !p.authority.empty() && !authority_has_port(p.authority))
+        urls.push_back(build_url(p, p.authority + ":8080", path));
+    return urls;
+}
+
+void MoonrakerHttp::set_auth(Http &http) const
+{
+    if (!m_apikey.empty())
+        http.header("X-Api-Key", m_apikey);
+    if (!m_cafile.empty())
+        http.ca_file(m_cafile);
+}
+
+bool MoonrakerHttp::test(wxString &msg) const
+{
+    const char *name = get_name();
+    wxString    reported_error;
+    bool        reported_has_status = false;
+
+    for (const std::string &url : candidate_urls("server/info")) {
+        bool     ok = false;
+        wxString error_text;
+        bool     error_has_status = false;
+
+        BOOST_LOG_TRIVIAL(info) << boost::format("%1%: checking %2%") % name % url;
+        auto http = Http::get(std::string(url));
+        set_auth(http);
+        http.on_error([&](std::string body, std::string error, unsigned status) {
+                BOOST_LOG_TRIVIAL(error) << boost::format("%1%: %2% failed: %3%, HTTP %4%, body: `%5%`") % name % url % error % status % body;
+                error_text       = format_error(body, error, status);
+                error_has_status = status != 0;
+            })
+            .on_complete([&](std::string body, unsigned) {
+                try {
+                    const auto json = nlohmann::json::parse(body);
+                    if (json.contains("result")) {
+                        ok = true;
+                    } else {
+                        error_text = _L("The address answered, but it does not look like a Moonraker server.");
+                    }
+                } catch (const std::exception &) {
+                    error_text = _L("The address answered, but it does not look like a Moonraker server.");
+                }
+            })
+#ifdef WIN32
+            .ssl_revoke_best_effort(m_ssl_revoke_best_effort)
+#endif
+            .perform_sync();
+
+        if (ok) {
+            msg.Clear();
+            return true;
+        }
+        // Keep the most informative error: one from a server that actually answered beats "could not connect".
+        if (reported_error.IsEmpty() || (error_has_status && !reported_has_status)) {
+            reported_error      = error_text;
+            reported_has_status = error_has_status;
+        }
+    }
+
+    msg = reported_error;
+    return false;
+}
+
+wxString MoonrakerHttp::get_test_ok_msg() const { return _L("Connection to Moonraker works correctly."); }
+
+wxString MoonrakerHttp::get_test_failed_msg(wxString &msg) const
+{
+    return GUI::format_wxstr("%s: %s\n\n%s", _L("Could not connect to Moonraker"), msg,
+                             _L("Enter the printer's address as shown in your browser, for example 192.168.1.50 or http://printer.local:7125"));
+}
+
+bool MoonrakerHttp::query_loaded_filaments(std::vector<MoonrakerFilamentSlot> &slots, wxString &error) const
+{
+    slots.clear();
+    wxString reported_error;
+    bool     reported_has_status = false;
+
+    for (const std::string &url : candidate_urls("printer/objects/query?print_task_config")) {
+        bool     ok = false;
+        wxString error_text;
+        bool     error_has_status = false;
+
+        BOOST_LOG_TRIVIAL(info) << boost::format("%1%: reading loaded filaments from %2%") % get_name() % url;
+        auto http = Http::get(std::string(url));
+        set_auth(http);
+        http.timeout_connect(5)
+            .timeout_max(15)
+            .on_error([&](std::string body, std::string err, unsigned status) {
+                BOOST_LOG_TRIVIAL(error) << boost::format("%1%: %2% failed: %3%, HTTP %4%") % get_name() % url % err % status;
+                error_text       = format_error(body, err, status);
+                error_has_status = status != 0;
+            })
+            .on_complete([&](std::string body, unsigned) {
+                try {
+                    const auto json = nlohmann::json::parse(body);
+                    const auto &config = json.at("result").at("status").at("print_task_config");
+                    auto str_at = [&config](const char *key, size_t i) -> std::string {
+                        const auto it = config.find(key);
+                        if (it == config.end() || !it->is_array() || i >= it->size() || !(*it)[i].is_string())
+                            return {};
+                        return (*it)[i].get<std::string>();
+                    };
+                    const auto types = config.find("filament_type");
+                    if (types == config.end() || !types->is_array()) {
+                        error_text = _L("The printer does not report which filaments are loaded.");
+                        return;
+                    }
+                    const auto exist = config.find("filament_exist");
+                    for (size_t i = 0; i < types->size(); ++i) {
+                        MoonrakerFilamentSlot slot;
+                        slot.index  = int(i);
+                        slot.type   = str_at("filament_type", i);
+                        slot.vendor = str_at("filament_vendor", i);
+                        slot.sub_type = str_at("filament_sub_type", i);
+                        slot.exists = exist != config.end() && exist->is_array() && i < exist->size() && (*exist)[i].is_boolean() &&
+                                      (*exist)[i].get<bool>() && !slot.type.empty() && slot.type != "NONE";
+                        // "RRGGBBAA" -> "#RRGGBB"
+                        std::string rgba = str_at("filament_color_rgba", i);
+                        if (rgba.size() >= 6 && rgba.find_first_not_of("0123456789abcdefABCDEF") == std::string::npos)
+                            slot.color = "#" + rgba.substr(0, 6);
+                        else
+                            slot.color = "#FFFFFF";
+                        for (char &c : slot.color)
+                            c = char(std::toupper(static_cast<unsigned char>(c)));
+                        slots.push_back(std::move(slot));
+                    }
+                    ok = true;
+                } catch (const std::exception &) {
+                    error_text = _L("The printer does not report which filaments are loaded.");
+                }
+            })
+#ifdef WIN32
+            .ssl_revoke_best_effort(m_ssl_revoke_best_effort)
+#endif
+            .perform_sync();
+
+        if (ok)
+            return true;
+        if (reported_error.IsEmpty() || (error_has_status && !reported_has_status)) {
+            reported_error      = error_text;
+            reported_has_status = error_has_status;
+        }
+        slots.clear();
+    }
+    error = reported_error;
+    return false;
+}
+
+bool MoonrakerHttp::upload(PrintHostUpload upload_data, ProgressFn progress_fn, ErrorFn error_fn, InfoFn /*info_fn*/) const
+{
+    const char *name                = get_name();
+    const auto  upload_filename     = upload_data.upload_path.filename();
+    const auto  upload_parent_path  = upload_data.upload_path.parent_path();
+    const bool  start_print         = upload_data.post_action == PrintHostPostUploadAction::StartPrint;
+    const std::vector<std::string> urls = candidate_urls("server/files/upload");
+
+    wxString reported_error;
+    bool     reported_has_status = false;
+
+    for (const std::string &url : urls) {
+        bool     ok = false;
+        bool     cancelled = false;
+        bool     can_retry = false; // nothing proper answered at this address, so another port may
+        bool     error_has_status = false;
+        wxString error_text;
+
+        BOOST_LOG_TRIVIAL(info) << boost::format("%1%: uploading %2% to %3%, filename: %4%, path: %5%, print: %6%") % name %
+                                       upload_data.source_path % url % upload_filename.string() % upload_parent_path.string() %
+                                       (start_print ? "true" : "false");
+
+        auto http = Http::post(std::string(url));
+        set_auth(http);
+        // Moonraker's multipart parser expects the file part last.
+        http.form_add("print", start_print ? "true" : "false")
+            .form_add("path", upload_parent_path.generic_string())
+            .form_add_file("file", upload_data.source_path.string(), upload_filename.string())
+            .on_complete([&](std::string body, unsigned status) {
+                ok = true;
+                BOOST_LOG_TRIVIAL(debug) << boost::format("%1%: file uploaded: HTTP %2%: %3%") % name % status % body;
+            })
+            .on_error([&](std::string body, std::string error, unsigned status) {
+                BOOST_LOG_TRIVIAL(error) << boost::format("%1%: upload to %2% failed: %3%, HTTP %4%, body: `%5%`") % name % url % error % status % body;
+                error_text       = format_error(body, error, status);
+                error_has_status = status != 0;
+                can_retry        = status == 0 || status == 404 || status == 502 || status == 503;
+            })
+            .on_progress([&](Http::Progress progress, bool &cancel) {
+                progress_fn(std::move(progress), cancel);
+                if (cancel) {
+                    cancelled = true;
+                    BOOST_LOG_TRIVIAL(info) << name << ": upload canceled";
+                }
+            })
+#ifdef WIN32
+            .ssl_revoke_best_effort(m_ssl_revoke_best_effort)
+#endif
+            .perform_sync();
+
+        if (ok)
+            return true;
+        if (cancelled)
+            return false;
+
+        if (reported_error.IsEmpty() || (error_has_status && !reported_has_status)) {
+            reported_error      = error_text;
+            reported_has_status = error_has_status;
+        }
+        if (!can_retry)
+            break;
+    }
+
+    error_fn(reported_error);
+    return false;
+}
+
+} // namespace Slic3r

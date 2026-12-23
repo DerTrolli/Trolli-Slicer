@@ -202,6 +202,8 @@ set(SLIC3R_GUI_SOURCES
     GUI/GLSelectionRectangle.cpp
     GUI/GLSelectionRectangle.hpp
     GUI/GLShader.cpp
+    GUI/GradientPreview.cpp
+    GUI/GradientPreview.hpp
     GUI/GLShader.hpp
     GUI/GLShadersManager.cpp
     GUI/GLShadersManager.hpp
@@ -636,6 +638,7 @@ set(SLIC3R_GUI_SOURCES
     Utils/HexFile.cpp
     Utils/HexFile.hpp
     Utils/Http.cpp
+    Utils/ForkUpdate.hpp
     Utils/Http.hpp
     Utils/InstanceID.cpp
     Utils/InstanceID.hpp
@@ -682,6 +685,8 @@ set(SLIC3R_GUI_SOURCES
     Utils/MQTT.cpp
     Utils/MoonRaker.cpp
     Utils/MoonRaker.hpp
+    Utils/MoonrakerHttp.cpp
+    Utils/MoonrakerHttp.hpp
     Utils/TimeSyncManager.cpp
     Utils/TimeSyncManager.hpp
     Utils/TimeoutMap.hpp

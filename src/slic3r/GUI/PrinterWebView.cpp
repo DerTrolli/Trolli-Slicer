@@ -72,6 +72,7 @@ void PrinterWebView::load_url(wxString& url, wxString apikey)
     if (m_browser == nullptr)
         return;
     m_apikey = apikey;
+    m_load_failed = false;
     BOOST_LOG_TRIVIAL(warning) << "[FLUTTER_FLOW] [webview] [navigation_requested] view=device url=" << url.ToUTF8().data();
 
     if (wxGetApp().is_gateway_url(url)) {
@@ -200,6 +201,8 @@ void PrinterWebView::SendAPIKey()
 void PrinterWebView::OnError(wxWebViewEvent &evt)
 {
     evt.Skip();
+    if (evt.GetInt() != wxWEBVIEW_NAV_ERR_USER_CANCELLED)
+        m_load_failed = true;
     auto e = "unknown error";
     switch (evt.GetInt()) {
       case wxWEBVIEW_NAV_ERR_CONNECTION:
@@ -237,6 +240,8 @@ void PrinterWebView::OnLoaded(wxWebViewEvent &evt)
         return;
     if (evt.GetURL() != m_browser->GetCurrentURL())
         return;
+    // m_load_failed is NOT cleared here: WebKit reports its own error page as "loaded" right after the error event,
+    // which would hide the failure. load_url() clears it when a new load starts.
     BOOST_LOG_TRIVIAL(warning) << "[FLUTTER_FLOW] [webview] [navigation_loaded] view=device url=" << evt.GetURL().ToUTF8().data();
     SendAPIKey();
 }

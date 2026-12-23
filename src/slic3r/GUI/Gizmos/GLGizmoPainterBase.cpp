@@ -5,6 +5,7 @@
 #include <GL/glew.h>
 
 #include "slic3r/GUI/GUI_App.hpp"
+#include "slic3r/GUI/GradientPreview.hpp"
 #include "slic3r/GUI/Camera.hpp"
 #include "slic3r/GUI/Plater.hpp"
 #include "slic3r/GUI/OpenGLManager.hpp"
@@ -261,6 +262,22 @@ void GLGizmoPainterBase::render_triangles(const Selection& selection) const
     glsafe(::glDisable(GL_CULL_FACE));
 
     const ModelObject* mo = m_c->selection_info()->model_object();
+
+    // Gradient mixed filaments (Full Spectrum): draw the real colour ramp, with both ends marked, instead of one averaged colour.
+    if (get_painter_type() == PainterGizmoType::MM_SEGMENTATION) {
+        const std::vector<GradientPreview::Slot> gradient_slots = GradientPreview::build_slots(get_extruders_colors());
+        std::vector<unsigned int>                gradient_states;
+        for (const GradientPreview::Slot& slot : gradient_slots)
+            gradient_states.push_back(slot.state);
+        if (!gradient_slots.empty())
+            GradientPreview::upload(*shader, gradient_slots, GradientPreview::object_ranges(*mo, selection.get_instance_idx(), gradient_slots), true);
+        else
+            GradientPreview::reset(*shader);
+        for (const std::unique_ptr<TriangleSelectorGUI>& selector : m_triangle_selectors)
+            if (TriangleSelectorPatch* patch = dynamic_cast<TriangleSelectorPatch*>(selector.get()))
+                patch->set_gradient_states(gradient_states);
+    }
+
     int                mesh_id = -1;
     for (const ModelVolume* mv : mo->volumes) {
         if (!mv->is_model_part())
@@ -301,6 +318,7 @@ void GLGizmoPainterBase::render_triangles(const Selection& selection) const
         if (is_left_handed)
             glsafe(::glFrontFace(GL_CCW));
     }
+    GradientPreview::reset(*shader);
 }
 
 void GLGizmoPainterBase::render_cursor()
@@ -1854,6 +1872,21 @@ void TriangleSelectorPatch::set_ebt_colors(const std::vector<ColorRGBA> ebtColor
     m_paint_changed = true;
 }
 
+void TriangleSelectorPatch::set_gradient_states(const std::vector<unsigned int>& states)
+{
+    std::vector<int> slotOfState(m_ebt_colors.size(), 0);
+    for (size_t i = 0; i < states.size(); ++i)
+        if (states[i] < slotOfState.size())
+            slotOfState[states[i]] = int(i) + 1;
+    if (slotOfState == m_gradientSlotOfState)
+        return;
+
+    m_gradientSlotOfState = std::move(slotOfState);
+    m_allColorDirty = true;
+    m_update_render_data = true;
+    m_paint_changed = true;
+}
+
 void TriangleSelectorPatch::OnSelectorMutation(MutationKind kind, int sourceTriangle)
 {
     TriangleSelectorGUI::OnSelectorMutation(kind, sourceTriangle);
@@ -2104,8 +2137,12 @@ void TriangleSelectorPatch::RefreshRenderColorLut()
     m_renderColorLut.assign(m_ebt_colors.size(), Rgba8{0, 0, 0, 0});
     for (size_t stateIndex = 0; stateIndex < m_ebt_colors.size(); ++stateIndex) {
         const std::optional<ColorRGBA> color = FinalRenderColorForState(static_cast<EnforcerBlockerType>(stateIndex));
-        if (color.has_value())
+        if (color.has_value()) {
             m_renderColorLut[stateIndex] = Rgba8{color->r_uchar(), color->g_uchar(), color->b_uchar(), color->a_uchar()};
+            // Gradient state: the ramp number (1..6) travels in the alpha byte, the shader turns it into the ramp colour.
+            if (stateIndex < m_gradientSlotOfState.size() && m_gradientSlotOfState[stateIndex] > 0)
+                m_renderColorLut[stateIndex][3] = static_cast<uint8_t>(m_gradientSlotOfState[stateIndex]);
+        }
     }
 }
 
@@ -2163,9 +2200,13 @@ void TriangleSelectorPatch::render(ImGuiWrapper* imgui, const Transform3d& matri
                 //to make black not too hard too see
                 ColorRGBA new_color = adjust_color_for_rendering(color);
                 shader->set_uniform("uniform_color", new_color);
+                const size_t gradient_state = static_cast<size_t>(patch.type);
+                const int    gradient_slot  = (!patch.is_fragment() && gradient_state < m_gradientSlotOfState.size()) ? m_gradientSlotOfState[gradient_state] : 0;
+                shader->set_uniform("gradient_slot", gradient_slot);
                 this->render(static_cast<int>(bufferIndex), requestedWireframe);
             }
         }
+        shader->set_uniform("gradient_slot", 0);
     } else if (m_renderChunksInitialized && _renderChunkWireframeLayout.has_value()) {
         // Draw interprets the buffers with the layout they were uploaded in.
         const bool uploadedWireframe = *_renderChunkWireframeLayout;

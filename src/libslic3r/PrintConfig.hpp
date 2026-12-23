@@ -57,7 +57,9 @@ enum class NoiseType {
 };
 
 enum PrintHostType {
-    htPrusaLink, htPrusaConnect, htOctoPrint, htDuet, htFlashAir, htAstroBox, htRepetier, htMKS, htESP3D, htCrealityPrint, htObico, htFlashforge, htSimplyPrint, htElegooLink, htMoonRaker_mqtt, htMoonRaker, 
+    htPrusaLink, htPrusaConnect, htOctoPrint, htDuet, htFlashAir, htAstroBox, htRepetier, htMKS, htESP3D, htCrealityPrint, htObico, htFlashforge, htSimplyPrint, htElegooLink, htMoonRaker, htMoonRaker_mqtt, 
+    // NOTE: the host-type dropdown uses the enum_values index as the enum value, so the order here must match
+    // the enum_values/enum_labels order of "host_type" in PrintConfig.cpp (htMoonRaker is the last dropdown entry).
 };
 
 enum AuthorizationType {

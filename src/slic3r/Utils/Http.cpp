@@ -524,8 +524,10 @@ void Http::priv::http_perform()
 	}
 }
 
-Http::Http(const std::string &url) : p(new priv(url)) {
+Http::Http(const std::string &url, bool with_extra_headers) : p(new priv(url)) {
 
+    if (!with_extra_headers)
+        return;
     std::lock_guard<std::mutex> l(g_mutex);
 	for (auto it = extra_headers.begin(); it != extra_headers.end(); it++)
 		this->header(it->first, it->second);
@@ -779,6 +781,11 @@ void Http::cancel()
 Http Http::get(std::string url)
 {
     return Http{std::move(url)};
+}
+
+Http Http::get_plain(std::string url)
+{
+    return Http{std::move(url), false};
 }
 
 Http Http::post(std::string url)

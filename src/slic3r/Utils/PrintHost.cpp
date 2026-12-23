@@ -14,6 +14,7 @@
 #include "libslic3r/PrintConfig.hpp"
 #include "libslic3r/Channel.hpp"
 #include "MoonRaker.hpp"
+#include "MoonrakerHttp.hpp"
 #include "OctoPrint.hpp"
 #include "Duet.hpp"
 #include "FlashAir.hpp"
@@ -55,7 +56,8 @@ PrintHost* PrintHost::get_print_host(DynamicPrintConfig *config, bool change_eng
 
         switch (host_type) {
             case htMoonRaker_mqtt: return new Moonraker_Mqtt(config, change_engine);
-            case htMoonRaker: return new Moonraker(config);
+            // Plain Moonraker: uploads straight to the printer's own Moonraker, no Snapmaker account involved.
+            case htMoonRaker: return new MoonrakerHttp(config);
             case htOctoPrint: return new OctoPrint(config);
             case htDuet:      return new Duet(config);
             case htFlashAir:  return new FlashAir(config);

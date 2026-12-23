@@ -26,6 +26,8 @@ public:
     void Rescale();
     bool InsertPage(size_t n, const wxString &text, bool bSelect = false, const std::string &bmp_name = "", const std::string &inactive_bmp_name = "");
     void RemovePage(size_t n);
+    void SetPageVisible(size_t n, bool visible);
+    bool IsPageVisible(size_t n) const;
     bool SetPageImage(size_t n, const std::string& bmp_name) const;
     void SetPageText(size_t n, const wxString& strText);
     wxString GetPageText(size_t n) const;
@@ -181,8 +183,13 @@ public:
         return true;
     }
 
+    // Hide / show the tab button of one page. A page whose button is hidden cannot be selected.
+    void SetPageVisible(size_t n, bool visible) { GetBtnsListCtrl()->SetPageVisible(n, visible); }
+
     virtual int SetSelection(size_t n) override
     {
+        if (n < GetPageCount() && !GetBtnsListCtrl()->IsPageVisible(n))
+            return GetSelection();
         int ret = DoSetSelection(n, SetSelection_SendEvent);
         int new_sel = GetSelection();
         //check the new_sel firstly

@@ -2,6 +2,7 @@
 
 #include "3DScene.hpp"
 #include "GLShader.hpp"
+#include "GradientPreview.hpp"
 #include "GUI_App.hpp"
 #include "GUI_Colors.hpp"
 #include "Plater.hpp"
@@ -705,6 +706,16 @@ void GLVolume::simple_render(GLShaderProgram*        shader,
                 extruder_color.a(render_color.a());
         }
 
+        // Gradient mixed filaments: draw the real colour ramp along the model's height instead of one averaged colour.
+        // Only the Prepare-view shader ("gouraud") carries the ramp; ban_light draws encode the extruder in alpha and keep their colour.
+        std::vector<GUI::GradientPreview::Slot> gradient_slots;
+        if (shader && !ban_light && shader->get_name() == "gouraud") {
+            gradient_slots = GUI::GradientPreview::build_slots(extruder_colors);
+            if (!gradient_slots.empty())
+                GUI::GradientPreview::upload(*shader, gradient_slots,
+                                             GUI::GradientPreview::object_ranges(*model_object, this->instance_idx(), gradient_slots), false);
+        }
+
         for (int idx = 0; idx < mmuseg_models.size(); idx++) {
             GUI::GLModel& m = mmuseg_models[idx];
             if (!m.is_initialized())
@@ -742,10 +753,15 @@ void GLVolume::simple_render(GLShaderProgram*        shader,
                     }
                 }
             }
+            const int gradient_slot = (idx > 0 && !gradient_slots.empty()) ? GUI::GradientPreview::slot_of_state(gradient_slots, unsigned(idx)) : 0;
+            if (gradient_slot > 0)
+                GUI::GradientPreview::select_slot(*shader, gradient_slot);
             if (tverts_range == std::make_pair<size_t, size_t>(0, -1))
                 m.render();
             else
                 m.render(this->tverts_range);
+            if (gradient_slot > 0)
+                GUI::GradientPreview::select_slot(*shader, 0);
         }
     } else {
         // Select LOD model based on current LOD level

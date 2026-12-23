@@ -503,6 +503,12 @@ public:
 
     void send_to_printer(bool isall = false);
     void export_gcode(bool prefer_removable);
+    // Export every sliced plate as its own G-code file into one chosen folder.
+    void export_all_gcode_separately();
+    // Upload every sliced plate to the printer address that is set in the connect dialog. Nothing is started on the printer.
+    void send_all_gcode_to_printer();
+    // Shared by the two functions above: write one G-code file per plate, then either keep them in a chosen folder or upload them.
+    void export_or_send_all_gcode(bool upload_to_printer);
     void export_gcode_3mf(bool export_all = false);
     void send_gcode_finish(wxString name);
     void export_core_3mf();

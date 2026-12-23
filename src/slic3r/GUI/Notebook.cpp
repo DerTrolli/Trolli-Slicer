@@ -222,6 +222,20 @@ void ButtonsListCtrl::RemovePage(size_t n)
     m_sizer->Layout();
 }
 
+void ButtonsListCtrl::SetPageVisible(size_t n, bool visible)
+{
+    if (n >= m_pageButtons.size())
+        return;
+    m_pageButtons[n]->Show(visible);
+    m_buttons_sizer->Layout();
+    m_sizer->Layout();
+}
+
+bool ButtonsListCtrl::IsPageVisible(size_t n) const
+{
+    return n < m_pageButtons.size() ? m_pageButtons[n]->IsShown() : true;
+}
+
 bool ButtonsListCtrl::SetPageImage(size_t n, const std::string& bmp_name) const
 {
     if (n >= m_pageButtons.size())

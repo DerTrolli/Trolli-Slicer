@@ -219,7 +219,10 @@ static wxIcon main_frame_icon(GUI_App::EAppMode app_mode)
 }
 
 // BBS
-#ifndef __APPLE__
+#if defined(__WXGTK__)
+// Linux: let the window manager draw the title bar and window controls.
+#define BORDERLESS_FRAME_STYLE wxDEFAULT_FRAME_STYLE
+#elif !defined(__APPLE__)
 #define BORDERLESS_FRAME_STYLE (wxRESIZE_BORDER | wxMINIMIZE_BOX | wxMAXIMIZE_BOX | wxCLOSE_BOX)
 #else
 #define BORDERLESS_FRAME_STYLE (wxMINIMIZE_BOX | wxMAXIMIZE_BOX | wxCLOSE_BOX)
@@ -1315,6 +1318,8 @@ void MainFrame::init_tabpanel() {
     m_calibration->SetBackgroundColour(*wxWHITE);
     m_tabpanel->AddPage(m_calibration, _L("Calibration"), std::string("tab_calibration_active"), std::string("tab_calibration_active"), false);
 
+    hide_unwanted_tabs();
+
     if (m_plater) {
         // load initial config
         auto full_config = wxGetApp().preset_bundle->full_config();
@@ -1373,6 +1378,7 @@ void MainFrame::show_device(bool bBBLPrinter) {
         wxGetApp().UpdateDarkUIWin(this);
 #endif // _MSW_DARK_MODE
 
+        hide_unwanted_tabs();
     } else {
         if (m_tabpanel->FindPage(m_printer_view) != wxNOT_FOUND)
             return;
@@ -1400,6 +1406,22 @@ void MainFrame::show_device(bool bBBLPrinter) {
         m_printer_view->Show(false);
         m_tabpanel->InsertPage(tpMonitor, m_printer_view, _L("Device"), std::string("tab_monitor_active"),
                                std::string("tab_monitor_active"));
+        hide_unwanted_tabs();
+    }
+}
+
+void MainFrame::hide_unwanted_tabs()
+{
+    if (!m_tabpanel)
+        return;
+    // The Device tab (m_printer_view) stays: it shows the web interface of the printer's own address.
+    const std::vector<wxWindow*> pages = {m_monitor, m_multi_machine, m_project};
+    for (wxWindow* page : pages) {
+        if (!page)
+            continue;
+        const int idx = m_tabpanel->FindPage(page);
+        if (idx != wxNOT_FOUND)
+            m_tabpanel->SetPageVisible(size_t(idx), false);
     }
 }
 
@@ -1831,12 +1853,16 @@ wxBoxSizer* MainFrame::create_side_tools()
                 wxPostEvent(m_plater, SimpleEvent(EVT_GLTOOLBAR_EXPORT_GCODE));
             else if (m_print_select == eSendGcode)
                 wxPostEvent(m_plater, SimpleEvent(EVT_GLTOOLBAR_SEND_GCODE));
+            else if (m_print_select == eSendGcodeAll)
+                m_plater->send_all_gcode_to_printer();
             else if (m_print_select == eUploadGcode)
                 wxPostEvent(m_plater, SimpleEvent(EVT_GLTOOLBAR_UPLOAD_GCODE));
             else if (m_print_select == eExportSlicedFile)
                 wxPostEvent(m_plater, SimpleEvent(EVT_GLTOOLBAR_EXPORT_SLICED_FILE));
             else if (m_print_select == eExportAllSlicedFile)
                 wxPostEvent(m_plater, SimpleEvent(EVT_GLTOOLBAR_EXPORT_ALL_SLICED_FILE));
+            else if (m_print_select == eExportAllGcodeFiles)
+                m_plater->export_all_gcode_separately();
             else if (m_print_select == eSendToPrinter)
                 wxPostEvent(m_plater, SimpleEvent(EVT_GLTOOLBAR_SEND_TO_PRINTER));
             else if (m_print_select == eSendToPrinterAll)
@@ -1895,11 +1921,11 @@ wxBoxSizer* MainFrame::create_side_tools()
                 p->Dismiss();
             });
 
-            // upload and print
-            SideButton* send_gcode_btn = new SideButton(p, _L("Print"), "");
+            // Upload to the printer only: nothing is started on the printer.
+            SideButton* send_gcode_btn = new SideButton(p, _L("Send plate to printer"), "");
             send_gcode_btn->SetCornerRadius(0);
             send_gcode_btn->Bind(wxEVT_BUTTON, [this, p](wxCommandEvent&) {
-                m_print_btn->SetLabel(_L("Print"));
+                m_print_btn->SetLabel(_L("Send plate to printer"));
                 m_print_select = eSendGcode;
                 m_print_enable = get_enable_print_status();
                 m_print_btn->Enable(m_print_enable);
@@ -1907,8 +1933,31 @@ wxBoxSizer* MainFrame::create_side_tools()
                 p->Dismiss();
             });
 
+            SideButton* send_all_gcode_btn = new SideButton(p, _L("Send all plates to printer"), "");
+            send_all_gcode_btn->SetCornerRadius(0);
+            send_all_gcode_btn->Bind(wxEVT_BUTTON, [this, p](wxCommandEvent&) {
+                m_print_btn->SetLabel(_L("Send all plates to printer"));
+                m_print_select = eSendGcodeAll;
+                m_print_enable = get_enable_print_status();
+                m_print_btn->Enable(m_print_enable);
+                this->Layout();
+                p->Dismiss();
+            });
+
+            SideButton* export_each_plate_btn = new SideButton(p, _L("Export each plate as G-code"), "");
+            export_each_plate_btn->SetCornerRadius(0);
+            export_each_plate_btn->Bind(wxEVT_BUTTON, [this, p](wxCommandEvent&) {
+                m_print_btn->SetLabel(_L("Export each plate as G-code"));
+                m_print_select = eExportAllGcodeFiles;
+                m_print_enable = get_enable_print_status();
+                m_print_btn->Enable(m_print_enable);
+                this->Layout();
+                p->Dismiss();
+            });
             p->append_button(send_gcode_btn);
+            p->append_button(send_all_gcode_btn);
             p->append_button(export_gcode_btn);
+            p->append_button(export_each_plate_btn);
         } else {
             SideButton* print_plate_btn = new SideButton(p, _L("Print"), "");
             print_plate_btn->SetCornerRadius(0);
@@ -1979,8 +2028,19 @@ wxBoxSizer* MainFrame::create_side_tools()
                 });
                 p->append_button(print_multi_machine_btn);
             }
+            SideButton* export_each_plate_btn = new SideButton(p, _L("Export each plate as G-code"), "");
+            export_each_plate_btn->SetCornerRadius(0);
+            export_each_plate_btn->Bind(wxEVT_BUTTON, [this, p](wxCommandEvent&) {
+                m_print_btn->SetLabel(_L("Export each plate as G-code"));
+                m_print_select = eExportAllGcodeFiles;
+                m_print_enable = get_enable_print_status();
+                m_print_btn->Enable(m_print_enable);
+                this->Layout();
+                p->Dismiss();
+            });
             p->append_button(export_sliced_file_btn);
             p->append_button(export_all_sliced_file_btn);
+            p->append_button(export_each_plate_btn);
             SideButton* export_gcode_btn = new SideButton(p, _L("Export G-code file"), "");
             export_gcode_btn->SetCornerRadius(0);
             export_gcode_btn->Bind(wxEVT_BUTTON, [this, p](wxCommandEvent&) {
@@ -2144,6 +2204,20 @@ bool MainFrame::get_enable_print_status()
     else if (m_print_select == eExportAllSlicedFile)
     {
         if (!part_plate_list.is_all_slice_result_ready_for_export())
+        {
+            enable = false;
+        }
+    }
+    else if (m_print_select == eExportAllGcodeFiles)
+    {
+        if (!part_plate_list.is_all_slice_results_ready_for_print())
+        {
+            enable = false;
+        }
+    }
+    else if (m_print_select == eSendGcodeAll)
+    {
+        if (!part_plate_list.is_all_slice_results_ready_for_print() || !can_send_gcode())
         {
             enable = false;
         }
@@ -2431,7 +2505,7 @@ static wxMenu* generate_help_menu()
     append_menu_item(
         helpMenu, wxID_ANY, _L("Check for Update"), _L("Check for Update"),
         [](wxCommandEvent&) {
-            wxGetApp().request_version_from_config(true, UPDATE_BUSER);
+            wxGetApp().check_github_release(true, UPDATE_BUSER);
         }, "", nullptr, []() {
             return true;
         });
@@ -2665,6 +2739,9 @@ void MainFrame::init_menubar_as_editor()
         append_menu_item(export_menu, wxID_ANY, _L("Export G-code") + dots/* + "\t" + ctrl + "G"*/, _L("Export current plate as G-code"),
             [this](wxCommandEvent&) { if (m_plater) m_plater->export_gcode(false); }, "menu_export_gcode", nullptr,
             [this]() {return can_export_gcode(); }, this);
+        append_menu_item(export_menu, wxID_ANY, _L("Export each plate as G-code") + dots, _L("Export every plate as its own G-code file into one folder"),
+            [this](wxCommandEvent&) { if (m_plater) m_plater->export_all_gcode_separately(); }, "menu_export_gcode", nullptr,
+            [this]() {return can_export_all_gcode(); }, this);
         append_menu_item(
             export_menu, wxID_ANY, _L("Export Preset Bundle") + dots /* + "\t" + ctrl + "E"*/, _L("Export current configuration to files"),
             [this](wxCommandEvent &) { export_config(); },
@@ -3797,7 +3874,7 @@ void MainFrame::set_print_button_to_default(PrintSelectType select_type)
         m_print_btn->Enable(m_print_enable);
         this->Layout();
     } else if (select_type == PrintSelectType::eSendGcode) {
-        m_print_btn->SetLabel(_L("Print"));
+        m_print_btn->SetLabel(_L("Send plate to printer"));
         m_print_select = eSendGcode;
         if (m_print_enable)
             m_print_enable = get_enable_print_status() && can_send_gcode();
@@ -4050,8 +4127,54 @@ void MainFrame::load_url(wxString url)
     wxQueueEvent(this, evt);
 }
 
+// Address of the web interface (Fluidd, Mainsail, ...) of the printer set in the connect dialog, or a local
+// "no printer connected" page when no address is set yet.
+// Moonraker's own port (7125) only serves the API; the web interface (Fluidd, Mainsail) is on the standard port.
+static wxString clean_printer_web_url(wxString url)
+{
+    url.Trim(true).Trim(false);
+    if (!url.Lower().starts_with("http"))
+        url = wxString::Format("http://%s", url);
+    if (url.EndsWith(":7125"))
+        url.RemoveLast(5);
+    else
+        url.Replace(":7125/", "/");
+    return url;
+}
+
+static wxString configured_printer_web_url(wxString& apikey)
+{
+    PresetBundle& preset_bundle = *wxGetApp().preset_bundle;
+    const auto&   cfg           = preset_bundle.printers.get_edited_preset().config;
+    wxString      url           = from_u8(cfg.opt_string("print_host_webui"));
+    const bool    from_host     = url.empty();
+    if (from_host)
+        url = from_u8(cfg.opt_string("print_host"));
+    url.Trim(true).Trim(false);
+    if (url.empty()) {
+        const std::string base_url = LOCALHOST_URL + std::to_string(wxGetApp().get_page_http_port());
+        return wxString::Format("%s/web/orca/missing_connection.html", from_u8(base_url));
+    }
+    url = clean_printer_web_url(url);
+    const auto host_type = cfg.option<ConfigOptionEnum<PrintHostType>>("host_type")->value;
+    if (cfg.has("printhost_apikey") && (host_type == htPrusaLink || host_type == htPrusaConnect))
+        apikey = from_u8(cfg.opt_string("printhost_apikey"));
+    return url;
+}
+
 void MainFrame::load_printer_url(wxString url, wxString apikey)
 {
+    // Snapmaker's own pages are never loaded: the Device tab always shows the web interface of the printer
+    // address that is set in the connect dialog (or the local hint page when there is none).
+    if (url.empty() || wxGetApp().is_gateway_url(url))
+        url = configured_printer_web_url(apikey);
+    else
+        url = clean_printer_web_url(url);
+    if (m_printer_view == nullptr)
+        return;
+    if (url == m_printer_view_url && !m_printer_view->load_failed())
+        return; // already showing this page: do not reload it (keeps scroll position and the live connection); a failed load is retried
+    m_printer_view_url = url;
     BOOST_LOG_TRIVIAL(trace) << "load_printer_url:" << url;
     auto evt = new LoadPrinterViewEvent(EVT_LOAD_PRINTER_URL, this->GetId());
     evt->SetString(url);
@@ -4065,22 +4188,15 @@ void MainFrame::load_printer_url()
     if (preset_bundle.use_bbl_device_tab())
         return;
 
-    auto     cfg = preset_bundle.printers.get_edited_preset().config;
-    wxString url = cfg.opt_string("print_host_webui").empty() ? cfg.opt_string("print_host") : cfg.opt_string("print_host_webui");
     wxString apikey;
-    const auto host_type = cfg.option<ConfigOptionEnum<PrintHostType>>("host_type")->value;
-    if (cfg.has("printhost_apikey") && (host_type == htPrusaLink || host_type == htPrusaConnect))
-        apikey = cfg.opt_string("printhost_apikey");
-    if (!url.empty()) {
-        if (!url.Lower().starts_with("http"))
-            url = wxString::Format("http://%s", url);
-
-        load_printer_url(url, apikey);
-    }
+    wxString url = configured_printer_web_url(apikey);
+    load_printer_url(url, apikey);
 }
 
 void MainFrame::reload_gateway_pages()
 {
+    // This build keeps its own local Home page and has no Device tab: never swap in the Snapmaker web pages.
+    return;
     const auto gateway_service = wxGetApp().gateway_service();
     wxString   home_url        = gateway_service ? wxString::FromUTF8(gateway_service->web_url("home_page")) : wxString{};
     if (m_webview != nullptr && !home_url.empty())

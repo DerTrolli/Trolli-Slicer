@@ -277,6 +277,9 @@ void BBLTopbar::Init(wxFrame* parent)
     //this->AddSeparator();
     this->AddSpacer(FromDIP(4));
 
+#ifndef __WXGTK__
+    // On Linux (GTK) the window manager already provides minimize/maximize/close,
+    // so drawing them again here produced a second set of window controls.
     wxBitmap iconize_bitmap = create_scaled_bitmap("topbar_min", nullptr, TOPBAR_ICON_SIZE);
     wxAuiToolBarItem* iconize_btn = this->AddTool(wxID_ICONIZE_FRAME, "", iconize_bitmap);
 
@@ -295,6 +298,7 @@ void BBLTopbar::Init(wxFrame* parent)
 
     wxBitmap close_bitmap = create_scaled_bitmap("topbar_close", nullptr, TOPBAR_ICON_SIZE);
     wxAuiToolBarItem* close_btn = this->AddTool(wxID_CLOSE_FRAME, "", close_bitmap);
+#endif // !__WXGTK__
 
     Realize();
     // m_toolbar_h = this->GetSize().GetHeight();
@@ -452,12 +456,14 @@ void BBLTopbar::SetTitle(wxString title)
 
 void BBLTopbar::SetMaximizedSize()
 {
-    maximize_btn->SetBitmap(maximize_bitmap);
+    if (maximize_btn)
+        maximize_btn->SetBitmap(maximize_bitmap);
 }
 
 void BBLTopbar::SetWindowSize()
 {
-    maximize_btn->SetBitmap(window_bitmap);
+    if (maximize_btn)
+        maximize_btn->SetBitmap(window_bitmap);
 }
 
 void BBLTopbar::UpdateToolbarWidth(int width)
@@ -507,20 +513,24 @@ void BBLTopbar::Rescale() {
     */
 
     item = this->FindTool(wxID_ICONIZE_FRAME);
-    item->SetBitmap(create_scaled_bitmap("topbar_min", this, TOPBAR_ICON_SIZE));
+    if (item)
+        item->SetBitmap(create_scaled_bitmap("topbar_min", this, TOPBAR_ICON_SIZE));
 
     item = this->FindTool(wxID_MAXIMIZE_FRAME);
     maximize_bitmap = create_scaled_bitmap("topbar_max", this, TOPBAR_ICON_SIZE);
     window_bitmap   = create_scaled_bitmap("topbar_win", this, TOPBAR_ICON_SIZE);
-    if (m_frame->IsMaximized()) {
-        item->SetBitmap(window_bitmap);
-    }
-    else {
-        item->SetBitmap(maximize_bitmap);
+    if (item) {
+        if (m_frame->IsMaximized()) {
+            item->SetBitmap(window_bitmap);
+        }
+        else {
+            item->SetBitmap(maximize_bitmap);
+        }
     }
 
     item = this->FindTool(wxID_CLOSE_FRAME);
-    item->SetBitmap(create_scaled_bitmap("topbar_close", this, TOPBAR_ICON_SIZE));
+    if (item)
+        item->SetBitmap(create_scaled_bitmap("topbar_close", this, TOPBAR_ICON_SIZE));
 
     Realize();
 }

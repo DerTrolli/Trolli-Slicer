@@ -34,6 +34,35 @@ uniform vec4 uniform_color_clip_plane_1;
 uniform vec4 uniform_color_clip_plane_2;
 uniform SlopeDetection slope;
 
+// ---- Full Spectrum gradient preview -------------------------------------------------------------------------------
+// A gradient mixed filament is drawn as a colour ramp along the model's height (world Z) instead of one averaged colour.
+// The ramps and the painted height range come from the application (GradientPreview.cpp); with the defaults below
+// (gradient_slot = 0, no ramp uploaded) nothing changes.
+#define GRADIENT_SLOTS  6
+#define GRADIENT_POINTS 6
+#define GRADIENT_LUT(s, p, c) gradient_lut[((s) * GRADIENT_POINTS + (p)) * 3 + (c)]
+uniform int   gradient_slot;                                        // 0 = off, 1..GRADIENT_SLOTS = ramp for uniform-colour draws
+uniform float gradient_lut[GRADIENT_SLOTS * GRADIENT_POINTS * 3];   // ramp colours, from the 0 % end to the 100 % end
+uniform vec2  gradient_z[GRADIENT_SLOTS];                           // x = height of the 0 % end, y = height of the 100 % end
+
+vec3 gradient_color(int slot, float z)
+{
+    vec3 col = vec3(0.5);
+    for (int s = 0; s < GRADIENT_SLOTS; ++s) {
+        if (s == slot) {
+            float t = clamp((z - gradient_z[s].x) / max(gradient_z[s].y - gradient_z[s].x, 0.001), 0.0, 1.0) * float(GRADIENT_POINTS - 1);
+            for (int p = 0; p < GRADIENT_POINTS - 1; ++p) {
+                if (t >= float(p))
+                    col = mix(vec3(GRADIENT_LUT(s, p, 0), GRADIENT_LUT(s, p, 1), GRADIENT_LUT(s, p, 2)),
+                              vec3(GRADIENT_LUT(s, p + 1, 0), GRADIENT_LUT(s, p + 1, 1), GRADIENT_LUT(s, p + 1, 2)),
+                              t - float(p));
+            }
+        }
+    }
+    return col;
+}
+// -------------------------------------------------------------------------------------------------------------------
+
 #ifdef ENABLE_ENVIRONMENT_MAP
     uniform sampler2D environment_tex;
     uniform bool use_environment_tex;
@@ -65,6 +94,9 @@ void main()
     }
     else
 	    color = uniform_color;
+
+    if (gradient_slot > 0)
+        color.rgb = gradient_color(gradient_slot - 1, world_pos.z);
 
     if (slope.actived) {
          if(world_pos.z<0.1&&world_pos.z>-0.1)

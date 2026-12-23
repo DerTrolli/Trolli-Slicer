@@ -66,6 +66,48 @@ vec3 getWireframeColor(vec3 fill) {
 }
 uniform bool show_wireframe;
 
+// ---- Full Spectrum gradient preview -------------------------------------------------------------------------------
+// A gradient mixed filament is drawn as a colour ramp along the model's height (world Z) instead of one averaged colour.
+// The ramps and the painted height range come from the application (GradientPreview.cpp); with the defaults below
+// (gradient_slot = 0, no ramp uploaded) nothing changes.
+#define GRADIENT_SLOTS  6
+#define GRADIENT_POINTS 6
+#define GRADIENT_LUT(s, p, c) gradient_lut[((s) * GRADIENT_POINTS + (p)) * 3 + (c)]
+uniform int   gradient_slot;                                        // 0 = off, 1..GRADIENT_SLOTS = ramp for uniform-colour draws
+uniform float gradient_lut[GRADIENT_SLOTS * GRADIENT_POINTS * 3];   // ramp colours, from the 0 % end to the 100 % end
+uniform vec2  gradient_z[GRADIENT_SLOTS];                           // x = height of the 0 % end, y = height of the 100 % end
+
+vec3 gradient_color(int slot, float z)
+{
+    vec3 col = vec3(0.5);
+    for (int s = 0; s < GRADIENT_SLOTS; ++s) {
+        if (s == slot) {
+            float t = clamp((z - gradient_z[s].x) / max(gradient_z[s].y - gradient_z[s].x, 0.001), 0.0, 1.0) * float(GRADIENT_POINTS - 1);
+            for (int p = 0; p < GRADIENT_POINTS - 1; ++p) {
+                if (t >= float(p))
+                    col = mix(vec3(GRADIENT_LUT(s, p, 0), GRADIENT_LUT(s, p, 1), GRADIENT_LUT(s, p, 2)),
+                              vec3(GRADIENT_LUT(s, p + 1, 0), GRADIENT_LUT(s, p + 1, 1), GRADIENT_LUT(s, p + 1, 2)),
+                              t - float(p));
+            }
+        }
+    }
+    return col;
+}
+
+uniform bool gradient_markers;                                      // outline both ends of the ramp (painting tool)
+
+// Height distance from the nearer end of the ramp.
+float gradient_end_distance(int slot, float z)
+{
+    float d = 1000000.0;
+    for (int s = 0; s < GRADIENT_SLOTS; ++s) {
+        if (s == slot)
+            d = min(abs(z - gradient_z[s].x), abs(z - gradient_z[s].y));
+    }
+    return d;
+}
+// -------------------------------------------------------------------------------------------------------------------
+
 void main()
 {
     if (any(lessThan(clipping_planes_dots, ZERO)))
@@ -75,6 +117,22 @@ void main()
         discard;
     vec3  color = paint_color.rgb;
     float alpha = paint_color.a;
+
+    // Gradient ramp: vertex-colour draws carry the ramp number (1..GRADIENT_SLOTS) in the alpha byte, uniform-colour draws use gradient_slot.
+    float height_step = fwidth(world_pos.z);
+    int   gslot = 0;
+    if (use_vertex_color) {
+        float alpha_byte = paint_color.a * 255.0;
+        if (alpha_byte > 0.5 && alpha_byte < float(GRADIENT_SLOTS) + 0.5)
+            gslot = int(alpha_byte + 0.5);
+    } else
+        gslot = gradient_slot;
+    if (gslot > 0) {
+        color = gradient_color(gslot - 1, world_pos.z);
+        alpha = 1.0;
+        if (gradient_markers && gradient_end_distance(gslot - 1, world_pos.z) < max(height_step * 1.5, 0.05))
+            color = (dot(color, vec3(0.299, 0.587, 0.114)) > 0.5) ? vec3(0.08) : vec3(1.0);
+    }
 
     vec3 triangle_normal = normalize(cross(dFdx(model_pos.xyz), dFdy(model_pos.xyz)));
 #ifdef FLIP_TRIANGLE_NORMALS

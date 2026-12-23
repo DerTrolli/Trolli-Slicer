@@ -48,6 +48,8 @@ public:
     bool is_u1_device_page();
     void sendMessage(const std::string& msg);
     wxWebView* get_browser() const { return m_browser; }
+    // True when the last page load failed (printer off, wrong address, ...): the Device tab then tries again the next time it is opened.
+    bool load_failed() const { return m_load_failed; }
 
 private:
     void SendAPIKey();
@@ -55,6 +57,7 @@ private:
     wxWebView* m_browser;
     long m_zoomFactor;
     wxString m_apikey;
+    bool m_load_failed{false};
 
     // DECLARE_EVENT_TABLE()
 };

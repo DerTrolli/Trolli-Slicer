@@ -8,6 +8,7 @@
 #include "slic3r/GUI/BitmapCache.hpp"
 #include "slic3r/GUI/format.hpp"
 #include "slic3r/GUI/GUI_ObjectList.hpp"
+#include "slic3r/GUI/GradientPreview.hpp"
 #include "slic3r/GUI/NotificationManager.hpp"
 #include "slic3r/GUI/GUI.hpp"
 #include "libslic3r/PresetBundle.hpp"
@@ -683,6 +684,30 @@ void GLGizmoMmuSegmentation::on_render_input_window(float x, float y, float bott
         ImGui::SameLine();
         m_imgui->text(wxString::Format(_L("/ %d"), int(n_extruder_colors)));
         ImGui::Dummy(ImVec2(0.0f, ImGui::GetFontSize() * 0.1));
+
+        // Gradient mixed filament: say which way it runs and where it starts and ends (the same two lines are drawn on the model).
+        if (m_selected_extruder_idx < m_display_filament_ids.size() && m_c->selection_info() != nullptr && m_c->selection_info()->model_object() != nullptr) {
+            const std::vector<GradientPreview::Slot> gradient_slots = GradientPreview::build_slots(m_extruders_colors);
+            const int gradient_slot = GradientPreview::slot_of_state(gradient_slots, m_display_filament_ids[m_selected_extruder_idx]);
+            if (gradient_slot > 0) {
+                const GradientPreview::Slot& slot = gradient_slots[size_t(gradient_slot) - 1];
+                const std::vector<GradientPreview::Range> ranges =
+                    GradientPreview::object_ranges(*m_c->selection_info()->model_object(), m_parent.get_selection().get_instance_idx(), gradient_slots);
+                const unsigned int bottom = slot.start >= slot.end ? slot.component_a : slot.component_b;
+                const unsigned int top    = slot.start >= slot.end ? slot.component_b : slot.component_a;
+                if (ranges[size_t(gradient_slot) - 1].valid())
+                    m_imgui->text_wrapped(wxString::Format(_L("Gradient: filament %d at the bottom, filament %d at the top, between the two marked lines "
+                                                              "(height %.2f to %.2f mm of the painted area)."),
+                                                           int(bottom), int(top), ranges[size_t(gradient_slot) - 1].lo, ranges[size_t(gradient_slot) - 1].hi),
+                                          window_width);
+                else
+                    m_imgui->text_wrapped(wxString::Format(_L("Gradient: filament %d at the bottom, filament %d at the top. Paint this filament to see "
+                                                              "where it starts and ends."),
+                                                           int(bottom), int(top)),
+                                          window_width);
+                ImGui::Dummy(ImVec2(0.0f, ImGui::GetFontSize() * 0.1));
+            }
+        }
     }
 
     m_imgui->text(m_desc.at("tool_type"));

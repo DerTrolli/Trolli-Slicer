@@ -241,7 +241,9 @@ public:
         eSendToPrinterAll    = 6,
         eUploadGcode         = 7,
         eExportAllSlicedFile = 8,
-        ePrintMultiMachine   = 9
+        ePrintMultiMachine   = 9,
+        eExportAllGcodeFiles = 10,
+        eSendGcodeAll        = 11
     };
 
     void update_layout();
@@ -369,6 +371,8 @@ public:
 
     //SoftFever
     void show_device(bool bBBLPrinter);
+    // This build has no Snapmaker account / device features: hide the Device, Multi-device and Project tabs.
+    void hide_unwanted_tabs();
 
     PA_Calibration_Dlg* m_pa_calib_dlg{ nullptr };
     Temp_Calibration_Dlg* m_temp_calib_dlg{ nullptr };
@@ -393,6 +397,7 @@ public:
     CalibrationPanel*     m_calibration{ nullptr };
     WebViewPanel*         m_webview { nullptr };
     PrinterWebView*       m_printer_view{nullptr};
+    wxString              m_printer_view_url; // address currently shown in the Device tab (avoids reloading the same page)
     wxLogWindow*          m_log_window { nullptr };
     // BBS
     //wxBookCtrlBase*       m_tabpanel { nullptr };

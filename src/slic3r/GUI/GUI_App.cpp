@@ -103,6 +103,7 @@
 #include "../Utils/GatewayService.hpp"
 #include "../Utils/GatewayDevice.hpp"
 #include "../Utils/Http.hpp"
+#include "../Utils/ForkUpdate.hpp"
 #include "../Utils/InstanceID.hpp"
 #include "../Utils/SnapLogClient.hpp"
 #include "../Utils/UndoRedo.hpp"
@@ -480,7 +481,7 @@ public:
 
         // Brand name: "Snapmaker Orca"
         memDc.SetFont(m_constant_text.titleFont);
-        memDc.SetTextForeground(wxColour(23, 23, 23));
+        memDc.SetTextForeground(wxGetApp().dark_mode() ? wxColour(0xEF, 0xEF, 0xF0) : wxColour(23, 23, 23));
         wxSize brandExt = memDc.GetTextExtent(m_constant_text.title);
 
         // Version tag: "V" + current app version
@@ -496,7 +497,7 @@ public:
         int tagY   = scaleY(251);
 
         memDc.SetFont(m_constant_text.titleFont);
-        memDc.SetTextForeground(wxColour(23, 23, 23));
+        memDc.SetTextForeground(wxGetApp().dark_mode() ? wxColour(0xEF, 0xEF, 0xF0) : wxColour(23, 23, 23));
         memDc.DrawText(m_constant_text.title, startX, brandY);
 
         memDc.SetFont(m_constant_text.versionFont);
@@ -519,7 +520,8 @@ public:
 
         wxMemoryDC memDC;
         memDC.SelectObject(new_bmp);
-        memDC.SetBrush(wxColour(255, 255, 255));
+        // dark UI: use the main window's dark background instead of bright white (the rest of the app is dark)
+        memDC.SetBrush(wxGetApp().dark_mode() ? wxColour(0x2D, 0x2D, 0x31) : wxColour(255, 255, 255));
         memDC.DrawRectangle(-1, -1, width + 2, height + 2);
         memDC.DrawBitmap(new_bmp, 0, 0, true);
         return new_bmp;
@@ -1180,7 +1182,7 @@ void GUI_App::post_init()
             std::string network_ver = Slic3r::NetworkAgent::get_version();
             bool        sys_preset  = app_config->get("sync_system_preset") == "true";
             this->preset_updater->sync(http_url, language, network_ver, sys_preset ? preset_bundle : nullptr);
-            this->request_version_from_config(false, false);
+            this->check_github_release(false, false);
 
         });
     }
@@ -3998,6 +4000,9 @@ void GUI_App::ShowDownNetPluginDlg() {
 
 void GUI_App::ShowUserLogin(bool show)
 {
+    // This build has no Snapmaker account sign-in: the login window never opens, whatever asks for it.
+    if (show)
+        return;
     // BBS: User Login Dialog
     if (show) {
         try {
@@ -5406,6 +5411,126 @@ bool GUI_App::check_privacy_update()
     }
     return false;
 }
+
+namespace {
+// "Latest release" API address of the project's public repository, for example
+// "https://api.github.com/repos/<owner>/<repo>/releases/latest". Empty = no update source configured yet, the check then
+// does nothing. It can be overridden with "update_check_url" in the [app] section of the configuration file
+// ("update_check" = "false" there turns the check at start-up off).
+const char* const FORK_UPDATE_CHECK_URL = "";
+} // namespace
+
+void GUI_App::check_github_release(bool show_tips, bool by_user)
+{
+    (void) show_tips;
+    if (m_is_closing || app_config == nullptr)
+        return;
+    if (!by_user && app_config->get("update_check") == "false")
+        return;
+
+    // AppConfig must only be read on the main thread, so everything needed from it is read here.
+    std::string update_url = app_config->get("update_check_url");
+    if (update_url.empty())
+        update_url = FORK_UPDATE_CHECK_URL;
+
+    if (update_url.empty()) {
+        BOOST_LOG_TRIVIAL(info) << "update check: no update source is configured, skipping";
+        if (by_user) {
+            wxCommandEvent* evt = new wxCommandEvent(EVT_SHOW_DIALOG);
+            evt->SetString(_L("No update source is configured yet, so there is nothing to check."));
+            GUI::wxGetApp().QueueEvent(evt);
+        }
+        return;
+    }
+
+    // Runs on the HTTP worker thread: parse and compare there, hand over to the main thread only when there is something to show.
+    auto handle_body = [this, by_user](const std::string& body) {
+        ForkUpdate::ReleaseInfo info;
+        std::string             error;
+        if (!ForkUpdate::parse_github_release(body, info, error)) {
+            BOOST_LOG_TRIVIAL(warning) << "update check: " << error;
+            if (by_user) {
+                wxCommandEvent* evt = new wxCommandEvent(EVT_REQUEST_SERVER_FAIL);
+                evt->SetString(_L("Could not read the update information:") + " " + from_u8(error));
+                GUI::wxGetApp().QueueEvent(evt);
+            }
+            return;
+        }
+        if (!ForkUpdate::is_newer(info.version, Snapmaker_VERSION)) {
+            BOOST_LOG_TRIVIAL(info) << "update check: latest release " << info.version << " is not newer than " << Snapmaker_VERSION;
+            if (by_user)
+                this->no_new_version();
+            return;
+        }
+        BOOST_LOG_TRIVIAL(info) << "update check: newer release available: " << info.version << " (running " << Snapmaker_VERSION << ")";
+        this->CallAfter([this, info, by_user]() {
+            if (m_is_closing || mainframe == nullptr)
+                return;
+            if (!by_user && ForkUpdate::is_skipped(info.version, app_config->get("skip_version")))
+                return;
+
+            // Release notes: plain text, cut to a reasonable length at a line end.
+            std::string notes;
+            for (char c : info.notes)
+                if (c != '\r')
+                    notes += c;
+            if (notes.size() > 1200) {
+                size_t keep = 1200;
+                while (keep > 0 && (static_cast<unsigned char>(notes[keep]) & 0xC0) == 0x80) // never cut inside a UTF-8 character
+                    --keep;
+                notes.resize(keep);
+                const auto cut = notes.find_last_of('\n');
+                if (cut != std::string::npos && cut > 400)
+                    notes.resize(cut);
+                notes += "\n...";
+            }
+            wxString msg = wxString::Format(_L("Version %s is available (you are using %s)."), from_u8(info.version), from_u8(Snapmaker_VERSION));
+            if (!notes.empty())
+                msg += "\n\n" + from_u8(notes);
+
+            RichMessageDialog dlg(mainframe, msg, _L("Update available"), wxICON_INFORMATION | wxYES_NO);
+            dlg.SetYesNoLabels(_L("Open release page"), _L("Later"));
+            dlg.ShowCheckBox(_L("Don't remind me about this version"));
+            const int res = dlg.ShowModal();
+            if (dlg.IsCheckBoxChecked())
+                app_config->set("skip_version", info.version);
+            if (res == wxID_YES && !info.url.empty())
+                wxLaunchDefaultBrowser(from_u8(info.url));
+        });
+    };
+
+    BOOST_LOG_TRIVIAL(info) << "update check: asking " << update_url;
+    // get_plain: no global extra headers, so no device id or OS version is sent to the update server.
+    Http::get_plain(update_url)
+        .header("Accept", "application/vnd.github+json")
+        .timeout_connect(TIMEOUT_CONNECT)
+        .on_error([handle_body, by_user, update_url](std::string body, std::string error, unsigned http_status) {
+            VersionCheckCbScope inflight_cb;
+            if (!GUI_App::m_app_alive.load())
+                return;
+            // file:// sources (useful for testing and for a mirrored file) have no HTTP status: a successful read is
+            // reported as status 0 with an empty error text.
+            if (http_status == 0 && error.empty() && !body.empty() && update_url.compare(0, 7, "file://") == 0) {
+                handle_body(body);
+                return;
+            }
+            BOOST_LOG_TRIVIAL(warning) << "update check failed: HTTP " << http_status << " " << error;
+            if (by_user) {
+                wxCommandEvent* evt = new wxCommandEvent(EVT_REQUEST_SERVER_FAIL);
+                evt->SetString(http_status == 404 ? _L("No release has been published yet.") :
+                                                    _L("Could not reach the update server.") + " (" + from_u8(error) + " " + wxString::Format("%u", http_status) + ")");
+                GUI::wxGetApp().QueueEvent(evt);
+            }
+        })
+        .on_complete([handle_body](std::string body, unsigned http_status) {
+            VersionCheckCbScope inflight_cb;
+            if (!GUI_App::m_app_alive.load())
+                return;
+            handle_body(body);
+        })
+        .perform();
+}
+
 
 void GUI_App::no_new_version()
 {

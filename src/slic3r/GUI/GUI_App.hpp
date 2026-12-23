@@ -603,6 +603,9 @@ private:
     void            defer_check_new_version_sf(bool show_tips = false, bool by_user = false);
     // Gray release: POST /config/get (snapmaker-config) first, falls back to check_new_version_sf on failure
     void            request_version_from_config(bool show_tips = false, bool by_user = false);
+    // Update check against the public repository's latest GitHub release (no Snapmaker server, no login, no device id).
+    // Must be called on the main thread. by_user = true: also report "up to date" / errors in a dialog.
+    void            check_github_release(bool show_tips = false, bool by_user = false);
     void            process_network_msg(std::string dev_id, std::string msg);
     void            enter_force_upgrade();
     void            set_skip_version(bool skip = true);

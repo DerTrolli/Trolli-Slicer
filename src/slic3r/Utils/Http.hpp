@@ -80,6 +80,8 @@ public:
 	// These are the primary constructors that create a HTTP object
 	// for a GET and a POST request respectively.
 	static Http get(std::string url);
+	// Like get(), but without the global extra headers (device id, OS version, ...): for requests to third parties.
+	static Http get_plain(std::string url);
 	static Http post(std::string url);
 	static Http put(std::string url);
 	static Http del(std::string url);
@@ -198,7 +200,7 @@ public:
 
 	static std::string get_filename_from_url(const std::string &url);
 private:
-	Http(const std::string &url);
+	Http(const std::string &url, bool with_extra_headers = true);
 
 	std::unique_ptr<priv> p;
 };

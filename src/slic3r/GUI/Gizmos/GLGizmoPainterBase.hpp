@@ -157,6 +157,9 @@ public:
     void update_triangles_per_patch();
 
     void set_ebt_colors(const std::vector<ColorRGBA> ebtColors);
+    // States (filament ids) that are gradient mixed filaments, in ramp order: ramp n+1 belongs to states[n].
+    // The renderer then draws these triangles with the gradient ramp instead of one averaged colour.
+    void set_gradient_states(const std::vector<unsigned int>& states);
     void set_filter_state(bool is_filter_state);
 
     void ReleaseRenderChunks();
@@ -326,6 +329,7 @@ private:
     void AppendTriangleColor(std::vector<uint8_t>& colors, EnforcerBlockerType state) const;
 
     std::vector<Rgba8>     m_renderColorLut;
+    std::vector<int>       m_gradientSlotOfState; // per state: ramp number (1-based) or 0
 
     std::vector<RenderChunk> m_renderChunks;
     std::vector<uint32_t> m_sourceToChunk;

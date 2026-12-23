@@ -37,8 +37,9 @@ namespace GUI {
 WebViewPanel::WebViewPanel(wxWindow *parent)
         : wxPanel(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize)
  {
-    wxString url = wxGetApp().gateway_web_url("home_page");
-    // wxString url = wxString::Format("file://%s/web/homepage/index.html?path=homepage.html", from_u8(resources_dir()));
+    // This build uses the small bundled home page (recent files, new / open project) instead of the online
+    // Flutter home page, which needs a Snapmaker account and devices.
+    wxString url = wxString::Format("file://%s/web/homepage/index.html?path=homepage.html", from_u8(resources_dir()));
     // wxString url     = wxString("http://127.0.0.1:") + wxString(std::to_string(PAGE_HTTP_PORT)) + wxString("/web/flutter_web/index.html?path=1");
     // test
     // url = "http://localhost:13619/web/flutter_web/1.html";
