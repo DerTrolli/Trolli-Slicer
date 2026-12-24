@@ -47,6 +47,7 @@ std::vector<GradientPreview::Slot> GradientPreview::build_slots(const std::vecto
         Slot slot;
         slot.state  = state;
         slot.course = course;
+        slot.bottom_up = mf->gradient_bottom_up;
         for (int p = 0; p < LUT_POINTS; ++p) {
             // The colour the eye sees at this height. How well the layers can really mix it plays no role: what two passes
             // cannot do is spread over several layers.
@@ -66,6 +67,16 @@ std::vector<GradientPreview::Slot> GradientPreview::build_slots(const std::vecto
         slots.emplace_back(std::move(slot));
     }
     return slots;
+}
+
+GradientLock GradientPreview::lock_rule(unsigned int filament)
+{
+    const PresetBundle*  bundle       = wxGetApp().preset_bundle;
+    const size_t         num_physical = static_cast<size_t>(std::max(wxGetApp().filaments_cnt(), 0));
+    const MixedFilament* mixed        = bundle == nullptr ? nullptr : bundle->mixed_filaments.mixed_filament_from_id(filament, num_physical);
+    if (mixed == nullptr || gradient_stop_ids(*mixed, num_physical).empty())
+        return GradientLock::Keep;
+    return mixed->gradient_bottom_up ? GradientLock::Release : GradientLock::Lock;
 }
 
 int GradientPreview::slot_of_state(const std::vector<Slot>& slots, unsigned int state)
@@ -133,11 +144,13 @@ const std::vector<std::vector<Vec3f>>& volume_points(const ModelVolume& volume, 
     return cached.points;
 }
 
-void add_heights(GradientPreview::Range& range, const std::vector<Vec3f>& vertices, const Transform3d& to_bed)
+// `direction` is a unit vector in the frame of the bed.
+void add_points(GradientPreview::Range& range, const std::vector<Vec3f>& vertices, const Transform3d& to_bed, const Vec3d& direction)
 {
-    const double m20 = to_bed.matrix()(2, 0), m21 = to_bed.matrix()(2, 1), m22 = to_bed.matrix()(2, 2), m23 = to_bed.matrix()(2, 3);
+    const Vec3d  along  = to_bed.linear().transpose() * direction;
+    const double offset = direction.dot(to_bed.translation());
     for (const Vec3f& v : vertices)
-        range.add(m20 * v.x() + m21 * v.y() + m22 * v.z() + m23);
+        range.add(along.x() * v.x() + along.y() * v.y() + along.z() * v.z() + offset);
 }
 
 } // namespace
@@ -160,6 +173,7 @@ std::vector<GradientPreview::Ramp> GradientPreview::object_ramps(const ModelObje
     for (const Slot& s : slots) {
         signature.push_back(s.state);
         push_double(signature, s.course.repeating ? s.course.length_mm : 0.);
+        signature.push_back(s.bottom_up ? 1 : 0);
     }
     for (const ModelVolume* mv : object.volumes) {
         if (!mv->is_model_part())
@@ -180,33 +194,40 @@ std::vector<GradientPreview::Ramp> GradientPreview::object_ramps(const ModelObje
     if (s_object_cache.size() > 64)
         s_object_cache.clear();
 
-    // Heights each filament covers, painted or assigned, and the height of the whole object.
-    std::vector<Range> ranges(slots.size());
-    Range              whole;
+    // As in the slicer: the direction each gradient is locked to, else straight up.
+    std::vector<Vec3d> directions(slots.size(), Vec3d::UnitZ());
+    for (size_t i = 0; i < slots.size(); ++i)
+        if (!slots[i].bottom_up)
+            directions[i] = gradient_direction(object, bed_matrix, slots[i].state).value_or(directions[i]);
+
+    // What each filament covers along its gradient, painted or assigned, and what the whole object does.
+    std::vector<Range> ranges(slots.size()), whole(slots.size());
     for (const ModelVolume* mv : object.volumes) {
         if (!mv->is_model_part())
             continue;
         const Transform3d to_bed = bed_matrix * mv->get_matrix();
         const bool        has_hull = mv->get_convex_hull_shared_ptr() != nullptr && !mv->get_convex_hull().empty();
         const std::vector<Vec3f>& outline = has_hull ? mv->get_convex_hull().its.vertices : mv->mesh().its.vertices;
-        add_heights(whole, outline, to_bed);
-
         const std::vector<std::vector<Vec3f>>& points = volume_points(*mv, slots);
         for (size_t i = 0; i < slots.size(); ++i)
-            add_heights(ranges[i], points[i], to_bed);
+            add_points(ranges[i], points[i], to_bed, directions[i]);
+        for (size_t i = 0; i < slots.size(); ++i)
+            add_points(whole[i], outline, to_bed, directions[i]);
     }
 
     for (size_t i = 0; i < slots.size(); ++i) {
-        // Nothing to go by yet, e.g. during the very first stroke: the height of the object.
-        Range range = ranges[i].valid() ? ranges[i] : whole;
+        // Nothing to go by yet, e.g. during the very first stroke: the whole object.
+        Range range = ranges[i].valid() ? ranges[i] : whole[i];
         if (!range.valid())
             range = Range{0., 1.};
-        if (at_rest && range.hi > 0.)
+        out[i].upright = std::hypot(directions[i].x(), directions[i].y()) < 0.01 && directions[i].z() > 0.;
+        if (at_rest && range.hi > 0. && std::hypot(directions[i].x(), directions[i].y()) < 1e-4 && directions[i].z() > 0.)
             range.lo = std::max(range.lo, 0.);
         MixedGradient::GradientCourse course = slots[i].course;
         course.set_range(range.lo, range.hi);
         const double scale = 1. / course.length_mm;
-        out[i].plane = bed_matrix.matrix().transpose() * Vec4d(0., 0., scale, -scale * course.origin_mm);
+        out[i].plane = bed_matrix.matrix().transpose() *
+                       Vec4d(directions[i].x() * scale, directions[i].y() * scale, directions[i].z() * scale, -scale * course.origin_mm);
     }
 
     s_object_cache[key] = ObjectRamps{std::move(signature), out};

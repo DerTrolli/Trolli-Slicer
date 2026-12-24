@@ -156,6 +156,7 @@ private:
     wxStaticText*           m_gradient_repeat_label  = nullptr;
     TextInput*              m_gradient_repeat_input  = nullptr;
     wxStaticText*           m_gradient_repeat_unit   = nullptr;
+    CheckBox*               m_gradient_bottom_up_box = nullptr;
     wxPanel*                m_gradient_back_row      = nullptr; // "back to the first", below the filaments
     float                   m_gradient_repeat_mm     = 20.f;    // what the field shows again when Circular is ticked
     double                  m_layer_height           = 0.2;     // of the current print preset

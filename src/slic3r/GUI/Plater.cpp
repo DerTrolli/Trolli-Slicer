@@ -5,6 +5,7 @@
 #include "MixedGradientSelector.hpp"
 #include "MixedColorMatchPanel.hpp"
 #include "MixedFilamentBadge.hpp"
+#include "GradientPreview.hpp"
 #include "MixedFilamentColorMapPanel.hpp"
 #include "MixedColorMatchHelpers.hpp"
 #include "libslic3r/FilamentColorLibrary.hpp" // kFullSpectrumSlotCount (recommended slot write-back)
@@ -2856,6 +2857,7 @@ Sidebar::Sidebar(Plater *parent)
                 target->gradient_enabled           = !r.gradient_component_ids.empty();
                 target->gradient_circular          = false;
                 target->gradient_repeat_mm         = 0.f;
+                target->gradient_bottom_up         = false;
                 target->manual_pattern.clear();   // MATCH recipes carry no manual pattern
                 target->ratio_a = 1;              // MATCH recipes are 1:1 (equal-ratio blend)
                 target->ratio_b = 1;
@@ -10540,6 +10542,7 @@ struct Plater::priv
     };
     // returns bit mask of UpdateBackgroundProcessReturnState
     unsigned int update_background_process(bool force_validation = false, bool postpone_error_messages = false, bool switch_print = true);
+    void lock_gradient_directions(bool drop_unused);
     // Restart background processing thread based on a bitmask of UpdateBackgroundProcessReturnState.
     bool restart_background_process(unsigned int state);
     // returns bit mask of UpdateBackgroundProcessReturnState
@@ -13666,6 +13669,17 @@ bool Plater::priv::can_current_plate_be_sliced() const
 }
 
 
+// Trolli Slicer: locks gradients that were painted, assigned, or loaded from an older project, to the model as it stands now.
+// Runs before every slicing update and before every undo snapshot: rotating takes its snapshot before it changes the
+// model, so a rotation right after painting cannot come first. Takes no snapshot itself; a repeated call changes nothing.
+void Plater::priv::lock_gradient_directions(bool drop_unused)
+{
+    if (printer_technology != ptFFF || wxGetApp().preset_bundle == nullptr)
+        return;
+    for (ModelObject *object : model.objects)
+        lock_gradients(*object, GradientPreview::lock_rule, drop_unused);
+}
+
 // Update background processing thread from the current config and Model.
 // Returns a bitmask of UpdateBackgroundProcessReturnState.
 unsigned int Plater::priv::update_background_process(bool force_validation, bool postpone_error_messages, bool switch_print)
@@ -13688,6 +13702,7 @@ unsigned int Plater::priv::update_background_process(bool force_validation, bool
         this->partplate_list.update_slice_context_to_current_plate(background_process);
         this->preview->update_gcode_result(partplate_list.get_current_slice_result());
     }
+    lock_gradient_directions(true);
     Print::ApplyStatus invalidated = background_process.apply(this->model, wxGetApp().preset_bundle->full_config());
     notify_filament_compatibility_after_apply();
 
@@ -17365,7 +17380,7 @@ static void renumber_restored_filaments(size_t seen, Model &model)
             renumber_settings(layer_range.second);
         for (ModelVolume *mv : mo->volumes) {
             renumber_settings(mv->config);
-            if (!paint.empty() && !mv->mmu_segmentation_facets.empty())
+            if (!paint.empty() && !(mv->mmu_segmentation_facets.empty() && mv->mmu_segmentation_facets.gradient_anchors().empty()))
                 mv->remap_extruder_ids(total, state_map);
         }
     }
@@ -17376,6 +17391,7 @@ void Plater::priv::take_snapshot(const std::string& snapshot_name, const UndoRed
     if (m_prevent_snapshots > 0)
         return;
     assert(m_prevent_snapshots >= 0);
+    lock_gradient_directions(false);
     // BBS: single snapshot
     if (m_single && !m_single->check(snapshot_modifies_project(snapshot_type) && (snapshot_name.empty() || snapshot_name.back() != '!')))
         return;

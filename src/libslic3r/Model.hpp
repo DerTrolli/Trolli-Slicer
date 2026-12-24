@@ -745,7 +745,8 @@ public:
     // Assign the content if the timestamp differs, don't assign an ObjectID.
     void assign(const FacetsAnnotation &rhs) { if (! this->timestamp_matches(rhs)) { m_data = rhs.m_data; m_gradient_anchors = rhs.m_gradient_anchors; this->copy_timestamp(rhs); } }
     void assign(FacetsAnnotation &&rhs) { if (! this->timestamp_matches(rhs)) { m_data = std::move(rhs.m_data); m_gradient_anchors = std::move(rhs.m_gradient_anchors); this->copy_timestamp(rhs); } }
-    // Trolli Slicer: the directions painted gradients are locked to (colour paint only), see MixedGradient::parse_anchors.
+    // Trolli Slicer: the directions the gradients of this part are locked to (colour paint only), see
+    // MixedGradient::parse_anchors. A part whose filament is a gradient has one without any paint, so reset() keeps them.
     const std::string& gradient_anchors() const { return m_gradient_anchors; }
     // Moves the locks to new filament ids when the painted states are renumbered; 0 drops one.
     void remap_gradient_anchors(const std::function<int(int)>& new_id);
@@ -1174,6 +1175,8 @@ private:
         cut_info(other.cut_info), text_configuration(other.text_configuration), emboss_shape(other.emboss_shape),
         m_merged_group_id(other.m_merged_group_id)
     {
+        // Trolli Slicer: a piece of the other mesh, in the same coordinates: its gradients keep their direction
+        this->mmu_segmentation_facets.set_gradient_anchors(other.mmu_segmentation_facets.gradient_anchors());
 		assert(this->id().valid()); 
         assert(this->config.id().valid()); 
         assert(this->supported_facets.id().valid());

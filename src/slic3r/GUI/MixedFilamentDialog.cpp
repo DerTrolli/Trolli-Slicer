@@ -1856,7 +1856,7 @@ void MixedFilamentDialog::rebuild_filament_rows()
     update_preview();
 }
 
-// ---- Gradient mode: repeat ----
+// ---- Gradient mode: repeat and direction ----
 
 void MixedFilamentDialog::build_gradient_repeat_card(wxSizer* parent_sizer)
 {
@@ -1878,7 +1878,7 @@ void MixedFilamentDialog::build_gradient_repeat_card(wxSizer* parent_sizer)
         t->SetBackgroundColour(paper);
         return t;
     };
-    auto* title = text(_L("Repeat"));
+    auto* title = text(_L("Repeat and direction"));
     title->SetFont(Label::Body_14);
     card_sizer->Add(title, 0, wxTOP | wxLEFT | wxRIGHT, FromDIP(16));
     card_sizer->AddSpacer(FromDIP(8));
@@ -1909,7 +1909,31 @@ void MixedFilamentDialog::build_gradient_repeat_card(wxSizer* parent_sizer)
     row->Add(m_gradient_repeat_input, 0, wxALIGN_CENTER_VERTICAL);
     m_gradient_repeat_unit = text(_L("mm"));
     row->Add(m_gradient_repeat_unit, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(8));
-    card_sizer->Add(row, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(16));
+    card_sizer->Add(row, 0, wxEXPAND | wxLEFT | wxRIGHT, FromDIP(16));
+    card_sizer->AddSpacer(FromDIP(12));
+
+    auto* direction_row = new wxBoxSizer(wxHORIZONTAL);
+    m_gradient_bottom_up_box = new ::CheckBox(m_gradient_repeat_card);
+    m_gradient_bottom_up_box->SetBackgroundColour(paper);
+    m_gradient_bottom_up_box->SetValue(m_result.gradient_bottom_up);
+    const wxString direction_tip = _L("On: the gradient always runs from the bottom to the top of the print, however the model lies.\n"
+                                      "Off: it keeps the direction it had when it was painted or assigned, and turns with the model.");
+    m_gradient_bottom_up_box->SetToolTip(direction_tip);
+    direction_row->Add(m_gradient_bottom_up_box, 0, wxALIGN_CENTER_VERTICAL);
+    auto* direction_label = text(_L("Always keep gradient from bottom up"));
+    direction_label->SetToolTip(direction_tip);
+    direction_label->Bind(wxEVT_LEFT_DOWN, [this](wxMouseEvent&) { m_gradient_bottom_up_box->SetValue(!m_gradient_bottom_up_box->GetValue()); });
+    direction_row->Add(direction_label, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(8));
+    card_sizer->Add(direction_row, 0, wxLEFT | wxRIGHT, FromDIP(16));
+    auto* direction_hint = text(_L("Off: the gradient turns with the model."));
+    direction_hint->SetFont(Label::Body_12);
+    direction_hint->SetForegroundColour(StateColor::darkModeColorFor(wxColour("#8F8F8F")));
+    auto* hint_row = new wxBoxSizer(wxHORIZONTAL);
+    hint_row->AddSpacer(FromDIP(16) + m_gradient_bottom_up_box->GetBestSize().x + FromDIP(8));
+    hint_row->Add(direction_hint, 0);
+    card_sizer->AddSpacer(FromDIP(4));
+    card_sizer->Add(hint_row, 0, wxRIGHT, FromDIP(16));
+    card_sizer->AddSpacer(FromDIP(16));
 
     const auto toggle = [this]() {
         sync_rows_to_result();
@@ -3552,6 +3576,7 @@ void MixedFilamentDialog::collect_result()
     m_result.gradient_enabled   = false;
     m_result.gradient_circular  = false;
     m_result.gradient_repeat_mm = 0.f;
+    m_result.gradient_bottom_up = false;
     switch (m_current_mode) {
     case MODE_RATIO:
         m_result.gradient_component_weights.clear();
@@ -3694,6 +3719,7 @@ void MixedFilamentDialog::collect_result()
         m_result.gradient_enabled   = true;
         m_result.gradient_circular  = m_gradient_circular_box != nullptr && m_gradient_circular_box->GetValue();
         m_result.gradient_repeat_mm = m_result.gradient_circular ? m_gradient_repeat_mm : 0.f;
+        m_result.gradient_bottom_up = m_gradient_bottom_up_box != nullptr && m_gradient_bottom_up_box->GetValue();
 
         // Gradient direction mapping:
         // Direction 0: A→B (component_a starts pure, ends at nothing): gradient_start > gradient_end

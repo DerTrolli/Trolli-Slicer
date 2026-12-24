@@ -392,6 +392,7 @@ static bool parse_row_definition(const std::string &row,
                                  float             &gradient_end,
                                  bool              &gradient_circular,
                                  float             &gradient_repeat_mm,
+                                 bool              &gradient_bottom_up,
                                  int               &cm_mode)
 {
     auto trim_copy = [](const std::string &s) {
@@ -502,6 +503,7 @@ static bool parse_row_definition(const std::string &row,
     gradient_end   = MixedFilament::k_default_gradient_minority;
     gradient_circular  = false;
     gradient_repeat_mm = 0.f;
+    gradient_bottom_up = false;
     cm_mode        = -1;
 
     size_t token_idx = 5;
@@ -607,7 +609,8 @@ static bool parse_row_definition(const std::string &row,
             }
             continue;
         }
-        // Trolli Slicer: "q<circular>/<repeat in mm>". Other versions take it for a layer pattern, find that it is none and
+        // Trolli Slicer: "q<circular>/<repeat in mm>", and "/1" behind it for a gradient that always runs up from
+        // the bed. Other versions take it for a layer pattern, find that it is none and
         // drop it: they show a plain gradient. More fields may follow in later versions.
         if (tok[0] == 'q' || tok[0] == 'Q') {
             std::vector<std::string> fields;
@@ -620,6 +623,9 @@ static bool parse_row_definition(const std::string &row,
             float repeat = 0.f;
             if (fields.size() > 1 && parse_float_token(fields[1], repeat))
                 gradient_repeat_mm = MixedFilament::clamp_gradient_repeat(repeat);
+            int bottom_up = 0;
+            if (fields.size() > 2 && parse_int_token(fields[2], bottom_up))
+                gradient_bottom_up = bottom_up != 0;
             continue;
         }
         pattern_tokens.push_back(tok);
@@ -2478,8 +2484,9 @@ std::string MixedFilamentManager::serialize_custom_entries()
             ss << ",r1/" << float_to_string_decimal_point(mf.gradient_start, 4) << '/'
                << float_to_string_decimal_point(mf.gradient_end, 4);
         // only where it says something, so that other mixes are saved as before
-        if (mf.gradient_enabled && (mf.gradient_circular || mf.gradient_repeat_mm > 0.f))
-            ss << ",q" << (mf.gradient_circular ? 1 : 0) << '/' << float_to_string_decimal_point(mf.gradient_repeat_mm, 3);
+        if (mf.gradient_enabled && (mf.gradient_circular || mf.gradient_repeat_mm > 0.f || mf.gradient_bottom_up))
+            ss << ",q" << (mf.gradient_circular ? 1 : 0) << '/' << float_to_string_decimal_point(mf.gradient_repeat_mm, 3)
+               << (mf.gradient_bottom_up ? "/1" : "");
         const std::string normalized_pattern = normalize_manual_pattern(mf.manual_pattern);
         if (!normalized_pattern.empty())
             ss << ',' << normalized_pattern;
@@ -2556,11 +2563,13 @@ void MixedFilamentManager::load_custom_entries(const std::string &serialized, co
         float gradient_end   = 0.2f;
         bool  gradient_circular  = false;
         float gradient_repeat_mm = 0.f;
+        bool  gradient_bottom_up = false;
         int   cm_mode = -1;
         if (!parse_row_definition(row, a, b, stable_id, enabled, custom, origin_auto, mix, pointillism_all_filaments,
                                   gradient_component_ids, gradient_component_weights, manual_pattern, distribution_mode,
                                   local_z_max_sublayers, component_a_surface_offset, component_b_surface_offset, deleted,
-                                  gradient_enabled, gradient_start, gradient_end, gradient_circular, gradient_repeat_mm, cm_mode)) {
+                                  gradient_enabled, gradient_start, gradient_end, gradient_circular, gradient_repeat_mm, gradient_bottom_up,
+                                  cm_mode)) {
             ++skipped_rows;
             BOOST_LOG_TRIVIAL(warning) << "MixedFilamentManager::load_custom_entries invalid row format: " << row;
             continue;
@@ -2633,6 +2642,7 @@ void MixedFilamentManager::load_custom_entries(const std::string &serialized, co
             mf.gradient_end     = gradient_end;
             mf.gradient_circular  = gradient_circular;
             mf.gradient_repeat_mm = gradient_repeat_mm;
+            mf.gradient_bottom_up = gradient_bottom_up;
             disable_pointillism_mode(mf);
 
             rebuilt.push_back(std::move(mf));
@@ -2671,6 +2681,7 @@ void MixedFilamentManager::load_custom_entries(const std::string &serialized, co
         mf.gradient_end     = gradient_end;
         mf.gradient_circular  = gradient_circular;
         mf.gradient_repeat_mm = gradient_repeat_mm;
+        mf.gradient_bottom_up = gradient_bottom_up;
         disable_pointillism_mode(mf);
         rebuilt.push_back(std::move(mf));
         ++loaded_rows;

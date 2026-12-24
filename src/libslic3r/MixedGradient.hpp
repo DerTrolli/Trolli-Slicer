@@ -25,6 +25,10 @@ inline constexpr size_t MAX_COLOURS = 4;
 // Shares of a filament below this are not printed: 2 % would be one visible stripe every few millimetres.
 inline constexpr double PURE_SHARE = 0.03;
 
+// The nozzle may climb or sink by this much per mm while it prints a tilted pass. The limit is the one of FullSpectrum's
+// "Adaptive Local-Z" (OrcaSlicer-FullSpectrum v0.9.12, src/libslic3r/ImageMap/AdaptiveLocalZRenderer.cpp), AGPL-3.0.
+inline constexpr double MAX_PASS_SLOPE = 0.12;
+
 inline long floor_mod(long value, long n)
 {
     const long rest = value % n;
@@ -74,6 +78,9 @@ struct GradientCourse
         const long k = long(std::floor(s));
         return repeating ? k : std::clamp(k, 0L, segments() - 1);
     }
+
+    // Leans so little that the colours of a layer are the same everywhere (less than 0.05 mm over a whole print bed).
+    bool upright() const { return std::hypot(dir[0], dir[1]) < 1e-4; }
 
     unsigned int from(long segment) const { return stops[size_t(floor_mod(segment, long(stops.size())))]; }
     unsigned int to(long segment) const { return stops[size_t(floor_mod(segment + 1, long(stops.size())))]; }
@@ -187,9 +194,60 @@ inline Cut cut_at(const GradientCourse &course, double s, double layer_height, c
     return cut;
 }
 
+// A stretch of a layer, in s, that prints in one way.
+struct Strip
+{
+    double from = 0.;
+    double to   = 0.;
+    Cut    cut;
+};
+
+// A layer that the gradient runs across at an angle, from s = lo to s = hi, cut where the way to print it changes. Between
+// two such places the share still changes within a split strip, see PassSurface.
+inline std::vector<Strip> cut_layer(const GradientCourse &course, double lo, double hi, double layer_height, const PassLimits &limits, double threshold)
+{
+    std::vector<Strip> strips;
+    if (!course.valid() || !(hi > lo) || !std::isfinite(lo) || !std::isfinite(hi))
+        return strips;
+    // up to this share, and from 1 minus this share on, a layer is pure; without two passes there is only one border
+    const double least  = limits.split ? std::max(PURE_SHARE, limits.smallest / layer_height * threshold) : 0.;
+    const double single = std::clamp(threshold, PURE_SHARE, 1. - PURE_SHARE);
+    const double range  = course.share_last - course.share_first;
+    const auto   place  = [&course, range](double share) {
+        return std::abs(range) < 1e-9 ? 0. : std::clamp((share - course.share_first) / range, 0., 1.);
+    };
+    const auto add = [&](double from, double to) {
+        if (to - from < 1e-9)
+            return;
+        const Cut cut = cut_at(course, 0.5 * (from + to), layer_height, limits, threshold);
+        if (!strips.empty()) {
+            Cut &last = strips.back().cut;
+            if (last.whole == cut.whole && last.upper == cut.upper && last.lower == cut.lower) {
+                strips.back().to = to;
+                return;
+            }
+        }
+        strips.push_back({from, to, cut});
+    };
+    const long first = course.segment_at(lo), last = course.segment_at(hi);
+    for (long k = first; k <= last; ++k) {
+        const double start = k == first ? lo : double(k);
+        const double end   = k == last ? hi : double(k + 1);
+        double a = double(k) + place(limits.split ? least : single), b = double(k) + place(limits.split ? 1. - least : single);
+        if (a > b)
+            std::swap(a, b);
+        a = std::clamp(a, start, end);
+        b = std::clamp(b, start, end);
+        add(start, a);
+        add(a, b);
+        add(b, end);
+    }
+    return strips;
+}
+
 // ---- Gradient locked to the model ---------------------------------------------------------------------------------
-// The lock is one direction per gradient filament, in the coordinates of the painted mesh: "up" as it was when the
-// gradient was first painted. It is stored next to the paint as "id:x,y,z;id:x,y,z".
+// The lock is one direction per gradient filament, in the coordinates of the mesh of a part: "up" as it was when the
+// gradient was first painted there or assigned. It is stored next to the paint as "id:x,y,z;id:x,y,z".
 
 using Anchors = std::map<int, std::array<double, 3>>;
 
@@ -225,28 +283,43 @@ inline std::string format_anchors(const Anchors &anchors)
 }
 
 // ---- Tilted gradients ----------------------------------------------------------------------------------------------
-// The two passes of a layer the gradient runs across at an angle, in one segment. The lower pass is bottom_height(x, y)
-// thick and prints that high above z0, the upper pass fills up to z0 + height.
-// Not used yet: until gradients can turn with the model, every gradient runs straight up and its passes are flat.
+// The two passes of a layer the gradient runs across at an angle. The lower pass is bottom_height(x, y) thick and prints
+// that high above z0, the upper pass fills up to z0 + height. Because every second segment turns the two filaments around
+// (see cut_at()), the height changes without steps over all segments and repeats: one surface serves the whole layer.
 struct PassSurface
 {
     double gx = 0., gy = 0., c = 0.;         // s = gx * x + gy * y + c
-    long   segment    = 0;
+    long   segments    = 0;                  // of the whole gradient, 0 if it repeats without end
     double share_first = 0., share_last = 1.; // see GradientCourse
     double z0 = 0., height = 0.;             // the layer
     double smallest = 0.;                    // see PassLimits
 
+    PassSurface() = default;
+    // The layer from bottom_z to bottom_z + height, whose colours are those at middle_z.
+    PassSurface(const GradientCourse &course, double middle_z, double bottom_z, double layer_height, const PassLimits &limits)
+        : segments(course.repeating ? 0 : course.segments()), share_first(course.share_first), share_last(course.share_last)
+        , z0(bottom_z), height(layer_height), smallest(limits.smallest)
+    {
+        const double per_mm = double(course.segments()) / course.length_mm;
+        gx = course.dir[0] * per_mm;
+        gy = course.dir[1] * per_mm;
+        c  = course.s_at(0., 0., middle_z);
+    }
+
     bool operator==(const PassSurface &o) const
     {
-        return gx == o.gx && gy == o.gy && c == o.c && segment == o.segment && share_first == o.share_first &&
+        return gx == o.gx && gy == o.gy && c == o.c && segments == o.segments && share_first == o.share_first &&
                share_last == o.share_last && z0 == o.z0 && height == o.height && smallest == o.smallest;
     }
 
     double bottom_height(double x, double y) const
     {
-        const double u     = std::clamp(gx * x + gy * y + c - double(segment), 0., 1.);
-        const double share = share_first + (share_last - share_first) * u;
-        return std::clamp((floor_mod(segment, 2) == 0 ? share : 1. - share) * height, smallest, height - smallest);
+        const double s     = gx * x + gy * y + c;
+        long         k     = long(std::floor(s));
+        if (segments > 0)
+            k = std::clamp(k, 0L, segments - 1);
+        const double share = share_first + (share_last - share_first) * std::clamp(s - double(k), 0., 1.);
+        return std::clamp((floor_mod(k, 2) == 0 ? share : 1. - share) * height, smallest, height - smallest);
     }
     // highest change of the pass height per mm
     double steepness() const { return std::hypot(gx, gy) * height * std::abs(share_last - share_first); }

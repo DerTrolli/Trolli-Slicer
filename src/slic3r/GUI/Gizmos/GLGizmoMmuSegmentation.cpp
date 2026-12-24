@@ -462,7 +462,7 @@ void GLGizmoMmuSegmentation::on_render_input_window(float x, float y, float bott
 {
     if (!m_c->selection_info()->model_object()) return;
 
-    const float approx_height = m_imgui->scaled(is_gradient_filament(selected_filament_id()) ? 24.5f : 22.0f);
+    const float approx_height = m_imgui->scaled(is_gradient_filament(selected_filament_id()) ? 27.5f : 22.0f);
     y = std::min(y, std::max(bottom_limit - approx_height, 0.f));
     GizmoImguiSetNextWIndowPos(x, y, ImGuiCond_Always);
 
@@ -706,7 +706,7 @@ void GLGizmoMmuSegmentation::on_render_input_window(float x, float y, float bott
 
         if (const unsigned int filament_id = selected_filament_id(); is_gradient_filament(filament_id))
             // window_width is about twice what the panel really uses; text that wide would stretch it over the model
-            render_gradient_info(filament_id, std::min(window_width, m_imgui->scaled(18.f)));
+            render_gradient_info(filament_id, std::min(window_width, m_imgui->scaled(18.f)), max_tooltip_width);
     }
 
     m_imgui->text(m_desc.at("tool_type"));
@@ -1028,21 +1028,63 @@ bool GLGizmoMmuSegmentation::is_gradient_filament(unsigned int filament_id) cons
     return mixed != nullptr && !gradient_stop_ids(*mixed, num_physical).empty();
 }
 
+void GLGizmoMmuSegmentation::realign_gradient(unsigned int filament_id)
+{
+    FinishPaintingInteraction();
+    ModelObject *mo = m_c->selection_info()->model_object();
+    if (mo == nullptr)
+        return;
+
+    Plater::TakeSnapshot snapshot(wxGetApp().plater(), "Re-align gradient", UndoRedo::SnapshotType::GizmoAction);
+    for (ModelVolume *mv : mo->volumes) {
+        if (!mv->is_model_part())
+            continue;
+        MixedGradient::Anchors anchors = MixedGradient::parse_anchors(mv->mmu_segmentation_facets.gradient_anchors());
+        if (anchors.erase(int(filament_id)) > 0)
+            mv->mmu_segmentation_facets.set_gradient_anchors(MixedGradient::format_anchors(anchors));
+    }
+    lock_gradients(*mo, GradientPreview::lock_rule, false);
+    m_parent.post_event(SimpleEvent(EVT_GLCANVAS_SCHEDULE_BACKGROUND_PROCESS));
+    m_parent.set_as_dirty();
+}
+
 // Says which way the selected gradient runs. Both ends are also marked with a line on the model.
-void GLGizmoMmuSegmentation::render_gradient_info(unsigned int filament_id, float wrap_width)
+void GLGizmoMmuSegmentation::render_gradient_info(unsigned int filament_id, float wrap_width, float max_tooltip_width)
 {
     const PresetBundle  *bundle       = wxGetApp().preset_bundle;
+    const ModelObject   *mo           = m_c->selection_info()->model_object();
+    const int            instance_idx = m_parent.get_selection().get_instance_idx();
     const size_t         num_physical = static_cast<size_t>(std::max(wxGetApp().filaments_cnt(), 0));
     const MixedFilament *mixed        = bundle == nullptr ? nullptr : bundle->mixed_filaments.mixed_filament_from_id(filament_id, num_physical);
-    if (mixed == nullptr)
+    if (mixed == nullptr || mo == nullptr || instance_idx < 0 || size_t(instance_idx) >= mo->instances.size())
         return;
 
     std::string stops;
     for (const unsigned int id : gradient_display_ids(*mixed, num_physical))
         stops += (stops.empty() ? "" : " > ") + std::to_string(id);
+
+    // as the object stands now
+    const std::optional<Vec3d> direction = mixed->gradient_bottom_up ? std::nullopt :
+        gradient_direction(*mo, mo->instances[size_t(instance_idx)]->get_transformation().get_matrix(), filament_id);
+    const bool upright = !direction || (std::hypot(direction->x(), direction->y()) < 0.01 && direction->z() > 0.);
     const bool repeats = mixed->gradient_circular && mixed->gradient_repeat_mm > 0.f;
-    m_imgui->text_wrapped(repeats ? wxString::Format(_L("Gradient: filaments %s from bottom to top, again every %g mm."), wxString(stops), double(mixed->gradient_repeat_mm)) :
-                                    wxString::Format(_L("Gradient: filaments %s from bottom to top."), wxString(stops)), wrap_width);
+
+    wxString text = upright ? wxString::Format(_L("Gradient: filaments %s from bottom to top."), wxString(stops)) :
+                              wxString::Format(_L("Gradient: filaments %s, turned with the model."), wxString(stops));
+    if (repeats)
+        text += " " + wxString::Format(_L("Again every %g mm."), double(mixed->gradient_repeat_mm));
+    text += " " + (mixed->gradient_bottom_up ? _L("It always runs up from the bed.") : _L("It turns with the model."));
+    m_imgui->text_wrapped(text, wrap_width);
+
+    if (!mixed->gradient_bottom_up) {
+        // Nothing to do before it is painted, or while it runs straight up already.
+        m_imgui->disabled_begin(upright);
+        if (m_imgui->button(_L("Re-align gradient to the bed")))
+            realign_gradient(filament_id);
+        m_imgui->disabled_end();
+        if (ImGui::IsItemHovered())
+            m_imgui->tooltip(_L("Makes this gradient run from bottom to top as the object stands now, and locks it to the model that way."), max_tooltip_width);
+    }
     ImGui::Dummy(ImVec2(0.0f, ImGui::GetFontSize() * 0.1));
 }
 
@@ -1057,6 +1099,9 @@ void GLGizmoMmuSegmentation::update_model_object()
         ++idx;
         updated |= mv->mmu_segmentation_facets.set(*m_triangle_selectors[idx].get());
     }
+    // Trolli Slicer: a gradient is locked to the model when it is first painted. Same undo step as the paint.
+    if (updated)
+        lock_gradients(*mo, GradientPreview::lock_rule, false);
 
     if (updated) {
         const size_t num_physical = static_cast<size_t>(std::max(wxGetApp().filaments_cnt(), 0));

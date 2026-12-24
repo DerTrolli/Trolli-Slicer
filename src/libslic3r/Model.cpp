@@ -2810,6 +2810,7 @@ void ModelVolume::update_extruder_count(size_t extruder_count)
             break;
         }
     }
+    mmu_segmentation_facets.remap_gradient_anchors([extruder_count](int id) { return id > int(extruder_count) ? 0 : id; });
 }
 
 void ModelVolume::update_extruder_count_when_delete_filament(size_t extruder_count, size_t filament_id, int replace_filament_id)
@@ -2830,6 +2831,12 @@ void ModelVolume::update_extruder_count_when_delete_filament(size_t extruder_cou
             break;
         }
     }
+    // Trolli Slicer: the gradient locks follow their filaments, painted or not, by the same rules
+    const int deleted = int(filament_id), limit = int(std::max(extruder_count, size_t(std::max(replace_filament_id, 0))));
+    mmu_segmentation_facets.remap_gradient_anchors([&](int id) {
+        id = id == deleted ? replace_filament_id : id > deleted ? id - 1 : id;
+        return id > limit ? 0 : id;
+    });
 }
 
 void ModelVolume::remap_extruder_ids(size_t extruder_count, const EnforcerBlockerStateMap &state_map)
@@ -2844,6 +2851,11 @@ void ModelVolume::remap_extruder_ids(size_t extruder_count, const EnforcerBlocke
             break;
         }
     }
+    // Trolli Slicer: the gradient locks follow their filaments, painted or not
+    mmu_segmentation_facets.remap_gradient_anchors([&](int id) {
+        id = id >= 0 && size_t(id) < state_map.size() ? int(state_map[size_t(id)]) : 0;
+        return id > int(extruder_count) ? 0 : id;
+    });
 }
 
 void ModelVolume::center_geometry_after_creation(bool update_source_offset)
@@ -3755,14 +3767,6 @@ void FacetsAnnotation::set_enforcer_block_type_limit(const ModelVolume&  mv,
     TriangleSelector selector(mv.mesh());
     selector.deserialize(m_data, false, max_type, to_delete_filament, replace_filament);
     this->set(selector);
-    // the locked gradient directions follow their filaments, by the same rules as the paint states above
-    this->remap_gradient_anchors([&](int id) {
-        if (id == int(to_delete_filament))
-            id = int(replace_filament);
-        else if (to_delete_filament != EnforcerBlockerType::NONE && id > int(to_delete_filament))
-            --id;
-        return id > int(max_type) ? 0 : id;
-    });
 }
 
 void FacetsAnnotation::remap_enforcer_block_types(const ModelVolume& mv,
@@ -3772,10 +3776,6 @@ void FacetsAnnotation::remap_enforcer_block_types(const ModelVolume& mv,
     TriangleSelector selector(mv.mesh());
     selector.deserialize(m_data, false, max_type, EnforcerBlockerType::NONE, EnforcerBlockerType::NONE, &state_map);
     this->set(selector);
-    this->remap_gradient_anchors([&](int id) {
-        id = id >= 0 && size_t(id) < state_map.size() ? int(state_map[size_t(id)]) : 0;
-        return id > int(max_type) ? 0 : id;
-    });
 }
 
 indexed_triangle_set FacetsAnnotation::get_facets_strict(const ModelVolume& mv, EnforcerBlockerType type) const
@@ -3829,7 +3829,7 @@ void FacetsAnnotation::reset()
     m_data.triangles_to_split.clear();
     m_data.bitstream.clear();
     m_data.reset_used_states();
-    m_gradient_anchors.clear();
+    // The gradient locks stay: the filament of the part may need one. lock_gradients() drops those nobody uses.
     this->touch();
 }
 

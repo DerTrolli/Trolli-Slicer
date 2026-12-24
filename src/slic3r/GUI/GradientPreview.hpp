@@ -6,8 +6,8 @@
 // A gradient mixed filament is printed as a ramp through 2 to 4 filaments. The preview draws that ramp:
 //   * the shaders (gouraud, mm_gouraud) compute the gradient position t of a fragment from a plane (gradient_plane:
 //     t = dot(plane.xyz, world position) + plane.w, a repeating one starts again at every whole t) and look the colour up in a small table (gradient_lut),
-//   * every gradient, painted or assigned to an object or part, runs from the lowest to the highest place that prints in
-//     it, straight up from the bed. The slicer uses the same range (GradientField.hpp) and the same course
+//   * every gradient, painted or assigned to an object or part, runs from the first to the last place that prints in it,
+//     in the direction it is locked to, or straight up from the bed. The slicer uses the same range (GradientField.hpp) and the same course
 //     (MixedGradient::GradientCourse).
 // The slicer has one gradient per filament and object, so there is one plane per ramp and object, too.
 //
@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "libslic3r/Color.hpp"
+#include "libslic3r/GradientField.hpp"
 #include "libslic3r/MixedGradient.hpp"
 #include "libslic3r/Point.hpp"
 
@@ -43,10 +44,11 @@ public:
     {
         unsigned int                      state = 0; // painted state (= filament id) drawn with this ramp
         std::array<float, LUT_POINTS * 3> lut{};     // ramp colours (rgb, 0..1) from the start to the end of one repeat
-        MixedGradient::GradientCourse     course;    // without its range, which depends on the object
+        MixedGradient::GradientCourse     course;    // without its direction and range, which depend on the object
+        bool                              bottom_up = false; // always straight up from the bed
     };
 
-    // Height range (mm above the bed).
+    // Range along the gradient (mm).
     struct Range
     {
         double lo = std::numeric_limits<double>::max();
@@ -63,11 +65,15 @@ public:
     struct Ramp
     {
         Vec4d plane = Vec4d(0., 0., 1., 0.); // t = plane.dot(p), p = (x, y, z, 1) in object coordinates; one repeat is 0..1
+        bool  upright = true;                // runs straight up from the bed as the object stands now
     };
 
     // All gradient ramps of the current project. `extruder_colors` = physical filament colours followed by the mixed ones
     // (what get_extruders_colors() returns). Empty when the project has no gradient mixed filament.
     static std::vector<Slot> build_slots(const std::vector<ColorRGBA>& extruder_colors);
+
+    // For lock_gradients(): whether the gradient of a filament of the current project turns with the model.
+    static GradientLock lock_rule(unsigned int filament);
 
     // 1-based slot number for a painted state, 0 when that state has no ramp.
     static int slot_of_state(const std::vector<Slot>& slots, unsigned int state);

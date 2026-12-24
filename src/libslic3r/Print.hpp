@@ -75,8 +75,7 @@ struct LocalZInterval
     size_t sublayer_count { 0 };
 };
 
-// Trolli Slicer: part of a tilted gradient layer, whose pass heights change from place to place. Not planned yet, see
-// MixedGradient::PassSurface.
+// Trolli Slicer: part of a tilted gradient layer, whose pass heights change from place to place.
 struct LocalZGradientRegion
 {
     ExPolygons                 area;
@@ -98,6 +97,7 @@ struct SubLayerPlan
     std::vector<ExPolygons> fixed_painted_masks_by_extruder;
     ExPolygons              base_masks;
     std::vector<LocalZGradientRegion> gradient_regions; // empty unless the pass height varies
+    bool                              gradient_lower { false }; // then: the pass that prints first, up to the changing height
 };
 
 enum SupportNecessaryType {

@@ -4269,8 +4269,7 @@ static inline void apply_local_z_flow_height_override(ExtrusionPath& path, const
     path.height = float(flow_height_override);
 }
 
-// Trolli Slicer: not used until gradients can turn with the model (all of them run straight up, with flat passes).
-// One of the two passes of a layer whose painted gradient is tilted against the bed. The lower pass is
+// Trolli Slicer: one of the two passes of a layer whose gradient is tilted against the bed. The lower pass is
 // MixedGradient::PassSurface::bottom_height() thick and prints that high above the bottom of the layer, the upper pass
 // fills up to the flat top of the layer. All points are slice coordinates of the object, as in the extrusion paths.
 // A plan without gradient_regions prints at its own flat height; it is wrapped as well when it follows a tilted pass, whose
@@ -4294,11 +4293,12 @@ struct GCode::LocalZGradient
     };
 
     static constexpr double MAX_HEIGHT_STEP = 0.004; // mm
-    static constexpr double MIN_PIECE       = 0.5;   // mm
+    static constexpr double MIN_PIECE       = 0.2;   // mm, for steep gradients
+    static constexpr double MIXED_PIECE     = 0.5;   // mm, where different gradients meet
     static constexpr double MASK_OVERLAP    = 0.15;  // mm, the masks are grown a little over their regions
 
     LocalZGradient(const SubLayerPlan& plan, double z_offset, double clear_print_z)
-        : m_plan(plan), m_z_offset(z_offset), m_lower(plan.pass_index == 0), m_clearance_z(std::max(plan.print_z, clear_print_z) + z_offset)
+        : m_plan(plan), m_z_offset(z_offset), m_lower(plan.gradient_lower), m_clearance_z(std::max(plan.print_z, clear_print_z) + z_offset)
     {
         if (plan.gradient_regions.empty())
             return;
@@ -4337,10 +4337,9 @@ struct GCode::LocalZGradient
         pieces.clear();
         const Vec2d  from = unscale(a), along = unscale(b) - from;
         const double length  = along.norm();
-        const double longest = std::floor(length / MIN_PIECE);
-        // Where different gradients meet, the finest pieces keep the step between them short.
-        const double wanted = m_uniform ? std::ceil(length * m_steepness / MAX_HEIGHT_STEP) : longest;
-        const int    count  = std::max(1, int(std::min(wanted, longest)));
+        // Where different gradients meet, short pieces keep the step between them short.
+        const double wanted = std::max(std::ceil(length * m_steepness / MAX_HEIGHT_STEP), m_uniform ? 1. : std::floor(length / MIXED_PIECE));
+        const int    count  = std::max(1, int(std::min(wanted, std::floor(length / MIN_PIECE))));
         for (int i = 0; i < count; ++i) {
             const double t0 = double(i) / count, t1 = double(i + 1) / count, tm = 0.5 * (t0 + t1);
             const Vec2d  middle  = from + tm * along;

@@ -91,6 +91,8 @@ struct MixedFilament
     // that many millimetres of the print. With 0 it goes round once over everything that prints in it.
     bool  gradient_circular  = false;
     float gradient_repeat_mm = 0.f;
+    // Trolli Slicer: runs up from the print bed however the model lies. Otherwise it is locked to the model and turns with it.
+    bool  gradient_bottom_up = false;
     static constexpr float k_min_gradient_repeat_mm = 1.f;
     static constexpr float k_max_gradient_repeat_mm = 1000.f;
     static float clamp_gradient_repeat(float mm)
@@ -144,6 +146,7 @@ struct MixedFilament
                std::abs(gradient_start - rhs.gradient_start) <= k_gradient_epsilon &&
                std::abs(gradient_end   - rhs.gradient_end)   <= k_gradient_epsilon &&
                gradient_circular == rhs.gradient_circular &&
+               gradient_bottom_up == rhs.gradient_bottom_up &&
                std::abs(gradient_repeat_mm - rhs.gradient_repeat_mm) <= k_gradient_epsilon &&
                std::abs(component_a_surface_offset - rhs.component_a_surface_offset) <= k_surface_offset_epsilon &&
                std::abs(component_b_surface_offset - rhs.component_b_surface_offset) <= k_surface_offset_epsilon &&
@@ -174,6 +177,7 @@ struct MixedFilament
         gradient_end               = edited.gradient_end;
         gradient_circular          = edited.gradient_circular;
         gradient_repeat_mm         = edited.gradient_repeat_mm;
+        gradient_bottom_up         = edited.gradient_bottom_up;
         display_color              = edited.display_color;
         ui_mode                    = edited.ui_mode;
         custom                     = true;

@@ -1,5 +1,6 @@
 
 #include "CutUtils.hpp"
+#include "GradientField.hpp"
 #include "Geometry.hpp"
 #include "libslic3r.h"
 #include "Model.hpp"
@@ -49,7 +50,7 @@ static void apply_tolerance(ModelVolume* vol)
     vol->set_offset(vol->get_offset() + rot_norm * z_offset);
 }
 
-static void add_cut_volume(TriangleMesh& mesh, ModelObject* object, const ModelVolume* src_volume, const Transform3d& cut_matrix, const std::string& suffix = {}, ModelVolumeType type = ModelVolumeType::MODEL_PART)
+static void add_cut_volume(TriangleMesh& mesh, ModelObject* object, const ModelVolume* src_volume, const Transform3d& cut_matrix, const Transform3d& instance_matrix, const std::string& suffix = {}, ModelVolumeType type = ModelVolumeType::MODEL_PART)
 {
     if (mesh.empty())
         return;
@@ -65,6 +66,9 @@ static void add_cut_volume(TriangleMesh& mesh, ModelObject* object, const ModelV
     assert(vol->config.id() != src_volume->config.id());
     vol->set_material(src_volume->material_id(), *src_volume->material());
     vol->cut_info = src_volume->cut_info;
+    // Trolli Slicer: the new mesh has the transformations of the part and of the instance in it
+    vol->mmu_segmentation_facets.set_gradient_anchors(transformed_gradient_anchors(src_volume->mmu_segmentation_facets.gradient_anchors(),
+                                                                                   (instance_matrix * src_volume->get_matrix()).linear()));
 }
 
 static void process_volume_cut( ModelVolume* volume, const Transform3d& instance_matrix, const Transform3d& cut_matrix,
@@ -154,8 +158,8 @@ static void process_connector_cut(  ModelVolume* volume, const Transform3d& inst
         lower_mesh.translate((0.05 * Vec3d::UnitZ()).cast<float>());
 
         // Add cut parts to the related objects
-        add_cut_volume(upper_mesh, upper, volume, cut_matrix, "_A", volume->type());
-        add_cut_volume(lower_mesh, lower, volume, cut_matrix, "_B", volume->type());
+        add_cut_volume(upper_mesh, upper, volume, cut_matrix, Transform3d::Identity(), "_A", volume->type());
+        add_cut_volume(lower_mesh, lower, volume, cut_matrix, Transform3d::Identity(), "_B", volume->type());
     }
 }
 
@@ -192,19 +196,19 @@ static void process_solid_part_cut(ModelVolume* volume, const Transform3d& insta
     // Add required cut parts to the objects
 
     if (attributes.has(ModelObjectCutAttribute::KeepAsParts)) {
-        add_cut_volume(upper_mesh, upper, volume, cut_matrix, "_A");
+        add_cut_volume(upper_mesh, upper, volume, cut_matrix, instance_matrix, "_A");
         if (!lower_mesh.empty()) {
-            add_cut_volume(lower_mesh, upper, volume, cut_matrix, "_B");
+            add_cut_volume(lower_mesh, upper, volume, cut_matrix, instance_matrix, "_B");
             upper->volumes.back()->cut_info.is_from_upper = false;
         }
         return;
     }
 
     if (attributes.has(ModelObjectCutAttribute::KeepUpper))
-        add_cut_volume(upper_mesh, upper, volume, cut_matrix);
+        add_cut_volume(upper_mesh, upper, volume, cut_matrix, instance_matrix);
 
     if (attributes.has(ModelObjectCutAttribute::KeepLower) && !lower_mesh.empty())
-        add_cut_volume(lower_mesh, lower, volume, cut_matrix);
+        add_cut_volume(lower_mesh, lower, volume, cut_matrix, instance_matrix);
 }
 
 static void reset_instance_transformation(ModelObject* object, size_t src_instance_idx, 

@@ -4178,7 +4178,46 @@ static void build_local_z_plan(PrintObject &print_object, const std::vector<std:
     }
 }
 
-// ---- Trolli Slicer: height gradients ----
+// ---- Trolli Slicer: colour gradients ----
+
+// The part of a layer in one of the bands of a gradient that leans: from <= s <= to for one entry of `bands`, with
+// s = gx * x + gy * y + c (x and y in mm).
+static ExPolygons clip_to_gradient_bands(const ExPolygons &area, double gx, double gy, double c, const std::vector<std::pair<double, double>> &bands)
+{
+    const double slope = std::hypot(gx, gy);
+    if (area.empty() || slope <= 0.)
+        return {};
+    const BoundingBox bbox   = get_extents(area);
+    const Vec2d       middle = unscale(bbox.center());
+    const double      reach  = unscale<double>(bbox.size().cast<double>().norm()) + 1.; // mm, from the middle to beyond every edge
+    const double      nx = gx / slope, ny = gy / slope;
+    const double      s_middle = gx * middle.x() + gy * middle.y() + c;
+    Polygons          clip;
+    for (const auto &[from_s, to_s] : bands) {
+        const double from = std::max((from_s - s_middle) / slope, -reach);
+        const double to   = std::min((to_s - s_middle) / slope, reach);
+        if (to <= from)
+            continue;
+        const auto corner = [&](double along, double across) {
+            return Point::new_scale(middle.x() + along * nx - across * ny, middle.y() + along * ny + across * nx);
+        };
+        clip.emplace_back(Points{corner(from, -reach), corner(to, -reach), corner(to, reach), corner(from, reach)});
+    }
+    return clip.empty() ? ExPolygons() : intersection_ex(area, clip);
+}
+
+// Lowest and highest s = gx * x + gy * y + c of an area.
+static std::pair<double, double> gradient_range_of(const ExPolygons &area, double gx, double gy, double c)
+{
+    double lo = std::numeric_limits<double>::max(), hi = std::numeric_limits<double>::lowest();
+    for (const ExPolygon &expolygon : area)
+        for (const Point &point : expolygon.contour.points) {
+            const double s = gx * unscale<double>(point.x()) + gy * unscale<double>(point.y()) + c;
+            lo = std::min(lo, s);
+            hi = std::max(hi, s);
+        }
+    return {lo, hi};
+}
 
 // Adds the passes of the gradients to the plan of the object. `masks[i]` are the areas of courses[i] in each layer.
 template<typename ThrowOnCancel>
@@ -4207,7 +4246,7 @@ static void add_gradient_passes(PrintObject                                     
     std::vector<LocalZInterval>    intervals;
     std::vector<SubLayerPlan>      plans;
     PrintObject::GradientFilaments whole_layer_filaments;
-    size_t                         split_layers = 0, whole_layers = 0;
+    size_t                         split_layers = 0, whole_layers = 0, tilted_layers = 0;
     intervals.reserve(print_object.layer_count());
 
     for (size_t layer_id = 0; layer_id < print_object.layer_count(); ++layer_id) {
@@ -4245,7 +4284,7 @@ static void add_gradient_passes(PrintObject                                     
         // One pass for all gradients that print at the same height.
         auto add_pass = [&](double from, double to, unsigned int filament, const ExPolygons &area) {
             auto it = std::find_if(layer_plans.begin() + first_gradient_plan, layer_plans.end(), [from, to](const SubLayerPlan &plan) {
-                return std::abs(plan.z_lo - from) < EPSILON && std::abs(plan.z_hi - to) < EPSILON;
+                return plan.gradient_regions.empty() && std::abs(plan.z_lo - from) < EPSILON && std::abs(plan.z_hi - to) < EPSILON;
             });
             if (it == layer_plans.end()) {
                 SubLayerPlan plan;
@@ -4262,10 +4301,70 @@ static void add_gradient_passes(PrintObject                                     
             append(it->painted_masks_by_extruder[filament - 1], area);
         };
 
+        // Both passes of all gradients that lean against the bed. The height of the lower one follows the gradients from place
+        // to place, around the middle of the layer.
+        SubLayerPlan tilted_lower, tilted_upper;
+        const auto add_tilted = [&](const MixedGradient::GradientCourse &course, const MixedGradient::PassLimits &tilted_limits, const ExPolygons &area) {
+            const MixedGradient::PassSurface surface(course, layer.slice_z, z_lo, layer.height, tilted_limits);
+            const auto [lo, hi] = gradient_range_of(area, surface.gx, surface.gy, surface.c);
+            // everything that prints in the same way at once: with short repeats there are hundreds of strips
+            std::vector<std::pair<MixedGradient::Cut, std::vector<std::pair<double, double>>>> cuts;
+            for (const MixedGradient::Strip &strip : MixedGradient::cut_layer(course, lo - 0.01, hi + 0.01, layer.height, tilted_limits,
+                                                                              MixedGradient::layer_threshold(layer_id))) {
+                auto it = std::find_if(cuts.begin(), cuts.end(), [&strip](const auto &entry) {
+                    return entry.first.whole == strip.cut.whole && entry.first.lower == strip.cut.lower && entry.first.upper == strip.cut.upper;
+                });
+                if (it == cuts.end())
+                    it = cuts.insert(cuts.end(), {strip.cut, {}});
+                it->second.emplace_back(strip.from, strip.to);
+            }
+            ExPolygons split_area;
+            for (const auto &[cut, bands] : cuts) {
+                const ExPolygons part = clip_to_gradient_bands(area, surface.gx, surface.gy, surface.c, bands);
+                if (part.empty())
+                    continue;
+                if (cut.whole) {
+                    add_pass(z_lo, layer.print_z, cut.upper, part);
+                    continue;
+                }
+                for (SubLayerPlan *plan : {&tilted_lower, &tilted_upper})
+                    if (plan->painted_masks_by_extruder.empty())
+                        plan->painted_masks_by_extruder.assign(num_physical, ExPolygons());
+                append(tilted_lower.painted_masks_by_extruder[cut.lower - 1], part);
+                append(tilted_upper.painted_masks_by_extruder[cut.upper - 1], part);
+                append(split_area, part);
+            }
+            if (!split_area.empty()) {
+                split_area = union_ex(split_area);
+                tilted_lower.gradient_regions.push_back({split_area, surface});
+                tilted_upper.gradient_regions.push_back({std::move(split_area), surface});
+            }
+        };
+
         const MixedGradient::PassLimits limits(layer.height, min_pass, max_pass);
         for (size_t i = 0; i < courses.size(); ++i) {
             const MixedGradient::GradientCourse &course = courses[i];
-            // Every gradient runs straight up for now, so the whole layer has one position: that of its middle.
+            if (!course.upright()) {
+                const ExPolygons  &area   = masks[i][layer_id];
+                // Whatever is not split prints in the filament that is nearest in the middle of the area.
+                const Vec2d        middle = area.empty() ? Vec2d::Zero() : Vec2d(unscale(get_extents(area).center()));
+                const double       s      = course.s_at(middle.x(), middle.y(), layer.slice_z);
+                const long         k      = course.segment_at(s);
+                const unsigned int main   = course.share_to(s, k) > 0.5 ? course.to(k) : course.from(k);
+                if (std::any_of(course.stops.begin(), course.stops.end(), [num_physical](unsigned int id) { return id == 0 || id > num_physical; }))
+                    continue;
+                whole_layer_filaments[filament_ids[i]].emplace_back(layer.print_z, main);
+                if (layer_id == 0 || area.empty() || layer.height <= EPSILON)
+                    continue;
+                // Where the pass height would change too fast for the nozzle to follow, whole layers do the mixing.
+                MixedGradient::PassLimits tilted_limits = limits;
+                if (MixedGradient::PassSurface(course, layer.slice_z, z_lo, layer.height, limits).steepness() > MixedGradient::MAX_PASS_SLOPE)
+                    tilted_limits.split = false;
+                add_tilted(course, tilted_limits, area);
+                ++tilted_layers;
+                continue;
+            }
+            // It runs straight up, so the whole layer has one position: that of its middle.
             const MixedGradient::Cut cut = MixedGradient::cut_at(course, course.s_at(0., 0., layer.slice_z), layer.height, limits,
                                                                  MixedGradient::layer_threshold(layer_id));
             const unsigned int       main_filament = cut.main_filament();
@@ -4286,6 +4385,22 @@ static void add_gradient_passes(PrintObject                                     
                 add_pass(z_lo, middle, cut.lower, area);
                 add_pass(middle, layer.print_z, cut.upper, area);
                 ++split_layers;
+            }
+        }
+
+        if (!tilted_lower.gradient_regions.empty()) {
+            const double middle = z_lo + 0.5 * layer.height;
+            for (SubLayerPlan *plan : {&tilted_lower, &tilted_upper}) {
+                const bool lower     = plan == &tilted_lower;
+                plan->layer_id       = layer_id;
+                plan->split_interval = true;
+                plan->gradient_lower = lower;
+                plan->z_lo           = lower ? z_lo : middle;
+                plan->z_hi           = lower ? middle : layer.print_z;
+                plan->print_z        = plan->z_hi;
+                plan->flow_height    = 0.5 * layer.height; // nominal, the real height comes from gradient_regions
+                plan->fixed_painted_masks_by_extruder.assign(num_physical, ExPolygons());
+                layer_plans.emplace_back(std::move(*plan));
             }
         }
 
@@ -4330,6 +4445,7 @@ static void add_gradient_passes(PrintObject                                     
                             << " object=" << (print_object.model_object() ? print_object.model_object()->name : std::string("<unknown>"))
                             << " gradients=" << courses.size()
                             << " split_layers=" << split_layers
+                            << " tilted_layers=" << tilted_layers
                             << " whole_layers=" << whole_layers;
 }
 
@@ -4373,16 +4489,41 @@ static void plan_mixed_layers(PrintObject &print_object, std::vector<std::vector
             if (first_layer < 0)
                 continue;
 
-            // From the lowest to the highest point that prints in this filament. slice_z counts from the bed, like the
-            // positions of trafo_centered(); what is below the bed is not printed, nor is what negative parts or modifiers
-            // take away. Only the layers know about those. They may reach further than the paint, so they only narrow it.
-            const Layer &first = *print_object.get_layer(first_layer);
-            const Layer &last  = *print_object.get_layer(last_layer);
-            double       lo    = first.slice_z - 0.5 * first.height;
-            double       hi    = last.slice_z + 0.5 * last.height;
-            if (const auto extent = gradient_extent(*model_object, print_object.trafo_centered(), filament_id, Vec3d::UnitZ())) {
-                lo = std::max({0., lo, extent->first});
-                hi = std::min(hi, extent->second);
+            // Locked to the model, if it was painted or assigned in the slicer window and may turn with the model. It is upright
+            // otherwise, and also as long as nobody has turned the model.
+            Vec3d direction = Vec3d::UnitZ();
+            if (!mixed->gradient_bottom_up)
+                direction = gradient_direction(*model_object, print_object.trafo_centered(), filament_id).value_or(direction);
+            course.dir = {direction.x(), direction.y(), direction.z()};
+            if (course.upright()) {
+                direction  = direction.z() < 0. ? Vec3d(-Vec3d::UnitZ()) : Vec3d(Vec3d::UnitZ());
+                course.dir = {0., 0., direction.z()};
+            }
+
+            // From the lowest to the highest point that prints in this filament, along that direction. slice_z counts from the
+            // bed, like the positions of trafo_centered(); what is below the bed is not printed, nor is what negative parts or
+            // modifiers take away. Only the layers know about those. They may reach further than the paint, so they only
+            // narrow it.
+            double lo = std::numeric_limits<double>::max(), hi = std::numeric_limits<double>::lowest();
+            for (int layer_id = first_layer; layer_id <= last_layer; ++layer_id) {
+                if (areas[layer_id].empty() || (course.upright() && layer_id != first_layer && layer_id != last_layer))
+                    continue;
+                const Layer &layer = *print_object.get_layer(layer_id);
+                const auto   range = gradient_range_of(areas[layer_id], direction.x(), direction.y(), direction.z() * layer.slice_z);
+                const double half  = 0.5 * layer.height * std::abs(direction.z());
+                lo = std::min(lo, range.first - half);
+                hi = std::max(hi, range.second + half);
+            }
+            if (const auto extent = gradient_extent(*model_object, print_object.trafo_centered(), filament_id, direction)) {
+                if (course.upright() && direction.z() > 0.) {
+                    lo = std::max({0., lo, extent->first});
+                    hi = std::min(hi, extent->second);
+                } else {
+                    // Layers are steps, so the edges of a leaning object are up to a layer off. Follow them only where something
+                    // is really missing.
+                    lo = lo > extent->first + 1. ? lo : extent->first;
+                    hi = hi < extent->second - 1. ? hi : extent->second;
+                }
             } // else: only a modifier brings this filament into the object, and the layers above are all there is to know
             course.set_range(lo, hi);
 
