@@ -2149,6 +2149,80 @@ indexed_triangle_set TriangleSelector::get_facets_strict(EnforcerBlockerType sta
     return out;
 }
 
+// Trolli Slicer. `parent` is a union-find forest over the vertices.
+static int find_patch(std::vector<int> &parent, int vertex)
+{
+    while (parent[vertex] != vertex)
+        vertex = parent[vertex] = parent[parent[vertex]];
+    return vertex;
+}
+
+void TriangleSelector::collect_leaves_recursive(int itriangle, const Vec3i32 &neighbors, EnforcerBlockerType state, std::vector<int> &parent,
+                                                std::vector<int> &leaves, std::vector<stl_triangle_vertex_indices> &buffer) const
+{
+    const Triangle &tr = m_triangles[itriangle];
+    if (tr.is_split()) {
+        for (int i = 0; i <= tr.number_of_split_sides(); ++i)
+            this->collect_leaves_recursive(tr.children[i], this->child_neighbors(tr, neighbors, i), state, parent, leaves, buffer);
+    } else if (tr.get_state() == state) {
+        leaves.emplace_back(itriangle);
+        // all vertices on its edges, those of smaller neighbours included
+        buffer.clear();
+        this->get_facets_split_by_tjoints({tr.verts_idxs[0], tr.verts_idxs[1], tr.verts_idxs[2]}, neighbors, buffer);
+        const int first = find_patch(parent, tr.verts_idxs[0]);
+        for (const stl_triangle_vertex_indices &part : buffer)
+            for (int i = 0; i < 3; ++i)
+                parent[find_patch(parent, part(i))] = first;
+    }
+}
+
+int TriangleSelector::connected_patches(EnforcerBlockerType state, std::vector<int> &patch_of_triangle) const
+{
+    std::vector<int> parent(m_vertices.size());
+    for (size_t i = 0; i < parent.size(); ++i)
+        parent[i] = int(i);
+    std::vector<int>                         leaves;
+    std::vector<stl_triangle_vertex_indices> buffer;
+    for (int itriangle = 0; itriangle < m_orig_size_indices; ++itriangle)
+        if (m_triangles[itriangle].is_split() || m_triangles[itriangle].get_state() == state)
+            this->collect_leaves_recursive(itriangle, m_neighbors[itriangle], state, parent, leaves, buffer);
+
+    patch_of_triangle.assign(m_triangles.size(), -1);
+    std::vector<int> number(m_vertices.size(), -1);
+    int              count = 0;
+    for (const int leaf : leaves) {
+        int &patch = number[find_patch(parent, m_triangles[leaf].verts_idxs[0])];
+        if (patch < 0)
+            patch = count++;
+        patch_of_triangle[leaf] = patch;
+    }
+    return count;
+}
+
+std::vector<indexed_triangle_set> TriangleSelector::get_connected_facets(EnforcerBlockerType state) const
+{
+    std::vector<int>                  patch_of_triangle;
+    std::vector<indexed_triangle_set> out(size_t(this->connected_patches(state, patch_of_triangle)));
+    // a vertex belongs to one patch only, touching facets are one
+    std::vector<int> vertex_map(m_vertices.size(), -1);
+    for (size_t i = 0; i < m_triangles.size(); ++i) {
+        if (patch_of_triangle[i] < 0)
+            continue;
+        indexed_triangle_set       &its = out[size_t(patch_of_triangle[i])];
+        stl_triangle_vertex_indices indices;
+        for (int k = 0; k < 3; ++k) {
+            const int vertex = m_triangles[i].verts_idxs[k];
+            if (vertex_map[vertex] < 0) {
+                vertex_map[vertex] = int(its.vertices.size());
+                its.vertices.emplace_back(m_vertices[vertex].v);
+            }
+            indices(k) = vertex_map[vertex];
+        }
+        its.indices.emplace_back(indices);
+    }
+    return out;
+}
+
 void TriangleSelector::get_facets_strict_recursive(
     const Triangle                              &tr,
     const Vec3i32                                 &neighbors,

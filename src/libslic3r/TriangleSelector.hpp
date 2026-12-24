@@ -417,6 +417,12 @@ public:
     indexed_triangle_set get_facets(EnforcerBlockerType state) const;
     // Get facets at a given state. Triangulate T-joints.
     indexed_triangle_set get_facets_strict(EnforcerBlockerType state) const;
+    // Trolli Slicer: the connected patches of the facets at a given state. Facets that touch belong together, also across a
+    // T-joint. Returns the number of patches and for every triangle the patch it belongs to, -1 if it is of another state or
+    // split. The patches are counted in the order of the original triangles, so equal paint gives equal numbers.
+    int connected_patches(EnforcerBlockerType state, std::vector<int> &patch_of_triangle) const;
+    // The facets of each of these patches. Don't triangulate T-joints.
+    std::vector<indexed_triangle_set> get_connected_facets(EnforcerBlockerType state) const;
     // Get edges around the selected area by seed fill.
     std::vector<Vec2i32> get_seed_fill_contour() const;
 
@@ -648,6 +654,8 @@ private:
     bool verify_triangle_midpoints(const Triangle& tr) const;
 #endif // NDEBUG
 
+    void collect_leaves_recursive(int itriangle, const Vec3i32 &neighbors, EnforcerBlockerType state, std::vector<int> &parent,
+                                  std::vector<int> &leaves, std::vector<stl_triangle_vertex_indices> &buffer) const;
     void get_facets_strict_recursive(
         const Triangle                              &tr,
         const Vec3i32                                 &neighbors,

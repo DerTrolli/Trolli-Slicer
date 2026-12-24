@@ -11,6 +11,7 @@
 #include <numeric>
 #include <sstream>
 #include <tbb/parallel_for.h>
+#include "AABBTreeIndirect.hpp"
 #include "GradientField.hpp"
 #include "BoundingBox.hpp"
 #include "ClipperUtils.hpp"
@@ -4247,6 +4248,11 @@ static void add_gradient_passes(PrintObject                                     
     std::vector<SubLayerPlan>      plans;
     PrintObject::GradientFilaments whole_layer_filaments;
     PrintObject::GradientCourses   printed_courses;
+    for (size_t i = 0; i < courses.size(); ++i)
+        if (std::none_of(courses[i].stops.begin(), courses[i].stops.end(), [num_physical](unsigned int id) { return id == 0 || id > num_physical; })) {
+            const bool alone = std::count(filament_ids.begin(), filament_ids.end(), filament_ids[i]) == 1;
+            printed_courses[filament_ids[i]].push_back({courses[i], alone ? std::vector<ExPolygons>() : masks[i]});
+        }
     size_t                         split_layers = 0, whole_layers = 0, tilted_layers = 0;
     intervals.reserve(print_object.layer_count());
 
@@ -4343,6 +4349,15 @@ static void add_gradient_passes(PrintObject                                     
             }
         };
 
+        // What is not split prints in one filament: the one of the line that has the largest area in this layer.
+        std::map<unsigned int, std::pair<double, unsigned int>> main_filaments;
+        const auto propose_main = [&main_filaments](unsigned int gradient, unsigned int filament, const ExPolygons &where) {
+            const double size = area(where);
+            const auto [it, inserted] = main_filaments.emplace(gradient, std::make_pair(size, filament));
+            if (!inserted && size > it->second.first)
+                it->second = {size, filament};
+        };
+
         const MixedGradient::PassLimits limits(layer.height, min_pass, max_pass);
         for (size_t i = 0; i < courses.size(); ++i) {
             const MixedGradient::GradientCourse &course = courses[i];
@@ -4355,8 +4370,7 @@ static void add_gradient_passes(PrintObject                                     
                 const unsigned int main   = course.share_to(s, k) > 0.5 ? course.to(k) : course.from(k);
                 if (std::any_of(course.stops.begin(), course.stops.end(), [num_physical](unsigned int id) { return id == 0 || id > num_physical; }))
                     continue;
-                whole_layer_filaments[filament_ids[i]].emplace_back(layer.print_z, main);
-                printed_courses.emplace(filament_ids[i], course);
+                propose_main(filament_ids[i], main, area);
                 if (layer_id == 0 || area.empty() || layer.height <= EPSILON)
                     continue;
                 // Where the pass height would change too fast for the nozzle to follow, whole layers do the mixing.
@@ -4373,8 +4387,7 @@ static void add_gradient_passes(PrintObject                                     
             const unsigned int       main_filament = cut.main_filament();
             if (main_filament == 0 || main_filament > num_physical)
                 continue;
-            whole_layer_filaments[filament_ids[i]].emplace_back(layer.print_z, main_filament);
-            printed_courses.emplace(filament_ids[i], course);
+            propose_main(filament_ids[i], main_filament, masks[i][layer_id]);
 
             // The first layer stays in one piece, as for every other mix: a pass of 0.04 mm would not stick to the bed.
             // It prints on the normal way, in the filament above.
@@ -4391,6 +4404,9 @@ static void add_gradient_passes(PrintObject                                     
                 ++split_layers;
             }
         }
+
+        for (const auto &[gradient, main] : main_filaments)
+            whole_layer_filaments[gradient].emplace_back(layer.print_z, main.second);
 
         if (!tilted_lower.gradient_regions.empty()) {
             const double middle = z_lo + 0.5 * layer.height;
@@ -4454,6 +4470,128 @@ static void add_gradient_passes(PrintObject                                     
                             << " whole_layers=" << whole_layers;
 }
 
+// Which part of the areas of one gradient belongs to which of its painted lines. The areas of paint reach far into the object
+// and those of two lines may have grown together there, so every place goes to the line whose paint is nearest.
+template<typename ThrowOnCancel>
+static std::vector<std::vector<ExPolygons>> areas_of_gradient_lines(const PrintObject &print_object, const std::vector<ExPolygons> &areas,
+                                                                    const std::vector<GradientPieces> &parts, const std::vector<GradientLine> &lines,
+                                                                    ThrowOnCancel throw_on_cancel)
+{
+    using Tree = AABBTreeIndirect::Tree3f;
+    // facets of the paint, in the coordinates of the slices
+    std::vector<indexed_triangle_set> paint(lines.size());
+    std::vector<Tree>                 trees(lines.size());
+    std::vector<BoundingBoxf3>        boxes(lines.size());
+    const ModelVolumePtrs            &volumes = print_object.model_object()->volumes;
+    for (size_t i = 0; i < lines.size(); ++i) {
+        for (const auto &[part, piece] : lines[i].pieces) {
+            indexed_triangle_set its = parts[part].assigned ? volumes[part]->mesh().its : parts[part].pieces[piece];
+            its_transform(its, Transform3d(print_object.trafo_centered() * volumes[part]->get_matrix()));
+            its_merge(paint[i], std::move(its));
+        }
+        trees[i] = AABBTreeIndirect::build_aabb_tree_over_indexed_triangle_set(paint[i].vertices, paint[i].indices);
+        for (const Vec3f &vertex : paint[i].vertices)
+            boxes[i].merge(vertex.cast<double>());
+    }
+    const auto nearest_line = [&](const Vec3f &point) {
+        std::pair<double, int> best{std::numeric_limits<double>::max(), 0}; // squared distance, line
+        for (size_t i = 0; i < lines.size(); ++i) {
+            if (paint[i].indices.empty())
+                continue;
+            const Vec3d p       = point.cast<double>();
+            const Vec3d outside = (boxes[i].min - p).cwiseMax(p - boxes[i].max).cwiseMax(0.);
+            if (outside.squaredNorm() >= best.first)
+                continue;
+            size_t       facet;
+            Vec3f        there;
+            const double distance = AABBTreeIndirect::squared_distance_to_indexed_triangle_set(paint[i].vertices, paint[i].indices, trees[i], point, facet, there);
+            if (distance >= 0. && distance < best.first)
+                best = {distance, int(i)};
+        }
+        return best;
+    };
+
+    std::vector<std::vector<ExPolygons>> out(lines.size(), std::vector<ExPolygons>(areas.size()));
+    tbb::parallel_for(tbb::blocked_range<size_t>(0, areas.size()), [&](const tbb::blocked_range<size_t> &range) {
+        for (size_t layer_id = range.begin(); layer_id < range.end(); ++layer_id) {
+            throw_on_cancel();
+            const float z = float(print_object.get_layer(int(layer_id))->slice_z);
+            for (const ExPolygon &island : areas[layer_id]) {
+                // The paint is on the outline of the island; the rest of the outline is a border inside of the object.
+                struct Seed { Point point; int line; };
+                std::vector<Seed>      seeds;
+                std::pair<double, int> nearest{std::numeric_limits<double>::max(), 0};
+                bool                   mixed = false;
+                for (const Polygon &outline : to_polygons(island)) {
+                    const Points points = outline.equally_spaced_points(std::max(scale_(0.4), outline.length() / 2000.));
+                    for (const Points *some : {&points, &outline.points})
+                        for (const Point &point : *some) {
+                            const Vec2d mm   = unscale(point);
+                            const auto  here = nearest_line(Vec3f(float(mm.x()), float(mm.y()), z));
+                            nearest = std::min(nearest, here);
+                            if (here.first < 0.3 * 0.3) {
+                                mixed |= !seeds.empty() && seeds.front().line != here.second;
+                                seeds.push_back({point, here.second});
+                            }
+                        }
+                }
+                if (!mixed) {
+                    out[size_t(seeds.empty() ? nearest.second : seeds.front().line)][layer_id].emplace_back(island);
+                    continue;
+                }
+
+                // Two lines in one island: cells of 0.2 mm, each to the seed that is nearest (two passes over the cells, along
+                // and against the reading direction, carry the nearest seed on). Walls cross the border at an angle, so that
+                // the steps of the cells do not show.
+                const BoundingBox box    = get_extents(island);
+                const double      cell   = std::max(scale_(0.2), std::sqrt(double(box.size().x()) * double(box.size().y()) / 1e6));
+                const int         cols   = int(double(box.size().x()) / cell) + 1, rows = int(double(box.size().y()) / cell) + 1;
+                std::vector<int>  owner(size_t(cols) * size_t(rows), -1); // index of a seed
+                const auto        at     = [&owner, cols](int col, int row) -> int& { return owner[size_t(row) * size_t(cols) + size_t(col)]; };
+                const auto        middle = [&box, cell](int col, int row) {
+                    return Vec2d(double(box.min.x()) + (col + 0.5) * cell, double(box.min.y()) + (row + 0.5) * cell);
+                };
+                const auto closer = [&](int col, int row, int seed) {
+                    int &own = at(col, row);
+                    if (seed >= 0 && seed != own &&
+                        (own < 0 || (seeds[size_t(seed)].point.cast<double>() - middle(col, row)).squaredNorm() <
+                                        (seeds[size_t(own)].point.cast<double>() - middle(col, row)).squaredNorm()))
+                        own = seed;
+                };
+                for (size_t i = 0; i < seeds.size(); ++i)
+                    closer(std::clamp(int(double(seeds[i].point.x() - box.min.x()) / cell), 0, cols - 1),
+                           std::clamp(int(double(seeds[i].point.y() - box.min.y()) / cell), 0, rows - 1), int(i));
+                for (const int step : {1, -1})
+                    for (int r = 0; r < rows; ++r)
+                        for (const int across : {1, -1})
+                            for (int c = 0; c < cols; ++c) {
+                                const int row = step > 0 ? r : rows - 1 - r, col = across > 0 ? c : cols - 1 - c;
+                                if (const int before = col - across; before >= 0 && before < cols)
+                                    closer(col, row, at(before, row));
+                                if (const int before = row - step; before >= 0 && before < rows)
+                                    for (int side = std::max(0, col - 1); side <= std::min(cols - 1, col + 1); ++side)
+                                        closer(col, row, at(side, before));
+                            }
+                std::vector<Polygons> cells(lines.size());
+                for (int row = 0; row < rows; ++row)
+                    for (int col = 0; col < cols;) {
+                        const int line = seeds[size_t(at(col, row))].line;
+                        const int from = col;
+                        while (col < cols && seeds[size_t(at(col, row))].line == line)
+                            ++col;
+                        const coord_t x0 = box.min.x() + coord_t(from * cell), x1 = box.min.x() + coord_t(col * cell);
+                        const coord_t y0 = box.min.y() + coord_t(row * cell), y1 = box.min.y() + coord_t((row + 1) * cell);
+                        cells[size_t(line)].emplace_back(Points{Point(x0, y0), Point(x1, y0), Point(x1, y1), Point(x0, y1)});
+                    }
+                for (size_t i = 0; i < lines.size(); ++i)
+                    if (!cells[i].empty())
+                        append(out[i][layer_id], intersection_ex(ExPolygons{island}, union_ex(cells[i])));
+            }
+        }
+    });
+    return out;
+}
+
 // Plans the passes of all colour mixes of an object. Height gradients are planned here, everything else by the stock
 // planner above. `segmentation`: for every layer the areas of each filament id.
 template<typename ThrowOnCancel>
@@ -4505,40 +4643,66 @@ static void plan_mixed_layers(PrintObject &print_object, std::vector<std::vector
                 course.dir = {0., 0., direction.z()};
             }
 
-            // From the lowest to the highest point that prints in this filament, along that direction. slice_z counts from the
-            // bed, like the positions of trafo_centered(); what is below the bed is not printed, nor is what negative parts or
-            // modifiers take away. Only the layers know about those. They may reach further than the paint, so they only
-            // narrow it.
-            double lo = std::numeric_limits<double>::max(), hi = std::numeric_limits<double>::lowest();
-            for (int layer_id = first_layer; layer_id <= last_layer; ++layer_id) {
-                if (areas[layer_id].empty() || (course.upright() && layer_id != first_layer && layer_id != last_layer))
-                    continue;
-                const Layer &layer = *print_object.get_layer(layer_id);
-                const auto   range = gradient_range_of(areas[layer_id], direction.x(), direction.y(), direction.z() * layer.slice_z);
-                const double half  = 0.5 * layer.height * std::abs(direction.z());
-                lo = std::min(lo, range.first - half);
-                hi = std::max(hi, range.second + half);
+            // Every painted line has a range of its own.
+            std::vector<GradientPieces> parts;
+            std::vector<Transform3d>    trafos;
+            for (const ModelVolume *volume : model_object->volumes) {
+                parts.emplace_back(gradient_pieces(*volume, filament_id));
+                trafos.emplace_back(print_object.trafo_centered() * volume->get_matrix());
             }
-            if (const auto extent = gradient_extent(*model_object, print_object.trafo_centered(), filament_id, direction)) {
-                if (course.upright() && direction.z() > 0.) {
-                    lo = std::max({0., lo, extent->first});
-                    hi = std::min(hi, extent->second);
-                } else {
-                    // Layers are steps, so the edges of a leaning object are up to a layer off. Follow them only where something
-                    // is really missing.
-                    lo = lo > extent->first + 1. ? lo : extent->first;
-                    hi = hi < extent->second - 1. ? hi : extent->second;
-                }
-                // Where a repeating gradient starts decides about all of its colours: at the end of the part or of the paint, as
-                // the 3D view shows it, also when a modifier or a negative part takes that end away.
-                if (course.repeating)
-                    lo = course.upright() && direction.z() > 0. ? std::max(0., extent->first) : extent->first;
-            } // else: only a modifier brings this filament into the object, and the layers above are all there is to know
-            course.set_range(lo, hi);
+            const std::vector<GradientLine>      lines = gradient_lines(parts, trafos, direction);
+            std::vector<std::vector<ExPolygons>> areas_by_line;
+            if (lines.size() > 1)
+                areas_by_line = areas_of_gradient_lines(print_object, areas, parts, lines, throw_on_cancel);
+            else
+                areas_by_line.emplace_back(std::move(areas));
 
-            filament_ids.emplace_back(filament_id);
-            courses.emplace_back(std::move(course));
-            masks.emplace_back(std::move(areas));
+            for (size_t line_id = 0; line_id < areas_by_line.size(); ++line_id) {
+                std::vector<ExPolygons> &line_areas = areas_by_line[line_id];
+                const auto               printed    = [](const ExPolygons &area) { return !area.empty(); };
+                const auto               first      = std::find_if(line_areas.begin(), line_areas.end(), printed);
+                if (first == line_areas.end())
+                    continue;
+                first_layer = int(first - line_areas.begin());
+                last_layer  = int(line_areas.rend() - std::find_if(line_areas.rbegin(), line_areas.rend(), printed)) - 1;
+
+                // From the lowest to the highest point that prints in this filament, along that direction. slice_z counts from
+                // the bed, like the positions of trafo_centered(); what is below the bed is not printed, nor is what negative
+                // parts or modifiers take away. Only the layers know about those. They may reach further than the paint, so
+                // they only narrow it.
+                double lo = std::numeric_limits<double>::max(), hi = std::numeric_limits<double>::lowest();
+                for (int layer_id = first_layer; layer_id <= last_layer; ++layer_id) {
+                    if (line_areas[layer_id].empty() || (course.upright() && layer_id != first_layer && layer_id != last_layer))
+                        continue;
+                    const Layer &layer = *print_object.get_layer(layer_id);
+                    const auto   range = gradient_range_of(line_areas[layer_id], direction.x(), direction.y(), direction.z() * layer.slice_z);
+                    const double half  = 0.5 * layer.height * std::abs(direction.z());
+                    lo = std::min(lo, range.first - half);
+                    hi = std::max(hi, range.second + half);
+                }
+                if (line_id < lines.size()) {
+                    const GradientLine &line = lines[line_id];
+                    if (course.upright() && direction.z() > 0.) {
+                        lo = std::max({0., lo, line.lo});
+                        hi = std::min(hi, line.hi);
+                    } else {
+                        // Layers are steps, so the edges of a leaning object are up to a layer off. Follow them only where
+                        // something is really missing.
+                        lo = lo > line.lo + 1. ? lo : line.lo;
+                        hi = hi < line.hi - 1. ? hi : line.hi;
+                    }
+                    // Where a repeating gradient starts decides about all of its colours: at the end of the part or of the
+                    // paint, as the 3D view shows it, also when a modifier or a negative part takes that end away.
+                    if (course.repeating)
+                        lo = course.upright() && direction.z() > 0. ? std::max(0., line.lo) : line.lo;
+                } // else: only a modifier brings this filament into the object, and the layers above are all there is to know
+
+                MixedGradient::GradientCourse line_course = course;
+                line_course.set_range(lo, hi);
+                filament_ids.emplace_back(filament_id);
+                courses.emplace_back(std::move(line_course));
+                masks.emplace_back(std::move(line_areas));
+            }
         }
     }
 

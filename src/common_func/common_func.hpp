@@ -8,7 +8,7 @@
 // profile / 3MF compatibility version and the G-code header, so existing settings and files keep working.
 #define SLIC3R_APP_NAME "Trolli Slicer"
 #define SLIC3R_APP_KEY "Snapmaker_Orca"
-#define TROLLI_VERSION "0.3.3"
+#define TROLLI_VERSION "0.3.4"
 #define TROLLI_BASE_NAME "Snapmaker Orca"
 #define SLIC3R_VERSION "01.10.01.50"
 #define Snapmaker_VERSION "2.4.3"

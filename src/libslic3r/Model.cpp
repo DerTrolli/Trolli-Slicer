@@ -3786,6 +3786,13 @@ indexed_triangle_set FacetsAnnotation::get_facets_strict(const ModelVolume& mv, 
     return selector.get_facets_strict(type);
 }
 
+std::vector<indexed_triangle_set> FacetsAnnotation::get_connected_facets(const ModelVolume& mv, EnforcerBlockerType type) const
+{
+    TriangleSelector selector(mv.mesh());
+    selector.deserialize(m_data, false);
+    return selector.get_connected_facets(type);
+}
+
 bool FacetsAnnotation::has_facets(const ModelVolume& mv, EnforcerBlockerType type) const
 {
     return TriangleSelector::has_facets(m_data, type);

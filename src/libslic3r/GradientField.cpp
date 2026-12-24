@@ -1,6 +1,7 @@
 #include "GradientField.hpp"
 
 #include <algorithm>
+#include <iterator>
 #include <limits>
 #include <map>
 #include <set>
@@ -64,6 +65,105 @@ std::vector<std::vector<Vec3f>> gradient_points(const ModelVolume &volume, const
             points[i].insert(points[i].end(), per_state.front().vertices.begin(), per_state.front().vertices.end());
     }
     return points;
+}
+
+GradientPieces gradient_pieces(const ModelVolume &volume, unsigned int filament)
+{
+    GradientPieces out;
+    if (!volume.is_model_part() || !prints_in(volume, filament))
+        return out;
+    if (own_filament(volume) == filament) {
+        std::vector<std::vector<Vec3f>> points = gradient_points(volume, {filament});
+        if (!points.front().empty()) {
+            out.assigned = true;
+            out.pieces.emplace_back();
+            out.pieces.back().vertices = std::move(points.front());
+        }
+        return out;
+    }
+    out.pieces = volume.mmu_segmentation_facets.get_connected_facets(volume, EnforcerBlockerType(filament));
+    return out;
+}
+
+std::vector<GradientLine> gradient_lines(const std::vector<GradientPieces> &parts, const std::vector<Transform3d> &trafos, const Vec3d &direction)
+{
+    constexpr double SPECK = 1.; // mm
+
+    std::vector<GradientLine> lines;
+    std::vector<GradientLine> specks;
+    GradientLine              assigned;
+    assigned.lo = std::numeric_limits<double>::max();
+    assigned.hi = std::numeric_limits<double>::lowest();
+    size_t num_points = 0;
+    for (size_t part = 0; part < parts.size(); ++part) {
+        const Vec3d  along  = trafos[part].linear().transpose() * direction;
+        const double offset = direction.dot(trafos[part].translation());
+        for (size_t piece = 0; piece < parts[part].pieces.size(); ++piece) {
+            const std::vector<Vec3f> &points = parts[part].pieces[piece].vertices;
+            if (points.empty())
+                continue;
+            num_points += points.size();
+            GradientLine  own;
+            GradientLine &line = parts[part].assigned ? assigned : own;
+            if (!parts[part].assigned) {
+                own.lo = std::numeric_limits<double>::max();
+                own.hi = std::numeric_limits<double>::lowest();
+            }
+            for (const Vec3f &point : points) {
+                const double at = along.dot(point.cast<double>()) + offset;
+                line.lo = std::min(line.lo, at);
+                line.hi = std::max(line.hi, at);
+            }
+            line.pieces.emplace_back(part, piece);
+            if (!parts[part].assigned)
+                (own.hi - own.lo < SPECK ? specks : lines).emplace_back(std::move(own));
+        }
+    }
+    if (!assigned.pieces.empty())
+        lines.insert(lines.begin(), std::move(assigned));
+
+    // Nothing long enough for a gradient, or far too much: one range for all of it.
+    if (lines.empty() || lines.size() > MAX_GRADIENT_LINES) {
+        lines.insert(lines.end(), std::make_move_iterator(specks.begin()), std::make_move_iterator(specks.end()));
+        for (size_t i = 1; i < lines.size(); ++i) {
+            lines.front().lo = std::min(lines.front().lo, lines[i].lo);
+            lines.front().hi = std::max(lines.front().hi, lines[i].hi);
+            append(lines.front().pieces, std::move(lines[i].pieces));
+        }
+        if (lines.size() > 1)
+            lines.resize(1);
+        return lines;
+    }
+    if (lines.size() == 1) {
+        for (GradientLine &speck : specks)
+            append(lines.front().pieces, std::move(speck.pieces));
+        return lines;
+    }
+
+    // every speck to the line with the nearest point; not every point counts when there are very many
+    const size_t                    step = 1 + num_points * specks.size() / 20000000;
+    std::vector<std::vector<Vec3d>> points_of(lines.size());
+    if (!specks.empty())
+        for (size_t i = 0; i < lines.size(); ++i)
+            for (const auto &[part, piece] : lines[i].pieces) {
+                const std::vector<Vec3f> &points = parts[part].pieces[piece].vertices;
+                for (size_t k = 0; k < points.size(); k += step)
+                    points_of[i].emplace_back(trafos[part] * points[k].cast<double>());
+            }
+    for (GradientLine &speck : specks) {
+        const auto [part, piece] = speck.pieces.front();
+        const Vec3d at           = trafos[part] * parts[part].pieces[piece].vertices.front().cast<double>();
+        size_t      nearest      = 0;
+        double      distance     = std::numeric_limits<double>::max();
+        for (size_t i = 0; i < points_of.size(); ++i)
+            for (const Vec3d &point : points_of[i])
+                if (const double d = (point - at).squaredNorm(); d < distance) {
+                    distance = d;
+                    nearest  = i;
+                }
+        append(lines[nearest].pieces, std::move(speck.pieces));
+    }
+    return lines;
 }
 
 std::optional<std::pair<double, double>> gradient_extent(const ModelObject &object, const Transform3d &trafo, unsigned int filament,

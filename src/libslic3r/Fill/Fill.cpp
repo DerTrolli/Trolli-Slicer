@@ -1177,8 +1177,22 @@ void export_group_fills_to_svg(const char *path, const std::vector<SurfaceFill> 
 
 // Trolli Slicer: the lines of a top or bottom face in a colour gradient, sorted by the filament each of them prints in. A line
 // that runs along the gradient changes its filament on the way. Returns one collection per filament.
-static ExtrusionEntitiesPtr split_gradient_face(const ExtrusionEntityCollection &face, const MixedGradient::GradientCourse &course, double z, double shortest)
+static ExtrusionEntitiesPtr split_gradient_face(const ExtrusionEntityCollection &face, const std::vector<PrintObject::GradientOfLine> &lines,
+                                                size_t layer_idx, double z, double shortest)
 {
+    // the painted line (step 5 of the gradient plan) at a point of the face
+    const auto line_at = [&lines, layer_idx](const Vec2d &p) -> size_t {
+        const Point point = scaled<coord_t>(p);
+        size_t      some  = 0; // just beside all of them: one that is in this layer
+        for (size_t i = 0; i < lines.size() && lines.size() > 1; ++i)
+            if (layer_idx < lines[i].areas.size() && !lines[i].areas[layer_idx].empty()) {
+                for (const ExPolygon &island : lines[i].areas[layer_idx])
+                    if (island.contains(point))
+                        return i;
+                some = i;
+            }
+        return some;
+    };
     std::map<unsigned int, ExtrusionEntityCollection*> parts;
     const auto part = [&parts, &face](unsigned int filament) -> ExtrusionEntityCollection& {
         ExtrusionEntityCollection *&collection = parts[filament];
@@ -1189,7 +1203,6 @@ static ExtrusionEntitiesPtr split_gradient_face(const ExtrusionEntityCollection 
         }
         return *collection;
     };
-    const auto s_at = [&course, z](const Vec2d &p) { return course.s_at(p.x(), p.y(), z); };
 
     long counter = 0; // for lines without a direction of their own
     for (const ExtrusionEntity *entity : face.entities) {
@@ -1198,7 +1211,9 @@ static ExtrusionEntitiesPtr split_gradient_face(const ExtrusionEntityCollection 
         if (path == nullptr || path->polyline.points.size() < 2) {
             if (entity->is_collection() && static_cast<const ExtrusionEntityCollection*>(entity)->empty())
                 continue;
-            part(MixedGradient::cut_at(course, s_at(unscale(entity->first_point())), 1., MixedGradient::PassLimits(), threshold).upper).append(*entity);
+            const Vec2d                          at     = unscale(entity->first_point());
+            const MixedGradient::GradientCourse &course = lines[line_at(at)].course;
+            part(MixedGradient::cut_at(course, course.s_at(at.x(), at.y(), z), 1., MixedGradient::PassLimits(), threshold).upper).append(*entity);
             continue;
         }
         const Points &points  = path->polyline.points;
@@ -1226,11 +1241,26 @@ static ExtrusionEntitiesPtr split_gradient_face(const ExtrusionEntityCollection 
             const Vec2d a = unscale(points[i - 1]), b = unscale(points[i]);
             const std::optional<long> number = line_of(a, b);
             std::vector<MixedGradient::LinePiece> pieces;
-            if (!number && filament > 0 && points.size() > 2)
+            if (!number && filament > 0 && points.size() > 2) {
                 pieces.push_back({1., filament});
-            else
-                pieces = MixedGradient::cut_line(course, s_at(a), s_at(b), (b - a).norm(),
-                                                 number ? MixedGradient::line_threshold(*number) : threshold, shortest);
+            } else {
+                // stretch by stretch where it runs over several painted lines, looked up every millimetre
+                const double length = (b - a).norm();
+                const int    steps  = lines.size() > 1 ? std::max(1, int(std::ceil(length))) : 1;
+                for (int step = 0; step < steps;) {
+                    const double from = double(step) / steps;
+                    const size_t line_id = line_at(a + (from + 0.5 / steps) * (b - a));
+                    for (++step; step < steps && line_at(a + ((step + 0.5) / steps) * (b - a)) == line_id;)
+                        ++step;
+                    const double to = double(step) / steps;
+                    const MixedGradient::GradientCourse &course = lines[line_id].course;
+                    const Vec2d  p = a + from * (b - a), q = a + to * (b - a);
+                    for (const MixedGradient::LinePiece &piece :
+                         MixedGradient::cut_line(course, course.s_at(p.x(), p.y(), z), course.s_at(q.x(), q.y(), z), (q - p).norm(),
+                                                 number ? MixedGradient::line_threshold(*number) : threshold, shortest))
+                        pieces.push_back({piece.end >= 1. ? to : from + piece.end * (to - from), piece.filament});
+                }
+            }
             for (const MixedGradient::LinePiece &piece : pieces) {
                 if (piece.filament != filament) {
                     const Point here = line.points.empty() ? points[i - 1] : line.points.back();
@@ -1261,7 +1291,8 @@ static void mix_gradient_faces(const Layer &layer, LayerRegion &region)
     if (it == courses.end())
         return;
     // short lines hold worse on the bed
-    const double         shortest = layer.id() == 0 ? 3. : 1.;
+    const double         shortest  = layer.id() == 0 ? 3. : 1.;
+    const size_t         layer_idx = size_t(std::max(0, int(layer.id()) - int(layer.object()->slicing_parameters().raft_layers())));
     ExtrusionEntitiesPtr entities;
     for (ExtrusionEntity *entity : region.fills.entities) {
         const auto         *face = dynamic_cast<const ExtrusionEntityCollection*>(entity);
@@ -1270,7 +1301,7 @@ static void mix_gradient_faces(const Layer &layer, LayerRegion &region)
             entities.emplace_back(entity);
             continue;
         }
-        append(entities, split_gradient_face(*face, it->second, layer.slice_z, shortest));
+        append(entities, split_gradient_face(*face, it->second, layer_idx, layer.slice_z, shortest));
         delete entity;
     }
     region.fills.entities = std::move(entities);

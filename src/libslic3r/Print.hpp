@@ -485,8 +485,14 @@ public:
     // Trolli Slicer: what a gradient prints with where a layer is not split into two passes: the walls of the first layer and
     // the infill inside. For every gradient filament id the physical filament (both 1-based) of each layer, by print_z.
     using GradientFilaments = std::map<unsigned int, std::vector<std::pair<double, unsigned int>>>;
-    // The gradients themselves by filament id, in the coordinates of the slices: for the top and bottom faces.
-    using GradientCourses = std::map<unsigned int, MixedGradient::GradientCourse>;
+    // The gradients themselves by filament id, in the coordinates of the slices: for the top and bottom faces. Every painted
+    // line has its own; `areas` says for each layer of the object where it is, and is empty if there is only one.
+    struct GradientOfLine
+    {
+        MixedGradient::GradientCourse course;
+        std::vector<ExPolygons>       areas;
+    };
+    using GradientCourses = std::map<unsigned int, std::vector<GradientOfLine>>;
     void         set_gradient_filaments(GradientFilaments filaments, GradientCourses courses)
     {
         m_gradient_filaments = std::move(filaments);

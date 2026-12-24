@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "Point.hpp"
+#include "TriangleMesh.hpp"
 
 namespace Slic3r {
 
@@ -20,6 +21,31 @@ class ModelVolume;
 // for the filament the part itself is assigned to, the facets that are not painted. In mesh coordinates, one list per
 // entry of `filaments`. The outermost points of a list are those of the surface; inner ones may be missing.
 std::vector<std::vector<Vec3f>> gradient_points(const ModelVolume &volume, const std::vector<unsigned int> &filaments);
+
+// Every painted line of a gradient runs through all of its colours by itself (step 5 of the gradient plan). What a part has
+// of one gradient: the connected patches painted with it. A part that is assigned to the gradient is one piece, together with
+// everything that is painted with it on that part; that piece has only the points from gradient_points(), no facets.
+struct GradientPieces
+{
+    bool                              assigned = false;
+    std::vector<indexed_triangle_set> pieces; // mesh coordinates
+};
+GradientPieces gradient_pieces(const ModelVolume &volume, unsigned int filament);
+
+// The preview has room for so many. Paint in more pieces is a texture rather than lines, and shares one range.
+inline constexpr size_t MAX_GRADIENT_LINES = 48;
+
+struct GradientLine
+{
+    double lo = 0., hi = 0.;                       // from where to where it runs along the direction of the gradient
+    std::vector<std::pair<size_t, size_t>> pieces; // which part (index in `parts`), which piece of it
+};
+
+// Sorts the pieces of all parts of an object into lines. `trafos` map each part to the frame of `direction`.
+//  - All parts assigned to the gradient are one line together, so that an object made of several parts has no seams.
+//  - Every patch painted on another part is a line, except for specks: what is less than a millimetre long along the
+//    gradient has no room for its colours and takes those of the nearest line.
+std::vector<GradientLine> gradient_lines(const std::vector<GradientPieces> &parts, const std::vector<Transform3d> &trafos, const Vec3d &direction);
 
 // Lowest and highest position of these points over all parts of the object along `direction` (a unit vector in the frame
 // `trafo` maps to). Nothing if no part prints in this filament.

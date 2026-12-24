@@ -771,6 +771,8 @@ public:
                                                     EnforcerBlockerType max_type,
                                                     const EnforcerBlockerStateMap &state_map);
     indexed_triangle_set get_facets_strict(const ModelVolume& mv, EnforcerBlockerType type) const;
+    // Trolli Slicer: one mesh per connected patch, see TriangleSelector::connected_patches()
+    std::vector<indexed_triangle_set> get_connected_facets(const ModelVolume& mv, EnforcerBlockerType type) const;
     bool has_facets(const ModelVolume& mv, EnforcerBlockerType type) const;
     // Includes the implicit NONE roots that serialization omits from m_data.
     bool has_facets_including_implicit_none(const ModelVolume& mv) const;
