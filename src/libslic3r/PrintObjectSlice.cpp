@@ -4575,7 +4575,7 @@ static std::vector<std::vector<ExPolygons>> areas_of_gradient_lines(const PrintO
                     const double step = std::max(scale_(0.8), std::sqrt(double(box.size().x()) * double(box.size().y()) / 4000.));
                     for (double y = double(box.min.y()) + 0.5 * step; y < double(box.max.y()); y += step)
                         for (double x = double(box.min.x()) + 0.5 * step; x < double(box.max.x()); x += step) {
-                            const Point point(coord_t(x), coord_t(y));
+                            const Point point{coord_t(x), coord_t(y)};
                             const Vec2d mm   = unscale(point);
                             const auto  here = nearest_line(Vec3f(float(mm.x()), float(mm.y()), z));
                             if (here.first < FACE_DEPTH * FACE_DEPTH && island.contains(point))
@@ -4600,8 +4600,8 @@ static std::vector<std::vector<ExPolygons>> areas_of_gradient_lines(const PrintO
                 const auto closer = [&](int col, int row, int seed) {
                     int &own = at(col, row);
                     if (seed >= 0 && seed != own &&
-                        (own < 0 || (seeds[size_t(seed)].point.cast<double>() - middle(col, row)).squaredNorm() <
-                                        (seeds[size_t(own)].point.cast<double>() - middle(col, row)).squaredNorm()))
+                        (own < 0 || (seeds[size_t(seed)].point.template cast<double>() - middle(col, row)).squaredNorm() <
+                                        (seeds[size_t(own)].point.template cast<double>() - middle(col, row)).squaredNorm()))
                         own = seed;
                 };
                 for (size_t i = 0; i < seeds.size(); ++i)
