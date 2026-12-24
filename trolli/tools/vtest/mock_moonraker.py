@@ -14,6 +14,7 @@ Create $MOCK_DIR/down to simulate "printer switched off" (both ports stop listen
 """
 import hashlib, json, os, sys, threading, time
 from email import message_from_bytes, policy
+from urllib.parse import parse_qs
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 MOCK_DIR = os.environ.get("MOCK_DIR", ".")
@@ -69,12 +70,22 @@ class Base(BaseHTTPRequestHandler):
 class ApiHandler(Base):
     def do_GET(self):
         path, _, query = self.path.partition("?")
+        if os.path.exists(os.path.join(MOCK_DIR, "refuse")):  # wants another API key
+            self.send(401, {"error": {"code": 401, "message": "Unauthorized"}})
+            return
         log(port="api", method="GET", path=path, query=query, apikey=self.headers.get("X-Api-Key"))
         if path == "/server/info":
             self.send(200, {"result": {"klippy_connected": True, "klippy_state": "ready", "moonraker_version": "mock-0.0",
                                        "api_version": [1, 5, 0], "api_version_string": "1.5.0", "components": []}})
         elif path == "/printer/objects/query" and "print_task_config" in query:
             self.send(200, {"result": {"eventtime": 1.0, "status": {"print_task_config": PRINT_TASK_CONFIG}}})
+        elif path == "/server/files/metadata":
+            file = os.path.join(UPLOADS, os.path.basename(parse_qs(query).get("filename", ["?"])[0]))
+            log(event="metadata", file=file, there=os.path.exists(file))
+            if os.path.exists(file):
+                self.send(200, {"result": {"size": os.path.getsize(file), "modified": os.path.getmtime(file), "filename": os.path.basename(file)}})
+            else:
+                self.send(404, {"error": {"code": 404, "message": "Metadata not available"}})
         elif path == "/releases/latest":
             self.send(200, {"tag_name": RELEASE_TAG, "name": "Mock release " + RELEASE_TAG, "draft": False, "prerelease": False,
                             "html_url": "http://127.0.0.1:%d/release-page" % API_PORT,
@@ -116,6 +127,13 @@ class ApiHandler(Base):
             else:
                 fields[name] = payload.decode("utf-8", "replace")
         log(port="api", method="POST", path=path, fields=fields, file=fname, bytes=size, sha256_16=digest, apikey=self.headers.get("X-Api-Key"))
+        # $MOCK_DIR/mute_once: the file has arrived, but the answer never does
+        flag = os.path.join(MOCK_DIR, "mute_once")
+        if os.path.exists(flag):
+            os.rename(flag, flag + ".used"); log(event="mute_once")
+            self.close_connection = True
+            self.connection.close()
+            return
         self.send(201, {"item": {"path": fname, "root": fields.get("root", "gcodes"), "modified": time.time(), "size": size, "permissions": "rw"},
                         "print_started": False, "print_queued": False, "action": "create_file"})
 
