@@ -22,6 +22,7 @@ add_executable(${_TEST_NAME}_tests
 	test_gradient_bake.cpp
 	test_filament_renumber_log.cpp
 	test_mixed_gradient.cpp
+    test_local_z_loop_pieces.cpp
 	test_gradient_field.cpp
 	test_file_uri.cpp
 	test_local_z_order_optimizer.cpp

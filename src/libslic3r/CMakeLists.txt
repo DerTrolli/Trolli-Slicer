@@ -227,6 +227,7 @@ set(lisbslic3r_sources
     GCode/PostProcessor.hpp
     GCode/PressureEqualizer.cpp
     GCode/PressureEqualizer.hpp
+    GCode/LocalZLoopPieces.hpp
     GCode/PrintExtents.cpp
     GCode/PrintExtents.hpp
     GCodeReader.cpp
