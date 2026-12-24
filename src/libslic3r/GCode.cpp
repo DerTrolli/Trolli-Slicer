@@ -25,6 +25,7 @@
 #include "libslic3r/format.hpp"
 #include "Time.hpp"
 #include "GCode/ExtrusionProcessor.hpp"
+#include <functional>
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -6766,6 +6767,32 @@ LayerResult GCode::process_layer(const Print& print,
         emit_brims(unsigned(nominal_layer_start_extruder));
     }
 
+    // BBS: ordering instances by extruder
+    const auto order_instances = [&](std::vector<ObjectByExtruder>& objects_by_extruder) {
+        const bool has_prime_tower = print.config().enable_prime_tower && print.extruders().size() > 1 &&
+                                     ((print.config().print_sequence == PrintSequence::ByLayer &&
+                                       print.config().print_order == PrintOrder::Default) ||
+                                      (print.config().print_sequence == PrintSequence::ByObject && print.objects().size() == 1));
+        if (!has_prime_tower)
+            return sort_print_object_instances(objects_by_extruder, layers, ordering, single_object_instance_idx);
+
+        int   plate_idx = print.get_plate_index();
+        Point wt_pos(print.config().wipe_tower_x.get_at(plate_idx), print.config().wipe_tower_y.get_at(plate_idx));
+
+        std::vector<const PrintObject*> print_objects;
+        for (int obj_idx = 0; obj_idx < objects_by_extruder.size(); obj_idx++) {
+            auto& object_by_extruder = objects_by_extruder[obj_idx];
+            if (object_by_extruder.islands.empty() && (object_by_extruder.support == nullptr || object_by_extruder.support->empty()))
+                continue;
+
+            print_objects.push_back(print.get_object(obj_idx));
+        }
+
+        std::vector<const PrintInstance*> new_ordering = chain_print_object_instances(print_objects, &wt_pos);
+        std::reverse(new_ordering.begin(), new_ordering.end());
+        return sort_print_object_instances(objects_by_extruder, layers, &new_ordering, single_object_instance_idx);
+    };
+
     // Trolli Slicer: the marks that let the printer leave out a single object. They are written with the next travel. The passes
     // of a gradient need them as well: without them the walls of a cancelled object go on printing.
     const auto set_object_start_label = [&](const InstanceToPrint& instance_to_print) {
@@ -6818,7 +6845,10 @@ LayerResult GCode::process_layer(const Print& print,
                     clear_print_z = std::max(clear_print_z, region.surface.z0 + region.surface.height);
         return clear_print_z;
     };
-    auto emit_local_z_pass_for_extruder = [&](const LocalZPassRef& pass_ref, unsigned int local_extruder_id) {
+    using InstanceKey = std::pair<const PrintObject*, size_t>;
+    // Trolli Slicer: `wanted` picks the object copies, nullptr for all of them.
+    auto emit_local_z_pass_for_extruder = [&](const LocalZPassRef& pass_ref, unsigned int local_extruder_id,
+                                              const std::function<bool(const InstanceKey&)>& wanted = nullptr) {
         assert(pass_ref.bucket != nullptr && pass_ref.bucket->plan != nullptr);
         auto by_extruder_it = pass_ref.bucket->by_extruder.find(local_extruder_id);
         if (by_extruder_it == pass_ref.bucket->by_extruder.end())
@@ -6826,6 +6856,14 @@ LayerResult GCode::process_layer(const Print& print,
 
         std::vector<ObjectByExtruder>& objects_by_extruder = by_extruder_it->second;
         if (objects_by_extruder.empty())
+            return;
+
+        std::vector<InstanceToPrint> instances_to_print;
+        for (const InstanceToPrint& instance_to_print : order_instances(objects_by_extruder))
+            if (!instance_to_print.object_by_extruder.islands.empty() &&
+                (!wanted || wanted(InstanceKey(&instance_to_print.print_object, instance_to_print.instance_id))))
+                instances_to_print.push_back(instance_to_print);
+        if (instances_to_print.empty())
             return;
 
         const SubLayerPlan& pass_plan = *pass_ref.bucket->plan;
@@ -6874,9 +6912,6 @@ LayerResult GCode::process_layer(const Print& print,
                                        << " observed_z_after_toolchange=" << m_writer.get_position().z();
             m_writer.travel_to_z(gcode, pass_z, "Local-Z pass z restore");
         }
-        std::vector<InstanceToPrint> instances_to_print =
-            sort_print_object_instances(objects_by_extruder, layers, ordering, single_object_instance_idx);
-
         m_local_z_gradient = gradient ? &*gradient : nullptr;
         // an exception must not leave a pointer to the local pass behind
         ScopeGuard reset_gradient([this]() { m_local_z_gradient = nullptr; });
@@ -7207,6 +7242,19 @@ LayerResult GCode::process_layer(const Print& print,
                                             pass_states[scheduled_phase.pass_state_indices.front()].pass_ref->bucket->plan->print_z);
                     if (first_layer)
                         emit_brims(scheduled_phase.extruder_id); // before the walls it holds
+                    // Trolli Slicer: the infill round starts with the tool of the last phase. Let its walls wait too, then this tool
+                    // goes to every object once instead of twice. All that has to print before them is done.
+                    if (!first_layer && &scheduled_phase == &scheduled_phases.back() &&
+                        std::find(layer_tools.extruders.begin(), layer_tools.extruders.end(), scheduled_phase.extruder_id) != layer_tools.extruders.end() &&
+                        std::all_of(scheduled_phase.pass_state_indices.begin(), scheduled_phase.pass_state_indices.end(),
+                                    [&pass_states](size_t idx) { return pass_states[idx].pass_ref->bucket->plan->gradient; })) {
+                        std::vector<LocalZPassRef> waiting;
+                        for (size_t pass_state_idx : scheduled_phase.pass_state_indices)
+                            waiting.push_back(*pass_states[pass_state_idx].pass_ref);
+                        std::vector<LocalZPassRef>& round = local_z_infill_round[scheduled_phase.extruder_id];
+                        round.insert(round.begin(), waiting.begin(), waiting.end());
+                        continue;
+                    }
                     for (size_t pass_state_idx : scheduled_phase.pass_state_indices)
                         emit_local_z_pass_for_extruder(*pass_states[pass_state_idx].pass_ref, scheduled_phase.extruder_id);
                 }
@@ -7278,47 +7326,32 @@ LayerResult GCode::process_layer(const Print& print,
 
         emit_brims(extruder_id);
 
-        // Trolli Slicer: the walls that waited for the infill of this filament
-        if (const auto waiting = local_z_infill_round.find(extruder_id); waiting != local_z_infill_round.end()) {
+        // Trolli Slicer: the walls that waited for the infill of this filament. They print object by object together with it: every
+        // trip from object to object can leave a string on the outside.
+        const auto emit_waiting_walls = [&](const std::function<bool(const InstanceKey&)>& wanted) {
+            const auto waiting = local_z_infill_round.find(extruder_id);
+            if (waiting == local_z_infill_round.end())
+                return;
             for (const LocalZPassRef& pass_ref : waiting->second)
-                emit_local_z_pass_for_extruder(pass_ref, extruder_id);
+                emit_local_z_pass_for_extruder(pass_ref, extruder_id, wanted);
             if (std::abs(m_writer.get_position().z() - nominal_layer_z) > EPSILON) {
                 gcode += this->retract(false, false, LiftType::NormalLift);
                 m_writer.travel_to_z(gcode, nominal_layer_z, "Local-Z return to nominal layer");
             }
-        }
+        };
 
         auto objects_by_extruder_it = by_extruder.find(extruder_id);
-        if (objects_by_extruder_it == by_extruder.end())
+        if (objects_by_extruder_it == by_extruder.end()) {
+            emit_waiting_walls(nullptr);
             continue;
-
-        // BBS: ordering instances by extruder
-        std::vector<InstanceToPrint> instances_to_print;
-        bool                         has_prime_tower = print.config().enable_prime_tower && print.extruders().size() > 1 &&
-                               ((print.config().print_sequence == PrintSequence::ByLayer &&
-                                 print.config().print_order == PrintOrder::Default) ||
-                                (print.config().print_sequence == PrintSequence::ByObject && print.objects().size() == 1));
-        if (has_prime_tower) {
-            int   plate_idx = print.get_plate_index();
-            Point wt_pos(print.config().wipe_tower_x.get_at(plate_idx), print.config().wipe_tower_y.get_at(plate_idx));
-
-            std::vector<GCode::ObjectByExtruder>& objects_by_extruder = objects_by_extruder_it->second;
-            std::vector<const PrintObject*>       print_objects;
-            for (int obj_idx = 0; obj_idx < objects_by_extruder.size(); obj_idx++) {
-                auto& object_by_extruder = objects_by_extruder[obj_idx];
-                if (object_by_extruder.islands.empty() && (object_by_extruder.support == nullptr || object_by_extruder.support->empty()))
-                    continue;
-
-                print_objects.push_back(print.get_object(obj_idx));
-            }
-
-            std::vector<const PrintInstance*> new_ordering = chain_print_object_instances(print_objects, &wt_pos);
-            std::reverse(new_ordering.begin(), new_ordering.end());
-            instances_to_print = sort_print_object_instances(objects_by_extruder_it->second, layers, &new_ordering,
-                                                             single_object_instance_idx);
-        } else {
-            instances_to_print = sort_print_object_instances(objects_by_extruder_it->second, layers, ordering, single_object_instance_idx);
         }
+
+        std::vector<InstanceToPrint> instances_to_print = order_instances(objects_by_extruder_it->second);
+        std::set<InstanceKey>        instances_with_infill;
+        for (const InstanceToPrint& instance_to_print : instances_to_print)
+            instances_with_infill.emplace(&instance_to_print.print_object, instance_to_print.instance_id);
+        // those that print nothing else in this filament
+        emit_waiting_walls([&instances_with_infill](const InstanceKey& key) { return instances_with_infill.count(key) == 0; });
 
         // BBS
         if (print.config().skirt_type == stPerObject && print.config().print_sequence == PrintSequence::ByObject &&
@@ -7359,6 +7392,10 @@ LayerResult GCode::process_layer(const Print& print,
                 gcode += "; PURGING FINISHED\n";
 
             for (InstanceToPrint& instance_to_print : instances_to_print) {
+                if (instances_with_infill.erase(InstanceKey(&instance_to_print.print_object, instance_to_print.instance_id)) > 0)
+                    emit_waiting_walls([&instance_to_print](const InstanceKey& key) {
+                        return key.first == &instance_to_print.print_object && key.second == instance_to_print.instance_id;
+                    });
                 const bool extruder_prints_object = !instance_to_print.object_by_extruder.islands.empty() ||
                     (instance_to_print.object_by_extruder.support != nullptr &&
                      !instance_to_print.object_by_extruder.support->empty());
@@ -9458,14 +9495,6 @@ void GCode::travel_to(GCodeString &gcode, const Point& point, ExtrusionRole role
     } else {
         // Reset the wipe path when traveling, so one would not wipe along an old path.
         m_wipe.reset_path();
-        // Trolli Slicer: "Reduce infill retraction" skips the retraction inside the infill. The infill of a gradient is cut into
-        // pieces of the different filaments, thousands of jumps that all leave a string. Pull the filament back for them, but
-        // without a lift and a wipe, which would take most of the time.
-        if (is_infill(role) && m_layer != nullptr && m_layer->object() != nullptr && m_layer->object()->has_gradient_filaments() &&
-            travel.length() > scale_(3.)) {
-            gcode += m_writer.retract();
-            gcode += m_writer.reset_e();
-        }
         // if (m_config.reduce_crossing_wall) {
         //     // If in the previous call of m_avoid_crossing_perimeters.travel_to was use_external_mp_once set to true restore this value
         //     for next call. if (used_external_mp_once) m_avoid_crossing_perimeters.use_external_mp_once(); travel =
