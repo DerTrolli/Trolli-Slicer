@@ -96,6 +96,7 @@ struct SubLayerPlan
     std::vector<ExPolygons> painted_masks_by_extruder;
     std::vector<ExPolygons> fixed_painted_masks_by_extruder;
     ExPolygons              base_masks;
+    bool                              gradient { false };       // Trolli Slicer: a pass of height gradients, walls only
     std::vector<LocalZGradientRegion> gradient_regions; // empty unless the pass height varies
     bool                              gradient_lower { false }; // then: the pass that prints first, up to the changing height
 };
@@ -479,11 +480,19 @@ public:
         m_local_z_intervals.clear();
         m_local_z_sublayer_plan.clear();
         m_gradient_filaments.clear();
+        m_gradient_courses.clear();
     }
-    // Trolli Slicer: what a gradient prints with where a layer is not split into two passes: the first layer, infill, top
-    // and bottom faces. For every gradient filament id the physical filament (both 1-based) of each layer, by print_z.
+    // Trolli Slicer: what a gradient prints with where a layer is not split into two passes: the walls of the first layer and
+    // the infill inside. For every gradient filament id the physical filament (both 1-based) of each layer, by print_z.
     using GradientFilaments = std::map<unsigned int, std::vector<std::pair<double, unsigned int>>>;
-    void         set_gradient_filaments(GradientFilaments filaments) { m_gradient_filaments = std::move(filaments); }
+    // The gradients themselves by filament id, in the coordinates of the slices: for the top and bottom faces.
+    using GradientCourses = std::map<unsigned int, MixedGradient::GradientCourse>;
+    void         set_gradient_filaments(GradientFilaments filaments, GradientCourses courses)
+    {
+        m_gradient_filaments = std::move(filaments);
+        m_gradient_courses   = std::move(courses);
+    }
+    const GradientCourses& gradient_courses() const { return m_gradient_courses; }
     bool         has_gradient_filaments() const { return !m_gradient_filaments.empty(); }
     // 0 if this object has no such gradient
     unsigned int gradient_filament(unsigned int filament_id, double print_z) const
@@ -645,6 +654,7 @@ private:
     std::vector<LocalZInterval>             m_local_z_intervals;
     std::vector<SubLayerPlan>               m_local_z_sublayer_plan;
     GradientFilaments                       m_gradient_filaments;
+    GradientCourses                         m_gradient_courses;
     // BBS
     std::shared_ptr<TreeSupportData>        m_tree_support_preview_cache;
 

@@ -1,7 +1,9 @@
 #include <assert.h>
 #include "AABBTreeLines.hpp"
 #include <stdio.h>
+#include <map>
 #include <memory>
+#include <optional>
 
 #include "../ClipperUtils.hpp"
 #include "../Geometry.hpp"
@@ -1173,6 +1175,107 @@ void export_group_fills_to_svg(const char *path, const std::vector<SurfaceFill> 
 }
 #endif
 
+// Trolli Slicer: the lines of a top or bottom face in a colour gradient, sorted by the filament each of them prints in. A line
+// that runs along the gradient changes its filament on the way. Returns one collection per filament.
+static ExtrusionEntitiesPtr split_gradient_face(const ExtrusionEntityCollection &face, const MixedGradient::GradientCourse &course, double z, double shortest)
+{
+    std::map<unsigned int, ExtrusionEntityCollection*> parts;
+    const auto part = [&parts, &face](unsigned int filament) -> ExtrusionEntityCollection& {
+        ExtrusionEntityCollection *&collection = parts[filament];
+        if (collection == nullptr) {
+            collection                    = new ExtrusionEntityCollection();
+            collection->no_sort           = face.no_sort;
+            collection->filament_override = filament;
+        }
+        return *collection;
+    };
+    const auto s_at = [&course, z](const Vec2d &p) { return course.s_at(p.x(), p.y(), z); };
+
+    long counter = 0; // for lines without a direction of their own
+    for (const ExtrusionEntity *entity : face.entities) {
+        const auto  *path      = dynamic_cast<const ExtrusionPath*>(entity);
+        const double threshold = MixedGradient::line_threshold(counter++);
+        if (path == nullptr || path->polyline.points.size() < 2) {
+            if (entity->is_collection() && static_cast<const ExtrusionEntityCollection*>(entity)->empty())
+                continue;
+            part(MixedGradient::cut_at(course, s_at(unscale(entity->first_point())), 1., MixedGradient::PassLimits(), threshold).upper).append(*entity);
+            continue;
+        }
+        const Points &points  = path->polyline.points;
+        const double  spacing = std::max(0.05, double(path->width) - double(path->height) * (1. - 0.25 * M_PI));
+        // Parallel lines are counted across their direction, so that the pieces of a line that a hole interrupts match.
+        // Short stretches, as the links between two lines, stay in the filament they come from.
+        const auto line_of = [spacing](const Vec2d &a, const Vec2d &b) -> std::optional<long> {
+            Vec2d        d      = b - a;
+            const double length = d.norm();
+            if (length < 4. * spacing)
+                return {};
+            d /= length;
+            if (d.x() < -1e-3 || (std::abs(d.x()) <= 1e-3 && d.y() < 0.))
+                d = -d;
+            return std::lround((d.x() * a.y() - d.y() * a.x()) / spacing);
+        };
+        unsigned int filament = 0;
+        Polyline     line;
+        const auto   flush = [&]() {
+            if (line.points.size() > 1)
+                part(filament).append(ExtrusionPath(std::move(line), *path));
+            line = Polyline();
+        };
+        for (size_t i = 1; i < points.size(); ++i) {
+            const Vec2d a = unscale(points[i - 1]), b = unscale(points[i]);
+            const std::optional<long> number = line_of(a, b);
+            std::vector<MixedGradient::LinePiece> pieces;
+            if (!number && filament > 0 && points.size() > 2)
+                pieces.push_back({1., filament});
+            else
+                pieces = MixedGradient::cut_line(course, s_at(a), s_at(b), (b - a).norm(),
+                                                 number ? MixedGradient::line_threshold(*number) : threshold, shortest);
+            for (const MixedGradient::LinePiece &piece : pieces) {
+                if (piece.filament != filament) {
+                    const Point here = line.points.empty() ? points[i - 1] : line.points.back();
+                    flush();
+                    filament = piece.filament;
+                    line.points.emplace_back(here);
+                }
+                const Point end = piece.end >= 1. ? points[i] : Point(scaled<coord_t>(Vec2d(a + piece.end * (b - a))));
+                if (end != line.points.back())
+                    line.points.emplace_back(end);
+            }
+        }
+        flush();
+    }
+
+    ExtrusionEntitiesPtr out;
+    for (const auto &[filament, collection] : parts)
+        out.emplace_back(collection);
+    return out;
+}
+
+// Of a layer that prints in two passes only the upper one could be seen on a top face, and inner infill is not worth the
+// second pass. So infill is never split in height, and these faces mix their lines.
+static void mix_gradient_faces(const Layer &layer, LayerRegion &region)
+{
+    const PrintObject::GradientCourses &courses = layer.object()->gradient_courses();
+    const auto                          it      = courses.find((unsigned int) std::max(0, region.region().config().solid_infill_filament.value));
+    if (it == courses.end())
+        return;
+    // short lines hold worse on the bed
+    const double         shortest = layer.id() == 0 ? 3. : 1.;
+    ExtrusionEntitiesPtr entities;
+    for (ExtrusionEntity *entity : region.fills.entities) {
+        const auto         *face = dynamic_cast<const ExtrusionEntityCollection*>(entity);
+        const ExtrusionRole role = face == nullptr || face->empty() ? erNone : face->entities.front()->role();
+        if (role != erTopSolidInfill && role != erBottomSurface) {
+            entities.emplace_back(entity);
+            continue;
+        }
+        append(entities, split_gradient_face(*face, it->second, layer.slice_z, shortest));
+        delete entity;
+    }
+    region.fills.entities = std::move(entities);
+}
+
 // friend to Layer
 void Layer::make_fills(FillAdaptive::Octree* adaptive_fill_octree, FillAdaptive::Octree* support_fill_octree, FillLightning::Generator* lightning_generator)
 {
@@ -1317,6 +1420,10 @@ void Layer::make_fills(FillAdaptive::Octree* adaptive_fill_octree, FillAdaptive:
 				m_regions[surface_fill.region_id]->fills.entities);
 		}
     }
+
+    if (!this->object()->gradient_courses().empty())
+        for (LayerRegion *layerm : m_regions)
+            mix_gradient_faces(*this, *layerm);
 
     // add thin fill regions
     // Unpacks the collection, creates multiple collections per path.

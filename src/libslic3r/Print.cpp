@@ -260,7 +260,7 @@ static std::vector<LocalZWipeTowerToolchange> collect_local_z_wipe_tower_toolcha
                 const ExPolygons &pass_masks = compensated_masks_by_extruder[extruder_id];
                 if (pass_masks.empty())
                     continue;
-                if (layer_has_local_z_extrusions(*layer_to_print.object_layer, pass_masks, local_z_infill_enabled))
+                if (layer_has_local_z_extrusions(*layer_to_print.object_layer, pass_masks, local_z_infill_enabled && !plan.gradient))
                     pass_ref.extruders.push_back(unsigned(extruder_id));
             }
 
@@ -2347,6 +2347,7 @@ void  PrintObject::copy_layers_from_shared_object()
         if (has_gradient_filaments() || m_shared_object->has_gradient_filaments()) {
             set_local_z_plan(m_shared_object->m_local_z_intervals, m_shared_object->m_local_z_sublayer_plan);
             m_gradient_filaments = m_shared_object->m_gradient_filaments;
+            m_gradient_courses   = m_shared_object->m_gradient_courses;
         }
     }
 }

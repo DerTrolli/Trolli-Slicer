@@ -339,6 +339,52 @@ TEST_CASE("Tilted layers: the strips are what each place would print alone", "[M
     REQUIRE(MixedGradient::cut_layer(course, 1., 1., 0.2, MixedGradient::PassLimits(0.2, 0.04, 0.16), 0.5).empty());
 }
 
+TEST_CASE("Top and bottom faces: as many lines have a filament as its share is", "[MixedGradient]")
+{
+    for (int colours = 2; colours <= 4; ++colours)
+        for (const bool circular : {false, true}) {
+            const MixedGradient::GradientCourse course = make_course(colours, 20., circular, circular);
+            const double lo = circular ? -1.3 : 0., hi = double(course.segments()) + (circular ? 2.7 : 0.);
+            // 100 lines next to each other, there and back
+            std::vector<std::vector<MixedGradient::LinePiece>> lines;
+            for (long line = -50; line < 50; ++line) {
+                const bool back = line % 2 != 0;
+                lines.emplace_back(MixedGradient::cut_line(course, back ? hi : lo, back ? lo : hi, 60., MixedGradient::line_threshold(line), 1.));
+                double before = 0.;
+                for (const MixedGradient::LinePiece &piece : lines.back()) {
+                    REQUIRE(piece.filament >= 1);
+                    REQUIRE((piece.end - before) * 60. >= 1. - 1e-6);
+                    before = piece.end;
+                }
+                REQUIRE(before == 1.);
+            }
+            for (double t = 0.005; t < 1.; t += 0.01) {
+                const double          s    = lo + t * (hi - lo);
+                const long            k    = course.segment_at(s);
+                std::map<unsigned int, double> found;
+                for (size_t i = 0; i < lines.size(); ++i) {
+                    const double at = i % 2 != 0 ? 1. - t : t; // line -50 runs forwards
+                    for (const MixedGradient::LinePiece &piece : lines[i])
+                        if (at <= piece.end) {
+                            found[piece.filament] += 0.01;
+                            break;
+                        }
+                }
+                REQUIRE(std::abs(found[course.to(k)] - course.share_to(s, k)) < 0.07);
+                REQUIRE(std::abs(found[course.to(k)] + found[course.from(k)] - 1.) < 0.07);
+            }
+        }
+    // across the gradient a line has one filament
+    const MixedGradient::GradientCourse course = make_course(2, 20., false, false);
+    int second = 0;
+    for (long line = 0; line < 1000; ++line) {
+        const auto pieces = MixedGradient::cut_line(course, 0.3, 0.3, 30., MixedGradient::line_threshold(line), 1.);
+        REQUIRE(pieces.size() == 1);
+        second += pieces.front().filament == course.to(0) ? 1 : 0;
+    }
+    REQUIRE(std::abs(second - 300) <= 3);
+}
+
 TEST_CASE("Gradient lock: directions survive writing and reading", "[MixedGradient]")
 {
     REQUIRE(MixedGradient::parse_anchors("").empty());

@@ -325,6 +325,8 @@ unsigned int LayerTools::extruder(const ExtrusionEntityCollection &extrusions, c
 	assert(region.config().wall_filament.value > 0);
 	assert(region.config().sparse_infill_filament.value > 0);
 	assert(region.config().solid_infill_filament.value > 0);
+    if (this->extruder_override == 0 && extrusions.filament_override > 0)
+        return extrusions.filament_override - 1;
     if (extrusions.has_infill()) {
         const ExtrusionRole role = extrusions.entities.empty() ? erNone : extrusions.entities.front()->role();
         if (internal_solid_infill_uses_sparse_filament(region, role))
@@ -830,7 +832,11 @@ void ToolOrdering::collect_extruders(const PrintObject &object, const std::vecto
                 // fill represents infill extrusions of a single island.
                 const auto *fill = dynamic_cast<const ExtrusionEntityCollection*>(ee);
                 ExtrusionRole role = fill->entities.empty() ? erNone : fill->entities.front()->role();
-                if (internal_solid_infill_uses_sparse_filament(region, role))
+                if (extruder_override == 0 && fill->filament_override > 0) {
+                    // Trolli Slicer: one filament of a gradient on a top or bottom face
+                    layer_tools.extruders.emplace_back(fill->filament_override);
+                    layer_tools.has_object = true;
+                } else if (internal_solid_infill_uses_sparse_filament(region, role))
                     has_sparse_infill = true;
                 else if (is_solid_infill(role))
                     has_solid_infill = true;

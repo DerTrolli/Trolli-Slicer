@@ -4246,6 +4246,7 @@ static void add_gradient_passes(PrintObject                                     
     std::vector<LocalZInterval>    intervals;
     std::vector<SubLayerPlan>      plans;
     PrintObject::GradientFilaments whole_layer_filaments;
+    PrintObject::GradientCourses   printed_courses;
     size_t                         split_layers = 0, whole_layers = 0, tilted_layers = 0;
     intervals.reserve(print_object.layer_count());
 
@@ -4290,6 +4291,7 @@ static void add_gradient_passes(PrintObject                                     
                 SubLayerPlan plan;
                 plan.layer_id       = layer_id;
                 plan.split_interval = true;
+                plan.gradient       = true;
                 plan.z_lo           = from;
                 plan.z_hi           = to;
                 plan.print_z        = to;
@@ -4354,6 +4356,7 @@ static void add_gradient_passes(PrintObject                                     
                 if (std::any_of(course.stops.begin(), course.stops.end(), [num_physical](unsigned int id) { return id == 0 || id > num_physical; }))
                     continue;
                 whole_layer_filaments[filament_ids[i]].emplace_back(layer.print_z, main);
+                printed_courses.emplace(filament_ids[i], course);
                 if (layer_id == 0 || area.empty() || layer.height <= EPSILON)
                     continue;
                 // Where the pass height would change too fast for the nozzle to follow, whole layers do the mixing.
@@ -4371,6 +4374,7 @@ static void add_gradient_passes(PrintObject                                     
             if (main_filament == 0 || main_filament > num_physical)
                 continue;
             whole_layer_filaments[filament_ids[i]].emplace_back(layer.print_z, main_filament);
+            printed_courses.emplace(filament_ids[i], course);
 
             // The first layer stays in one piece, as for every other mix: a pass of 0.04 mm would not stick to the bed.
             // It prints on the normal way, in the filament above.
@@ -4394,6 +4398,7 @@ static void add_gradient_passes(PrintObject                                     
                 const bool lower     = plan == &tilted_lower;
                 plan->layer_id       = layer_id;
                 plan->split_interval = true;
+                plan->gradient       = true;
                 plan->gradient_lower = lower;
                 plan->z_lo           = lower ? z_lo : middle;
                 plan->z_hi           = lower ? middle : layer.print_z;
@@ -4439,7 +4444,7 @@ static void add_gradient_passes(PrintObject                                     
     }
 
     print_object.set_local_z_plan(std::move(intervals), std::move(plans));
-    print_object.set_gradient_filaments(std::move(whole_layer_filaments));
+    print_object.set_gradient_filaments(std::move(whole_layer_filaments), std::move(printed_courses));
     export_local_z_plan_debug(print_object, min_pass, max_pass);
     BOOST_LOG_TRIVIAL(info) << "Gradient plan built"
                             << " object=" << (print_object.model_object() ? print_object.model_object()->name : std::string("<unknown>"))

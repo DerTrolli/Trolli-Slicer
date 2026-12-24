@@ -245,6 +245,56 @@ inline std::vector<Strip> cut_layer(const GradientCourse &course, double lo, dou
     return strips;
 }
 
+// ---- Top and bottom faces ------------------------------------------------------------------------------------------
+// Of two passes on top of each other only the upper one can be seen from above. So these faces mix side by side: every line
+// of the infill has full height and one filament at each place, and out of many lines as many have it as its share is.
+
+// Like layer_threshold(), for the lines next to each other; the number of a line may be negative.
+inline double line_threshold(long line)
+{
+    const double x = double(line + 1) * 0.6180339887498949;
+    return x - std::floor(x);
+}
+
+struct LinePiece
+{
+    double       end      = 1.; // as a part of the line; it starts where the piece before it ends
+    unsigned int filament = 0;
+};
+
+// Where a straight line from s0 to s1 changes its filament. Pieces shorter than `shortest` (mm) go to their neighbour.
+inline std::vector<LinePiece> cut_line(const GradientCourse &course, double s0, double s1, double length, double threshold, double shortest)
+{
+    std::vector<LinePiece> pieces;
+    if (!course.valid() || !std::isfinite(s0) || !std::isfinite(s1))
+        return pieces;
+    if (std::abs(s1 - s0) < 1e-6) {
+        pieces.push_back({1., cut_at(course, 0.5 * (s0 + s1), 1., PassLimits(), threshold).upper});
+        return pieces;
+    }
+    std::vector<Strip> strips = cut_layer(course, std::min(s0, s1), std::max(s0, s1), 1., PassLimits(), threshold);
+    if (s0 > s1)
+        std::reverse(strips.begin(), strips.end());
+    double start = 0.; // of the last piece
+    for (const Strip &strip : strips) {
+        const double from = pieces.empty() ? 0. : pieces.back().end;
+        const double end  = ((s0 > s1 ? strip.from : strip.to) - s0) / (s1 - s0);
+        if (pieces.empty()) {
+            pieces.push_back({end, strip.cut.upper});
+        } else if (pieces.back().filament == strip.cut.upper || (end - from) * length < shortest) {
+            pieces.back().end = end;
+        } else if ((from - start) * length < shortest) { // only the very first one can be that short
+            pieces.back() = {end, strip.cut.upper};
+        } else {
+            start = from;
+            pieces.push_back({end, strip.cut.upper});
+        }
+    }
+    if (!pieces.empty())
+        pieces.back().end = 1.;
+    return pieces;
+}
+
 // ---- Gradient locked to the model ---------------------------------------------------------------------------------
 // The lock is one direction per gradient filament, in the coordinates of the mesh of a part: "up" as it was when the
 // gradient was first painted there or assigned. It is stored next to the paint as "id:x,y,z;id:x,y,z".

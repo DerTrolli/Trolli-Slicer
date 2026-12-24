@@ -5885,6 +5885,8 @@ LayerResult GCode::process_layer(const Print& print,
         if (entity_type == GCode::ObjectByExtruder::Island::Region::INFILL) {
             if (layer_tools.extruder_override != 0)
                 return layer_tools.extruder_override;
+            if (entities.filament_override != 0)
+                return entities.filament_override;
             const ExtrusionRole role = entities.entities.empty() ? erNone : entities.entities.front()->role();
             if (role == erSolidInfill && std::abs(region.config().sparse_infill_density.value - 100.) < EPSILON)
                 return unsigned(region.config().sparse_infill_filament.value);
@@ -5899,6 +5901,8 @@ LayerResult GCode::process_layer(const Print& print,
                                                  const ExtrusionEntityCollection&                    entities,
                                                  const PrintRegion&                                  region) -> int {
         if (entity_type == GCode::ObjectByExtruder::Island::Region::INFILL) {
+            if (layer_tools.extruder_override == 0 && entities.filament_override != 0)
+                return int(entities.filament_override) - 1;
             const ExtrusionRole role = entities.entities.empty() ? erNone : entities.entities.front()->role();
             if (role == erSolidInfill && std::abs(region.config().sparse_infill_density.value - 100.) < EPSILON)
                 return int(layer_tools.sparse_infill_filament(region));
@@ -5970,6 +5974,9 @@ LayerResult GCode::process_layer(const Print& print,
         ExPolygons              raw_mixed_masks_union;
         ExPolygons              mixed_masks_union;
         ExPolygons              mixed_masks_union_for_base_exclude;
+        // Trolli Slicer: the same without height gradients, whose infill is never split
+        bool                    has_gradient { false };
+        ExPolygons              infill_masks_union_for_base_exclude;
         size_t                  local_clipped_collections { 0 };
         size_t                  base_clipped_collections { 0 };
         size_t                  base_clip_leak_warnings { 0 };
@@ -6019,6 +6026,7 @@ LayerResult GCode::process_layer(const Print& print,
             size_t       raw_mask_polygon_count              = 0;
             size_t       compensated_mask_polygon_count      = 0;
             ExPolygons   raw_mixed_masks_union;
+            ExPolygons   raw_infill_masks_union;
             for (size_t plan_idx = first_idx; plan_idx < end_idx; ++plan_idx) {
                 const SubLayerPlan& plan = plans[plan_idx];
                 if (!plan.split_interval)
@@ -6053,6 +6061,12 @@ LayerResult GCode::process_layer(const Print& print,
                         append(raw_mixed_masks_union, mixed_raw_masks);
                     if (!fixed_raw_masks.empty())
                         append(raw_mixed_masks_union, fixed_raw_masks);
+                    if (plan.gradient) {
+                        ctx.has_gradient = true;
+                    } else if (local_z_infill_enabled) {
+                        append(raw_infill_masks_union, mixed_raw_masks);
+                        append(raw_infill_masks_union, fixed_raw_masks);
+                    }
 
                     ExPolygons compensated;
                     if (!mixed_raw_masks.empty()) {
@@ -6100,6 +6114,9 @@ LayerResult GCode::process_layer(const Print& print,
                 ctx.mixed_masks_union_for_base_exclude =
                     local_z_compensate_masks(base_exclude_source, local_z_base_mask_expand, true);
             }
+            if (ctx.has_gradient && !raw_infill_masks_union.empty())
+                ctx.infill_masks_union_for_base_exclude =
+                    local_z_compensate_masks(union_ex(raw_infill_masks_union), local_z_base_mask_expand, true);
             if (ctx.pass_buckets.empty() || ctx.mixed_masks_union.empty()) {
                 ctx.enabled = false;
                 if (local_z_rejected_context_logs < 50) {
@@ -6335,10 +6352,14 @@ LayerResult GCode::process_layer(const Print& print,
                         const ExtrusionEntityCollection* filtered_extrusions = extrusions;
                         const bool local_z_entity_enabled =
                             entity_type == ObjectByExtruder::Island::Region::PERIMETERS ||
-                            (local_z_infill_enabled && entity_type == ObjectByExtruder::Island::Region::INFILL);
+                            (local_z_infill_enabled && entity_type == ObjectByExtruder::Island::Region::INFILL &&
+                             extrusions->filament_override == 0 &&
+                             (local_z_ctx == nullptr || !local_z_ctx->has_gradient || !local_z_ctx->infill_masks_union_for_base_exclude.empty()));
+                        const bool local_z_infill_beside_gradient =
+                            entity_type == ObjectByExtruder::Island::Region::INFILL && local_z_ctx != nullptr && local_z_ctx->has_gradient;
                         if (local_z_entity_enabled && local_z_ctx != nullptr && !local_z_ctx->mixed_masks_union.empty()) {
                             for (LocalZPassBucket& pass_bucket : local_z_ctx->pass_buckets) {
-                                if (pass_bucket.plan == nullptr)
+                                if (pass_bucket.plan == nullptr || (local_z_infill_beside_gradient && pass_bucket.plan->gradient))
                                     continue;
                                 for (size_t pass_extruder_id = 0; pass_extruder_id < pass_bucket.plan->painted_masks_by_extruder.size();
                                      ++pass_extruder_id) {
@@ -6389,6 +6410,7 @@ LayerResult GCode::process_layer(const Print& print,
                             }
 
                             const ExPolygons* base_exclude_masks =
+                                local_z_infill_beside_gradient                          ? &local_z_ctx->infill_masks_union_for_base_exclude :
                                 local_z_ctx->mixed_masks_union_for_base_exclude.empty() ? &local_z_ctx->mixed_masks_union
                                                                                         : &local_z_ctx->mixed_masks_union_for_base_exclude;
                             auto clipped_base = clip_extrusion_collection_for_local_z(*extrusions,
@@ -6401,6 +6423,7 @@ LayerResult GCode::process_layer(const Print& print,
                             const LocalZPathHeightStats base_height_stats = collect_local_z_path_height_stats(*clipped_base);
                             ++local_z_ctx->base_clipped_collections;
                             const ExPolygons &mixed_leak_ref =
+                                local_z_infill_beside_gradient ? local_z_ctx->infill_masks_union_for_base_exclude :
                                 !local_z_ctx->raw_mixed_masks_union.empty() ? local_z_ctx->raw_mixed_masks_union : local_z_ctx->mixed_masks_union;
                             if (local_z_ctx->base_clip_leak_warnings < 3 && !mixed_leak_ref.empty()) {
                                 Polylines clipped_base_lines = collect_local_z_polylines(*clipped_base);
