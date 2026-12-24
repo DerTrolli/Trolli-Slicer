@@ -19,6 +19,9 @@ Installed: 0.3.5 (steps 1 to 5 of the gradient plan, working Device page), slice
   - mixing window larger, resizable, remembers its size; drag filaments into order
   - second start hands the file to the open window (valid D-Bus name in `InstanceCheck.cpp`), `file://` addresses become paths (`FileUri.hpp`)
   - to test on the hidden screen, with the owner's slicer closed: all four tabs of the mixing window at the smallest and a large size, dragging up and down with 2 to 6 filaments, reopening at the last size, double click on a project with the slicer closed and open (file name with spaces)
+  - walls do not stop where the filament stays the same, uncut loops stay loops: slicing is tested (`trolli/tools/slicecheck/`); after the build slice the cubes and the Benchy once more with `compare.py` and `cells.py`, look at the preview, then print one cube with 0.3.5 and one with the new version side by side
+  - if marks stay at real colour borders: first check the XY offset of the tool heads, the slicer cannot correct that; then think about shorter or staggered line ends
+- [ ] Prime tower: `filament_minimal_purge_on_wipe_tower` (15) is the lower limit, a smaller prime volume alone does nothing below it, and tool change ramming adds 5 mm3. Measured on the four Benchys: 42 g -> 22 g with both at 10 and ramming off, 12 g with both at 5. Waits for the owner's print
 - [ ] Slicing from the command line drops the prime tower when a plate only uses one gradient (it counts as one filament: `disable_wipe_tower_after_mapping` in `src/Snapmaker_Orca.cpp`). The program window does it right.
 
 ### 0.2.0: still open
