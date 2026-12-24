@@ -5207,6 +5207,38 @@ void PrintConfigDef::init_fff_params()
     def->mode = comAdvanced;
     def->set_default_value(new ConfigOptionInt(1));
 
+    // Trolli Slicer
+    def = this->add("color_core", coBool);
+    def->label = L("Solid color core (experimental)");
+    def->category = L("Extruders");
+    def->tooltip = L("Print the inside of the model in one filament, for example an opaque white. Then no other color shines through the walls. "
+                     "The walls and the faces at the top and bottom keep their colors.\n\n"
+                     "White keeps the colors bright, black makes them darker. The core needs one more filament change on most layers.");
+    def->mode = comSimple;
+    def->set_default_value(new ConfigOptionBool(false));
+
+    def = this->add("color_core_filament", coInt);
+    def->gui_type = ConfigOptionDef::GUIType::i_enum_open;
+    def->label = L("Core filament");
+    def->category = L("Extruders");
+    def->tooltip = L("The filament of the core. It should let as little light through as possible (low transmission distance).");
+    def->min = 1;
+    def->mode = comSimple;
+    def->set_default_value(new ConfigOptionInt(1));
+
+    def = this->add("color_core_layers", coInt);
+    def->label = L("Colored layers above the core");
+    def->category = L("Extruders");
+    def->sidetext = L("layers");
+    def->tooltip = L("How many layers of a top or bottom face keep the color of the model before the core begins. "
+                     "0 = automatic: as many as the color needs to hide the core, from the transmission distance of the filament. "
+                     "The core never replaces a face itself. It only takes the place of solid layers and infill, "
+                     "so for more colored layers the model also needs enough solid top and bottom layers.");
+    def->min = 0;
+    def->max = 50;
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionInt(0));
+
     def = this->add("internal_solid_infill_line_width", coFloatOrPercent);
     def->label = L("Internal solid infill");
     def->category = L("Quality");

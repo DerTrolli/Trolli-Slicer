@@ -974,6 +974,8 @@ public:
     MixedFilamentManager&       mixed_filament_manager()       { return m_mixed_filament_mgr; }
     // Trolli Slicer: transmission distance (mm) of each filament that is in a color gradient, 0 if it is not known.
     const std::vector<double>&  gradient_transmission_distances() const { return m_gradient_transmission_distances; }
+    // Trolli Slicer: the same of all filaments, for the color core
+    const std::vector<double>&  transmission_distances() const { return m_transmission_distances; }
     ConstPrintObjectPtrsAdaptor objects() const { return ConstPrintObjectPtrsAdaptor(&m_objects); }
     PrintObject*                get_object(size_t idx) { return const_cast<PrintObject*>(m_objects[idx]); }
     const PrintObject*          get_object(size_t idx) const { return m_objects[idx]; }
@@ -1111,6 +1113,7 @@ private:
     PrintRegionConfig                       m_default_region_config;
     MixedFilamentManager                    m_mixed_filament_mgr;
     std::vector<double>                     m_gradient_transmission_distances;
+    std::vector<double>                     m_transmission_distances;
     PrintObjectPtrs                         m_objects;
     PrintRegionPtrs                         m_print_regions;
     

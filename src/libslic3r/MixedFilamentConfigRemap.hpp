@@ -15,6 +15,7 @@ inline const std::vector<std::string> &mixed_filament_feature_keys()
         "wall_filament",
         "sparse_infill_filament",
         "solid_infill_filament",
+        "color_core_filament",
         "support_filament",
         "support_interface_filament",
     };

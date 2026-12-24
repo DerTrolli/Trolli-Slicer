@@ -1473,6 +1473,19 @@ Print::ApplyStatus Print::apply(const Model &model, DynamicPrintConfig new_full_
                 update_apply_status(object->invalidate_step(posSlice));
         m_gradient_transmission_distances = std::move(distances);
     }
+    std::vector<double> all_distances(num_extruders, 0.);
+    for (size_t i = 0; i < num_extruders; ++i)
+        all_distances[i] = filament_td(new_full_config, i);
+    if (all_distances != m_transmission_distances) {
+        // The number of colored layers over a color core follows from them.
+        for (PrintObject *object : m_objects)
+            for (size_t i = 0; i < object->num_printing_regions(); ++i)
+                if (object->printing_region(i).config().color_core.value) {
+                    update_apply_status(object->invalidate_step(posInfill));
+                    break;
+                }
+        m_transmission_distances = std::move(all_distances);
+    }
     size_t mixed_custom_count = 0;
     for (const auto &mf : m_mixed_filament_mgr.mixed_filaments())
         if (mf.custom)

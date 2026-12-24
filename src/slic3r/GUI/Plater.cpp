@@ -447,6 +447,19 @@ static bool model_object_is_on_plate(PartPlate* plate, size_t obj_idx, const Mod
     return false;
 }
 
+// Trolli Slicer: the filament of the color core, if it is on
+template<class ConfigLike>
+static void collect_color_core_slot(const ConfigLike &config, const DynamicPrintConfig *global, int num_filaments, std::set<int> &used_slots_0_based)
+{
+    const auto value = [&config, global](const char *key) -> const ConfigOption* {
+        const ConfigOption *option = config.option(key);
+        return option != nullptr || global == nullptr ? option : global->option(key);
+    };
+    const ConfigOption *on = value("color_core"), *filament = value("color_core_filament");
+    if (on != nullptr && filament != nullptr && on->getBool() && filament->getInt() >= 1 && filament->getInt() <= num_filaments)
+        used_slots_0_based.insert(filament->getInt() - 1);
+}
+
 static void collect_filament_slots_from_config(
     const DynamicPrintConfig& config,
     int num_filaments, std::set<int>& used_slots_0_based)
@@ -466,6 +479,7 @@ static void collect_filament_slots_from_config(
         if (option != nullptr && option->value >= 1 && option->value <= num_filaments)
             used_slots_0_based.insert(option->value - 1);
     }
+    collect_color_core_slot(config, nullptr, num_filaments, used_slots_0_based);
 
     // Primary filament (extruder)
     const ConfigOptionInt* extruder_option = config.option<ConfigOptionInt>("extruder");
@@ -503,6 +517,7 @@ static void collect_filament_slots_from_model_config(
                 used_slots_0_based.insert(val - 1);
         }
     }
+    collect_color_core_slot(config, &wxGetApp().preset_bundle->prints.get_edited_preset().config, num_filaments, used_slots_0_based);
 }
 
 /// \brief Collect the 0-based filament slots actually used by objects on the given plate.
@@ -2179,6 +2194,7 @@ Sidebar::Sidebar(Plater *parent)
     Choice::register_dynamic_list("wall_filament", &dynamic_filament_list_1_based);
     Choice::register_dynamic_list("sparse_infill_filament", &dynamic_filament_list_1_based);
     Choice::register_dynamic_list("solid_infill_filament", &dynamic_filament_list_1_based);
+    Choice::register_dynamic_list("color_core_filament", &dynamic_filament_list_1_based);
     Choice::register_dynamic_list("wipe_tower_filament", &dynamic_filament_list);
 
     p->scrolled = new wxPanel(this);
@@ -10827,7 +10843,7 @@ Plater::priv::priv(Plater *q, MainFrame *main_frame)
         "extruder_colour", "filament_colour", "material_colour", "printable_height", "printer_model", "printer_technology",
         // These values are necessary to construct SlicingParameters by the Canvas3D variable layer height editor.
         "layer_height", "initial_layer_print_height", "min_layer_height", "max_layer_height",
-        "brim_width", "wall_loops", "wall_filament", "sparse_infill_density", "sparse_infill_filament", "solid_infill_filament", "top_shell_layers",
+        "brim_width", "wall_loops", "wall_filament", "sparse_infill_density", "sparse_infill_filament", "solid_infill_filament", "color_core", "color_core_filament", "color_core_layers", "top_shell_layers",
         "enable_support", "support_filament", "support_interface_filament",
         "support_top_z_distance", "support_bottom_z_distance", "raft_layers",
         "wipe_tower_rotation_angle", "wipe_tower_cone_angle", "wipe_tower_extra_spacing", "wipe_tower_extra_flow", "local_z_wipe_tower_purge_lines", "wipe_tower_max_purge_speed",
@@ -24060,7 +24076,8 @@ void Plater::on_config_change(const DynamicPrintConfig &config)
         }
         // Orca: update when *_filament changed
         else if (opt_key == "support_interface_filament" || opt_key == "support_filament" || opt_key == "wall_filament" ||
-                 opt_key == "sparse_infill_filament" || opt_key == "solid_infill_filament") {
+                 opt_key == "sparse_infill_filament" || opt_key == "solid_infill_filament" || opt_key == "color_core" ||
+                 opt_key == "color_core_filament") {
             update_scheduled = true;
         }
     }

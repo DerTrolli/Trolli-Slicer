@@ -3010,6 +3010,11 @@ void TabPrint::build()
         optgroup->append_single_option_line("solid_infill_filament", "multimaterial_settings_filament_for_features#solid-infill");
         optgroup->append_single_option_line("wipe_tower_filament", "multimaterial_settings_filament_for_features#wipe-tower");
 
+        optgroup = page->new_optgroup(L("Color core"), L"param_filament_for_features");
+        optgroup->append_single_option_line("color_core");
+        optgroup->append_single_option_line("color_core_filament");
+        optgroup->append_single_option_line("color_core_layers");
+
         optgroup = page->new_optgroup(L("Ooze prevention"), L"param_ooze_prevention");
         optgroup->append_single_option_line("ooze_prevention", "multimaterial_settings_ooze_prevention");
         optgroup->append_single_option_line("standby_temperature_delta", "multimaterial_settings_ooze_prevention#temperature-variation");

@@ -1112,6 +1112,9 @@ bool PrintObject::invalidate_state_by_config_options(
             || opt_key == "bottom_shell_thickness"
             || opt_key == "top_shell_thickness"
             || opt_key == "minimum_sparse_infill_area"
+            || opt_key == "color_core"
+            || opt_key == "color_core_filament"
+            || opt_key == "color_core_layers"
             || opt_key == "sparse_infill_filament"
             || opt_key == "solid_infill_filament"
             || opt_key == "sparse_infill_line_width"
@@ -3365,7 +3368,9 @@ SlicingParameters PrintObject::slicing_parameters(const DynamicPrintConfig &full
 			for (const std::pair<const t_layer_height_range, ModelConfig> &range_and_config : model_object.layer_config_ranges)
 				if (range_and_config.second.has("wall_filament") ||
 					range_and_config.second.has("sparse_infill_filament") ||
-					range_and_config.second.has("solid_infill_filament"))
+					range_and_config.second.has("solid_infill_filament") ||
+					range_and_config.second.has("color_core") ||
+					range_and_config.second.has("color_core_filament"))
 					PrintRegion::collect_object_printing_extruders(
 						print_config,
 						region_config_from_model_volume(default_region_config, &range_and_config.second.get(), *model_volume, filament_extruders),
