@@ -5432,6 +5432,10 @@ GCodeString GCode::generate_skirt(const Print&                     print,
 {
     bool        first_layer = (layer.id() == 0 && abs(layer.bottom_z()) < EPSILON);
     GCodeString gcode(m_gcode_arena);
+    // Trolli Slicer: only the first filament of the layer prints the skirt, but the first call counts it as done. The layer may
+    // begin with another filament (the one that is loaded), and the skirt was missing then.
+    if (layer_tools.extruders.empty() || layer_tools.extruders.front() != extruder_id)
+        return gcode;
     // Extrude skirt at the print_z of the raft layers and normal object layers
     // not at the print_z of the interlaced support material layers.
     // Map from extruder ID to <begin, end> index of skirt loops to be extruded with that extruder.
