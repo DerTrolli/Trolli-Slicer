@@ -49,12 +49,12 @@ Security (four agents tried to break the program, others checked their findings;
 - Damaged project files with huge or false mix lists are cut to what the program itself can create.
 - No more contact with Bambu Lab at the start (error texts, printer list, plug-in, device number) and no log upload to Snapmaker.
 
-Tested (2026-12-24, builds 4 and 5; built and tested, not printed yet)
+Tested (2026-12-24, builds 4 and 6; built and tested, not printed yet)
 - 46 automatic tests. Eight projects sliced and replayed with a new G-code checker (`trolli/tools/tests/gcode/gcheck.cpp`), which compares every move with the plastic printed before it: no dips, no move through printed plastic, no cold or pulled-back printing. The six cubes: 182 dips with the original Snapmaker Orca 2.4.3, 97 with 0.3.7, 0 now. A model without gradients gives the same G-code as 0.3.8.
 - Ten upload cases against a simulated printer (broken, stalled, switched off, refused, cancelled, lost answer).
 - The whole program on a virtual screen with a copy of the owner's settings: hints for infill and for a bottom face, command question (refused: does not run, allowed: runs), adding, removing and deleting filaments and mixes, second starts, Home page, preferences, sending, Device tab.
 - Not tested: the real printer page in the Device tab, merging filaments with manual changes, "send all" twice in a row, an address that redirects.
-- Build 5 (fewer color changes, infill retraction, raft, object marks): six cubes 809 -> 541 color changes, tower 10.6 -> 7.2 m of filament, estimate 6 h 41 -> 5 h 48; every line of the cubes is the same as before, only the order differs. Jumps over 3 mm in the infill without a retraction: about 6,300 -> 0. Also sliced without a tower, with ironing, without infill, with one wall, and on a raft (with and without supports). 47 automatic tests. The window was not tested again: nothing in it changed since build 4.
+- Build 6 (fewer color changes, fewer trips, raft, object marks): six cubes 809 -> 541 color changes, trips through open air 5,465 -> 3,508 (original 2,283), tower 10.6 -> 7.2 m of filament, estimate 6 h 41 -> 5 h 32; every line of the cubes is the same as before, only the order differs. Also sliced without a tower, without infill, with one wall, and on a raft with supports. 47 automatic tests. The window was not tested again: nothing in it changed since build 4.
 
 Known
 - The infill of one filament can now print before the upper walls of the next one. Not seen in print yet: look for infill colour in the walls.
