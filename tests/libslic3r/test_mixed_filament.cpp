@@ -6890,7 +6890,7 @@ TEST_CASE("Filament renumbering switches a body inside off when its filament is 
     // filament 2 is deleted, 3 becomes 2, 4 becomes 3, the mix 5 becomes 4
     const std::vector<unsigned int> id_remap = {0, 1, 0, 2, 3, 4};
     const auto body = [](int filament) {
-        ModelConfigObject config;
+        ModelConfig config;
         config.set_key_value("color_core", new ConfigOptionBool(true));
         config.set_key_value("color_core_filament", new ConfigOptionInt(filament));
         return config;
