@@ -17,6 +17,13 @@ The internal compatibility version of the profiles and project files is still Sn
 
 **Installed versions (2026-12-24):** only 0.3.7 (branch `trolli`) is installed; the 0.3.6, 0.3.5, 0.3.4, 0.3.3, 0.3.2, 0.3.1, 0.3.0, 0.2.0 and 0.1.5 installer bundles are kept locally, so each can be put back.
 
+## 0.3.9 (colour mixing that knows how see-through a filament is; gradients on flat faces)
+
+New
+- Gradients know how see-through each filament is (transmission distance, TD). A more see-through one gets a larger share, so that the middle of a gradient looks like the middle: yellow (TD 9.5) over cyan (5.5) takes 63 % yellow instead of 50 %. This counts everywhere: walls, top, bottom and infill. The values for Snapmaker's Full Spectrum colours come from Snapmaker's own list. For other filaments there is a field "Transmission distance (TD)" in the filament settings; Bambu Lab publishes none. If one filament of a gradient has no value, all of them count the same, as before.
+- A gradient painted on a flat top or bottom face runs across it, along the longer side of the face (from left to right if it is square), and turns with the model. Before, such a face had one colour. The face has to be at least 6 mm long and must not touch other paint of the same gradient.
+- The walls of the first layer change their filament along a gradient that runs across the bed. Before, they were one colour and left a rim around the bottom.
+
 ## 0.3.8 (Bambu Lab filaments, uploads that survive a weak Wi-Fi)
 
 New
