@@ -39,12 +39,15 @@ struct GradientLine
 {
     double lo = 0., hi = 0.;                       // from where to where it runs along the direction of the gradient
     std::vector<std::pair<size_t, size_t>> pieces; // which part (index in `parts`), which piece of it
+    std::optional<Vec3d> direction;                // a flat patch runs along this one instead, lo and hi count along it
 };
 
 // Sorts the pieces of all parts of an object into lines. `trafos` map each part to the frame of `direction`.
 //  - All parts assigned to the gradient are one line together, so that an object made of several parts has no seams.
-//  - Every patch painted on another part is a line, except for specks: what is less than a millimetre long along the
-//    gradient has no room for its colours and takes those of the nearest line.
+//  - Every patch painted on another part is a line.
+//  - A patch that is flat against the direction of the gradient, such as a painted top or bottom face, has no room for its
+//    colours that way. It runs across, along that axis of the part on which it is longest.
+//  - Specks, which are too small for that as well, take the colours of the nearest line.
 std::vector<GradientLine> gradient_lines(const std::vector<const GradientPieces*> &parts, const std::vector<Transform3d> &trafos, const Vec3d &direction);
 std::vector<GradientLine> gradient_lines(const std::vector<GradientPieces> &parts, const std::vector<Transform3d> &trafos, const Vec3d &direction);
 

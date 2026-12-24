@@ -379,3 +379,44 @@ TEST_CASE("Gradient lines: patches that touch at an edge or a corner are connect
     for (int patch = 0; patch < 2; ++patch)
         REQUIRE(size_t(std::count(patches.begin(), patches.end(), patch)) == two.pieces[size_t(patch)].indices.size());
 }
+
+TEST_CASE("Gradient lines: a painted flat face runs across", "[MixedGradient]")
+{
+    Model        model;
+    ModelObject &object = *model.add_object();
+    ModelVolume *volume = object.add_volume(make_cube(20., 40., 10.), false);
+    volume->config.set("extruder", 1);
+    // only the top face
+    paint(*volume, 6, [](const Vec3f &center) { return center.z() > 9.99f; });
+    const std::vector<GradientPieces> parts{gradient_pieces(*volume, 6)};
+    REQUIRE(parts.front().pieces.size() == 1);
+
+    // along its longer side
+    std::vector<GradientLine> lines = gradient_lines(parts, {Transform3d::Identity()}, Vec3d::UnitZ());
+    REQUIRE(lines.size() == 1);
+    REQUIRE(lines.front().direction);
+    REQUIRE((*lines.front().direction - Vec3d::UnitY()).norm() < 1e-6);
+    REQUIRE((near(lines.front().lo, 0.) && near(lines.front().hi, 40.)));
+
+    // it turns with the part
+    const Transform3d turned(Eigen::AngleAxisd(0.5 * M_PI, Vec3d::UnitZ()));
+    lines = gradient_lines(parts, {turned}, Vec3d::UnitZ());
+    REQUIRE((*lines.front().direction + Vec3d::UnitX()).norm() < 1e-6);
+    REQUIRE((near(lines.front().lo, 0.) && near(lines.front().hi, 40.)));
+
+    // a square one runs from left to right
+    Transform3d square = Transform3d::Identity();
+    square.scale(Vec3d(2., 1., 1.));
+    lines = gradient_lines(parts, {square}, Vec3d::UnitZ());
+    REQUIRE((*lines.front().direction - Vec3d::UnitX()).norm() < 1e-6);
+
+    // one that is painted on its side runs up as before
+    lines = gradient_lines(parts, {Transform3d(Eigen::AngleAxisd(0.5 * M_PI, Vec3d::UnitX()))}, Vec3d::UnitZ());
+    REQUIRE(!lines.front().direction);
+
+    // too small for its colours: one colour
+    Transform3d small = Transform3d::Identity();
+    small.scale(0.1);
+    lines = gradient_lines(parts, {small}, Vec3d::UnitZ());
+    REQUIRE((lines.size() == 1 && !lines.front().direction));
+}

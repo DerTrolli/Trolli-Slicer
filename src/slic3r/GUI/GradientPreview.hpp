@@ -9,8 +9,8 @@
 //   * every gradient, painted or assigned to an object or part, runs from the first to the last place that prints in it,
 //     in the direction it is locked to, or straight up from the bed. The slicer uses the same range (GradientField.hpp) and the same course
 //     (MixedGradient::GradientCourse).
-// Every painted line runs through all colours by itself. The plane of a ramp covers all of them; a line has a number, and
-// gradient_lines[number] says how to get from the position on the whole ramp to the one on the line. Number 0 changes nothing.
+// Every painted line runs through all colours by itself, and a painted flat face runs across it. So a line has a number, and
+// gradient_lines[number] is the plane of that line. Number 0 stands for the plane of the whole ramp.
 //
 // Everything here runs on the GUI thread.
 
@@ -72,8 +72,7 @@ public:
         bool  upright = true;                // runs straight up from the bed as the object stands now
 
         // Empty if all of it has the same range. Otherwise line k has the number first_line + k.
-        struct Line { float scale = 1.f, shift = 0.f; };
-        std::vector<Line>             lines;
+        std::vector<Vec4d>            lines;         // their planes, like the one above
         int                           first_line = 0;
         std::vector<std::vector<int>> line_of_piece; // for every part of the object and every piece of gradient_pieces()
         std::vector<bool>             assigned;      // the part is assigned to this gradient and has one piece only

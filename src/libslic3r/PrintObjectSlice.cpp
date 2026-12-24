@@ -4738,7 +4738,14 @@ static void plan_mixed_layers(PrintObject &print_object, std::vector<std::vector
             else
                 areas_by_line.emplace_back(std::move(areas));
 
+            const MixedGradient::GradientCourse object_course    = course;
+            const Vec3d                         object_direction = direction;
             for (size_t line_id = 0; line_id < areas_by_line.size(); ++line_id) {
+                // a painted flat face runs across it
+                course    = object_course;
+                direction = line_id < lines.size() ? lines[line_id].direction.value_or(object_direction) : object_direction;
+                if (direction != object_direction)
+                    course.dir = {direction.x(), direction.y(), direction.z()};
                 std::vector<ExPolygons> &line_areas = areas_by_line[line_id];
                 const auto               printed    = [](const ExPolygons &area) { return !area.empty(); };
                 const auto               first      = std::find_if(line_areas.begin(), line_areas.end(), printed);

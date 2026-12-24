@@ -226,6 +226,8 @@ std::vector<GradientPreview::Ramp> GradientPreview::object_ramps(const ModelObje
     for (size_t i = 0; i < slots.size(); ++i) {
         const std::vector<GradientLine> lines = gradient_lines(pieces[i], trafos, directions[i]);
         for (const GradientLine& line : lines) {
+            if (line.direction)
+                continue; // counts along another direction
             ranges[i].add(line.lo);
             ranges[i].add(line.hi);
         }
@@ -239,11 +241,13 @@ std::vector<GradientPreview::Ramp> GradientPreview::object_ramps(const ModelObje
             range.lo = std::max(range.lo, 0.);
         MixedGradient::GradientCourse course = slots[i].course;
         course.set_range(range.lo, range.hi);
-        const double scale = 1. / course.length_mm;
-        out[i].plane = bed_matrix.matrix().transpose() *
-                       Vec4d(directions[i].x() * scale, directions[i].y() * scale, directions[i].z() * scale, -scale * course.origin_mm);
+        const auto plane_of = [&bed_matrix](const Vec3d& direction, const MixedGradient::GradientCourse& course) -> Vec4d {
+            const double scale = 1. / course.length_mm;
+            return bed_matrix.matrix().transpose() * Vec4d(direction.x() * scale, direction.y() * scale, direction.z() * scale, -scale * course.origin_mm);
+        };
+        out[i].plane = plane_of(directions[i], course);
 
-        if (lines.size() < 2 || next_line + int(lines.size()) > MAX_LINES)
+        if (lines.empty() || (lines.size() == 1 && !lines.front().direction) || next_line + int(lines.size()) > MAX_LINES)
             continue;
         out[i].first_line = next_line;
         next_line += int(lines.size());
@@ -255,8 +259,8 @@ std::vector<GradientPreview::Ramp> GradientPreview::object_ramps(const ModelObje
         }
         for (size_t k = 0; k < lines.size(); ++k) {
             MixedGradient::GradientCourse line = slots[i].course;
-            line.set_range(from_bed && lines[k].hi > 0. ? std::max(lines[k].lo, 0.) : lines[k].lo, lines[k].hi);
-            out[i].lines.push_back({float(course.length_mm / line.length_mm), float((course.origin_mm - line.origin_mm) / line.length_mm)});
+            line.set_range(from_bed && !lines[k].direction && lines[k].hi > 0. ? std::max(lines[k].lo, 0.) : lines[k].lo, lines[k].hi);
+            out[i].lines.push_back(plane_of(lines[k].direction.value_or(directions[i]), line));
             for (const auto& [volume_idx, piece] : lines[k].pieces)
                 out[i].line_of_piece[volume_idx][piece] = int(k);
         }
@@ -295,17 +299,16 @@ void GradientPreview::set_ramps(GLShaderProgram& shader, const std::vector<Ramp>
     if (plane_loc >= 0)
         glsafe(::glUniform4fv(plane_loc, GLsizei(MAX_SLOTS), planes.data()));
 
-    std::array<float, MAX_LINES * 2> lines{};
-    for (size_t i = 0; i < size_t(MAX_LINES); ++i)
-        lines[i * 2] = 1.f;
+    std::array<float, MAX_LINES * 4> lines{};
     for (const Ramp& ramp : ramps)
         for (size_t k = 0; k < ramp.lines.size() && size_t(ramp.first_line) + k < size_t(MAX_LINES); ++k) {
-            lines[(size_t(ramp.first_line) + k) * 2]     = ramp.lines[k].scale;
-            lines[(size_t(ramp.first_line) + k) * 2 + 1] = ramp.lines[k].shift;
+            const Vec4d plane = object_from_world.matrix().transpose() * ramp.lines[k];
+            for (int c = 0; c < 4; ++c)
+                lines[(size_t(ramp.first_line) + k) * 4 + size_t(c)] = float(plane(c));
         }
     const int lines_loc = shader.get_uniform_location("gradient_lines");
     if (lines_loc >= 0)
-        glsafe(::glUniform2fv(lines_loc, GLsizei(MAX_LINES), lines.data()));
+        glsafe(::glUniform4fv(lines_loc, GLsizei(MAX_LINES), lines.data()));
 }
 
 const std::vector<indexed_triangle_set>& GradientPreview::pieces(const ModelVolume& volume, const std::vector<Slot>& slots, size_t slot)

@@ -85,6 +85,37 @@ GradientPieces gradient_pieces(const ModelVolume &volume, unsigned int filament)
     return out;
 }
 
+// The way a flat patch runs, if it is at least `shortest` long: along the axis of its part on which it is longest, so that it
+// turns with the model. If the axes are about equal the first one counts: a square top face runs from left to right.
+static std::optional<GradientLine> flat_line(const std::vector<Vec3f> &points, const Transform3d &trafo, const Vec3d &normal, double shortest)
+{
+    std::optional<GradientLine> best;
+    for (int axis = 0; axis < 3; ++axis) {
+        Vec3d along = trafo.linear() * Vec3d::Unit(axis);
+        const double length = along.norm();
+        if (length < 1e-9)
+            continue;
+        along = along / length;
+        along -= normal * normal.dot(along);
+        if (along.norm() < 0.5) // stands on the patch
+            continue;
+        along.normalize();
+        GradientLine line;
+        line.lo = std::numeric_limits<double>::max();
+        line.hi = std::numeric_limits<double>::lowest();
+        for (const Vec3f &point : points) {
+            const double at = along.dot(trafo * point.cast<double>());
+            line.lo = std::min(line.lo, at);
+            line.hi = std::max(line.hi, at);
+        }
+        if (line.hi - line.lo >= shortest && (!best || line.hi - line.lo > 1.1 * (best->hi - best->lo))) {
+            line.direction = along;
+            best           = std::move(line);
+        }
+    }
+    return best;
+}
+
 std::vector<GradientLine> gradient_lines(const std::vector<GradientPieces> &parts, const std::vector<Transform3d> &trafos, const Vec3d &direction)
 {
     std::vector<const GradientPieces*> pointers;
@@ -96,6 +127,7 @@ std::vector<GradientLine> gradient_lines(const std::vector<GradientPieces> &part
 std::vector<GradientLine> gradient_lines(const std::vector<const GradientPieces*> &parts, const std::vector<Transform3d> &trafos, const Vec3d &direction)
 {
     constexpr double SPECK = 1.; // mm
+    constexpr double FLAT  = 6.; // mm, the shortest flat patch that runs by itself
 
     std::vector<GradientLine> lines;
     std::vector<GradientLine> specks;
@@ -126,6 +158,20 @@ std::vector<GradientLine> gradient_lines(const std::vector<const GradientPieces*
             if (!parts[part]->assigned)
                 (own.hi - own.lo < SPECK ? specks : lines).emplace_back(std::move(own));
         }
+    }
+    // Flat patches first leave the specks. With too many lines they count as before, along the direction of the gradient.
+    std::vector<GradientLine> flat, rest;
+    for (const GradientLine &speck : specks) {
+        const auto [part, piece] = speck.pieces.front();
+        if (std::optional<GradientLine> line = flat_line(parts[part]->pieces[piece].vertices, trafos[part], direction, FLAT)) {
+            line->pieces = speck.pieces;
+            flat.emplace_back(std::move(*line));
+        } else
+            rest.emplace_back(speck);
+    }
+    if (!flat.empty() && lines.size() + (assigned.pieces.empty() ? 0 : 1) + flat.size() <= MAX_GRADIENT_LINES) {
+        specks = std::move(rest);
+        lines.insert(lines.end(), std::make_move_iterator(flat.begin()), std::make_move_iterator(flat.end()));
     }
     if (!assigned.pieces.empty())
         lines.insert(lines.begin(), std::move(assigned));
