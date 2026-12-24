@@ -135,6 +135,10 @@ void WebUrlDialog::OnError(wxWebViewEvent &event)
 
 void WebUrlDialog::OnScriptMessage(wxWebViewEvent &evt)
 {
+    // Trolli Slicer: this window can show any address, and a foreign page must not give commands to the slicer.
+    if (m_browser == nullptr || !wxGetApp().is_gateway_url(m_browser->GetCurrentURL()))
+        return;
+
     // BOOST_LOG_TRIVIAL(trace) << __FUNCTION__ << ": " << evt.GetString().ToUTF8().data();
 
     // if (wxGetApp().get_mode() == comDevelop)

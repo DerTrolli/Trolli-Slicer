@@ -69,6 +69,11 @@ std::string build_url(const HostParts &p, const std::string &authority, const st
     return p.scheme + "://" + authority + p.path_prefix + "/" + path;
 }
 
+// The answers of Moonraker that are read here have a few KB. Whatever is longer does not come from a printer.
+constexpr size_t MAX_ANSWER_BYTES = 1024 * 1024;
+// So much of an answer goes into the log.
+constexpr size_t MAX_LOGGED_BYTES = 500;
+
 } // namespace
 
 MoonrakerHttp::MoonrakerHttp(DynamicPrintConfig *config)
@@ -111,9 +116,16 @@ bool MoonrakerHttp::test(wxString &msg) const
         BOOST_LOG_TRIVIAL(info) << boost::format("%1%: checking %2%") % name % url;
         auto http = Http::get(std::string(url));
         set_auth(http);
-        http.on_error([&](std::string body, std::string error, unsigned status) {
-                BOOST_LOG_TRIVIAL(error) << boost::format("%1%: %2% failed: %3%, HTTP %4%, body: `%5%`") % name % url % error % status % body;
+        // The connect dialog waits for this, so it must come to an end.
+        http.timeout_connect(5)
+            .timeout_max(15)
+            .size_limit(MAX_ANSWER_BYTES)
+            .on_error([&](std::string body, std::string error, unsigned status) {
+                BOOST_LOG_TRIVIAL(error) << boost::format("%1%: %2% failed: %3%, HTTP %4%, body: `%5%`") % name % url % error % status %
+                                                body.substr(0, MAX_LOGGED_BYTES);
                 error_text       = format_error(body, error, status);
+                if (status >= 300 && status < 400) // requests with an API key do not follow a redirect
+                    error_text = _L("The address forwards to another one. Please enter that one.");
                 error_has_status = status != 0;
             })
             .on_complete([&](std::string body, unsigned) {
@@ -172,6 +184,7 @@ bool MoonrakerHttp::query_loaded_filaments(std::vector<MoonrakerFilamentSlot> &s
         set_auth(http);
         http.timeout_connect(5)
             .timeout_max(15)
+            .size_limit(MAX_ANSWER_BYTES)
             .on_error([&](std::string body, std::string err, unsigned status) {
                 BOOST_LOG_TRIVIAL(error) << boost::format("%1%: %2% failed: %3%, HTTP %4%") % get_name() % url % err % status;
                 error_text       = format_error(body, err, status);
@@ -247,6 +260,7 @@ std::string MoonrakerHttp::find_upload_url(const std::function<bool()> &cancelle
         set_auth(http);
         http.timeout_connect(4)
             .timeout_max(8)
+            .size_limit(MAX_ANSWER_BYTES)
             .on_complete([&](std::string body, unsigned) {
                 const auto json = nlohmann::json::parse(body, nullptr, false);
                 ok = json.is_object() && json.contains("result");
@@ -255,6 +269,8 @@ std::string MoonrakerHttp::find_upload_url(const std::function<bool()> &cancelle
                 BOOST_LOG_TRIVIAL(warning) << get_name() << ": no Moonraker at " << base << ": " << error << ", HTTP " << status;
                 if (status == 401 || status == 403) // it is there, but does not let us in
                     refused = format_error(body, error, status);
+                else if (status >= 300 && status < 400) // requests with an API key do not follow a redirect
+                    refused = _L("The address forwards to another one. Please enter that one.");
             })
             .on_progress([&](Http::Progress, bool &cancel) {
                 stop   = stop || cancelled();
@@ -283,6 +299,7 @@ std::pair<double, double> MoonrakerHttp::file_on_printer(const std::string &uplo
     set_auth(http);
     http.timeout_connect(4)
         .timeout_max(8)
+        .size_limit(MAX_ANSWER_BYTES)
         .on_complete([&](std::string body, unsigned) {
             const auto json   = nlohmann::json::parse(body, nullptr, false);
             const auto result = json.is_object() ? json.find("result") : json.end();
@@ -371,7 +388,7 @@ bool MoonrakerHttp::upload(PrintHostUpload upload_data, ProgressFn progress_fn, 
         const std::string               path_on_printer = upload_data.upload_path.generic_string();
         const std::pair<double, double> before          = file_on_printer(url, path_on_printer);
 
-        bool              ok = false, cancelled = false, stalled = false, answered = false, all_sent = false;
+        bool              ok = false, cancelled = false, stalled = false, answered = false, all_sent = false, strange = false;
         double            sent       = -1.;
         clock::time_point last_moved = clock::now();
         BOOST_LOG_TRIVIAL(info) << boost::format("%1%: uploading %2% to %3%, filename: %4%, path: %5%, print: %6%") % name %
@@ -385,15 +402,22 @@ bool MoonrakerHttp::upload(PrintHostUpload upload_data, ProgressFn progress_fn, 
             .form_add("path", upload_parent_path.generic_string())
             .form_add_file("file", upload_data.source_path.string(), upload_filename.string())
             .on_complete([&](std::string body, unsigned status) {
-                ok = true;
-                BOOST_LOG_TRIVIAL(debug) << boost::format("%1%: file uploaded: HTTP %2%: %3%") % name % status % body;
+                // A proxy or a login page may answer "OK" as well. Only Moonraker names the stored file.
+                const auto json = nlohmann::json::parse(body, nullptr, false);
+                ok = json.is_object() && (json.contains("item") || json.contains("result"));
+                if (!ok)
+                    strange = all_sent = true; // look on the printer whether the file has arrived all the same
+                BOOST_LOG_TRIVIAL(debug) << boost::format("%1%: file uploaded: HTTP %2%: %3%") % name % status % body.substr(0, MAX_LOGGED_BYTES);
             })
             .on_error([&](std::string body, std::string error, unsigned status) {
-                BOOST_LOG_TRIVIAL(error) << boost::format("%1%: upload to %2% failed: %3%, HTTP %4%, body: `%5%`") % name % url % error % status % body;
+                BOOST_LOG_TRIVIAL(error) << boost::format("%1%: upload to %2% failed: %3%, HTTP %4%, body: `%5%`") % name % url % error % status %
+                                                body.substr(0, MAX_LOGGED_BYTES);
                 answered   = status != 0;
                 error_text = answered ? format_error(body, error, status) :
                                         _L("The connection to the printer broke off during the upload. If the printer is on Wi-Fi, its signal may be too weak.") +
                                             "\n" + wxString::FromUTF8(error.c_str());
+                if (status >= 300 && status < 400) // an upload cannot follow a redirect
+                    error_text = _L("The address forwards to another one. Please enter that one.");
             })
             .on_progress([&](Http::Progress progress, bool &cancel) {
                 if (stalled || cancelled) {
@@ -451,6 +475,10 @@ bool MoonrakerHttp::upload(PrintHostUpload upload_data, ProgressFn progress_fn, 
                 error_text = _L("The file was sent, but the printer did not confirm that the print has started. Please check the printer.");
                 break;
             }
+        }
+        if (strange) { // sending it again would only bring the same answer
+            error_text = _L("The address answered, but it did not accept the file.");
+            break;
         }
     }
 

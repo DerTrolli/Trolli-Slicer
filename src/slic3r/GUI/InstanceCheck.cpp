@@ -85,8 +85,20 @@ namespace instance_check_internal
 				ret.should_send = true;
 			else if (token == "--no-single-instance")
 				ret.should_send = false;
-			else
-				arguments.emplace_back(token);
+			else {
+				// Trolli Slicer: the running program has another working folder, so it needs the full path of a file.
+				std::string argument = token;
+				if (! token.empty() && token[0] != '-') {
+					try {
+						boost::system::error_code ec;
+						if (boost::filesystem::is_regular_file(token, ec))
+							argument = boost::filesystem::absolute(token).string();
+					} catch (const std::exception &) {
+						// the current folder is gone: send the name as it is
+					}
+				}
+				arguments.emplace_back(argument);
+			}
 		} 
 		ret.cl_string = escape_strings_cstyle(arguments);
 		BOOST_LOG_TRIVIAL(debug) << "single instance: " << 
@@ -248,6 +260,11 @@ namespace instance_check_internal
 
 	static bool  send_message(const std::string &message_text, const std::string &version)
 	{
+		// Trolli Slicer: libdbus aborts the program when it gets a text that is not valid UTF-8 (old file names).
+		if (!dbus_validate_utf8(message_text.c_str(), nullptr)) {
+			BOOST_LOG_TRIVIAL(error) << "The command line is not valid UTF-8. Message to another instance wont be send.";
+			return true;
+		}
 		/*std::string v(version);
 		std::replace(v.begin(), v.end(), '.', '-');
 		if (!instance_check_internal::get_lock(v))*/
@@ -498,11 +515,14 @@ namespace MessageHandlerInternal
 			BOOST_LOG_TRIVIAL(debug) << "empty";
 			return boost::filesystem::path();
 		}
-		if (boost::filesystem::exists(possible_path)) {
+		// Trolli Slicer: the form with an error code. The other one throws for a folder that may not be read, a link to
+		// itself or a name that is too long, and here that would end the running program.
+		boost::system::error_code ec;
+		if (boost::filesystem::exists(possible_path, ec)) {
 			BOOST_LOG_TRIVIAL(debug) << "is path";
 			return boost::filesystem::path(possible_path);
 		} else if (possible_path[0] == '\"') {
-			if(boost::filesystem::exists(possible_path.substr(1, possible_path.size() - 2))) {
+			if(boost::filesystem::exists(possible_path.substr(1, possible_path.size() - 2), ec)) {
 				BOOST_LOG_TRIVIAL(debug) << "is path in quotes";
 				return boost::filesystem::path(possible_path.substr(1, possible_path.size() - 2));
 			}
@@ -516,6 +536,9 @@ void OtherInstanceMessageHandler::handle_message(const std::string& message)
 {
 	BOOST_LOG_TRIVIAL(info) << "message from other instance: " << message;
 
+	// Trolli Slicer: on Linux this runs in the listener thread, below functions of libdbus. An exception that leaves it
+	// ends the program, and the message can come from any program of the user.
+	try {
 	std::vector<std::string> args;
 	bool parsed = unescape_strings_cstyle(message, args);
 	assert(parsed);
@@ -523,6 +546,9 @@ void OtherInstanceMessageHandler::handle_message(const std::string& message)
 		BOOST_LOG_TRIVIAL(error) << "message from other instance is incorrectly formatted: " << message;
 		return;
 	}
+
+	if (args.empty())
+		return;
 
 	std::vector<boost::filesystem::path> paths;
 	std::vector<std::string> downloads;
@@ -548,6 +574,9 @@ void OtherInstanceMessageHandler::handle_message(const std::string& message)
 	if (!downloads.empty())
 	{
 		wxPostEvent(m_callback_evt_handler, StartDownloadOtherInstanceEvent(GUI::EVT_START_DOWNLOAD_OTHER_INSTANCE, std::vector<std::string>(std::move(downloads))));
+	}
+	} catch (const std::exception &ex) {
+		BOOST_LOG_TRIVIAL(error) << "message from other instance could not be handled: " << ex.what();
 	}
 }
 

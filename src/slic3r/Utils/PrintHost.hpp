@@ -237,7 +237,8 @@ public:
     PrintHostJobQueue& operator=(const PrintHostJobQueue &) = delete;
     PrintHostJobQueue& operator=(PrintHostJobQueue &&other) = delete;
 
-    void enqueue(PrintHostJob job);
+    // Returns false if the job was not added, because the same file is already being sent to the same printer.
+    bool enqueue(PrintHostJob job);
     void cancel(size_t id);
 
 private:

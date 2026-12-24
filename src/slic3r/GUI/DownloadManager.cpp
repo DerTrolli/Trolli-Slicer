@@ -16,6 +16,14 @@ namespace Slic3r { namespace GUI {
 // Helper Functions
 // ============================================================================
 
+// Trolli Slicer: names that come from a web page may hold a path ("../.config/autostart"). Only the last part is used, so that
+// a download can never leave the download folder.
+static std::string plain_name(const std::string& name, const char* otherwise)
+{
+    const std::string last = boost::filesystem::path(name).filename().string();
+    return (last.empty() || last == "." || last == "..") ? std::string(otherwise) : last;
+}
+
 std::string DownloadManager::get_unique_file_path(const boost::filesystem::path& file_path)
 {
     // file_path should be the complete absolute path: directory + filename
@@ -111,7 +119,7 @@ size_t DownloadManager::start_wcp_download(const std::string& file_url,
     boost::filesystem::path dest_folder(downloadPath);
 #endif
     boost::filesystem::create_directories(dest_folder);
-    boost::filesystem::path dest_file = dest_folder / file_name;
+    boost::filesystem::path dest_file = dest_folder / plain_name(file_name, "download");
     
     // Generate unique file path if file already exists
     std::string dest_path = get_unique_file_path(dest_file);
@@ -158,7 +166,7 @@ size_t DownloadManager::start_internal_download(const std::string& file_url,
         // dest_path is a directory, need to append file_name
         BOOST_LOG_TRIVIAL(debug) << boost::format("DownloadManager::start_internal_download: dest_path '%1%' is a directory, appending file_name '%2%'")
             % dest_path % file_name;
-        dest_file_path = dest_path_obj / file_name;
+        dest_file_path = dest_path_obj / plain_name(file_name, "download");
     } else {
         // dest_path is already a complete file path (directory + filename)
         BOOST_LOG_TRIVIAL(debug) << boost::format("DownloadManager::start_internal_download: dest_path '%1%' is a complete file path")
@@ -197,7 +205,7 @@ size_t DownloadManager::start_internal_download(const std::string& file_url,
 #endif
     boost::filesystem::create_directories(dest_folder);
     
-    boost::filesystem::path dest_file = dest_folder / file_name;
+    boost::filesystem::path dest_file = dest_folder / plain_name(file_name, "download");
     
     // Generate unique file path if file already exists
     std::string dest_path = get_unique_file_path(dest_file);
@@ -218,11 +226,11 @@ size_t DownloadManager::start_internal_download(const std::string& file_url,
     boost::filesystem::path dest_folder(downloadPath);
 #endif
     if (!sn.empty()) {
-        dest_folder /= sn;
+        dest_folder /= plain_name(sn, "printer"); // only the folder name; the task keeps sn as it is, it is the key for decryption
     }
     boost::filesystem::create_directories(dest_folder);
     
-    boost::filesystem::path dest_file = dest_folder / file_name;
+    boost::filesystem::path dest_file = dest_folder / plain_name(file_name, "download");
     
     // Generate unique file path if file already exists
     std::string dest_path = get_unique_file_path(dest_file);

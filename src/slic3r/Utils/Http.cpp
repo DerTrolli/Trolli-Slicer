@@ -440,7 +440,16 @@ std::string Http::priv::body_size_error()
 
 void Http::priv::http_perform()
 {
-	::curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
+	// Trolli Slicer: do not follow a redirect with an API key, curl would hand the key to the other computer. An upload cannot follow one
+	// either, because the file cannot be read from its start again. The caller then gets the 3xx status.
+	// (Some print hosts add the header with an empty key.)
+	bool follow = form_files.empty();
+	for (const ::curl_slist *h = headerlist; h != nullptr; h = h->next) {
+		const std::string line(h->data);
+		if (boost::istarts_with(line, "X-Api-Key: ") && line.size() > std::string("X-Api-Key: ").size())
+			follow = false;
+	}
+	::curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, follow ? 1L : 0L);
 	::curl_easy_setopt(curl, CURLOPT_POSTREDIR, CURL_REDIR_POST_ALL);
 	::curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, writecb);
 	::curl_easy_setopt(curl, CURLOPT_WRITEDATA, static_cast<void*>(this));
@@ -617,8 +626,11 @@ Http& Http::auth_basic(const std::string &user, const std::string &password)
 
 Http& Http::ca_file(const std::string &name)
 {
-	if (p && priv::ca_file_supported(p->curl)) {
+	if (p && !name.empty() && priv::ca_file_supported(p->curl)) {
 		::curl_easy_setopt(p->curl, CURLOPT_CAINFO, name.c_str());
+		// Trolli Slicer: the file had no effect without this check. The name in the certificate is still not compared, since a printer at
+		// home is usually reached by its IP address, which its own certificate does not contain.
+		::curl_easy_setopt(p->curl, CURLOPT_SSL_VERIFYPEER, 1L);
 	}
 
 	return *this;

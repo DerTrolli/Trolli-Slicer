@@ -656,6 +656,12 @@ void WebViewPanel::OnNewWindow(wxWebViewEvent& evt)
 
 void WebViewPanel::OnScriptMessage(wxWebViewEvent& evt)
 {
+    // Trolli Slicer: a link can load a foreign page into this view (see OnNewWindow). Only the home page that comes with the program
+    // (a file:// address) may give commands to the slicer.
+    const wxString page = m_browser->GetCurrentURL();
+    if (!page.Lower().StartsWith("file://") && !wxGetApp().is_gateway_url(page))
+        return;
+
     // BOOST_LOG_TRIVIAL(trace) << __FUNCTION__ << ": " << evt.GetString().ToUTF8().data();
     // update login status
     if (m_LoginUpdateTimer == nullptr) {

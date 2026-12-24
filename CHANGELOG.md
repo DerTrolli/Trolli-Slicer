@@ -30,6 +30,20 @@ Fixed
 - The see-through values are also found for the colour codes the printer reads from the spools (cyan #08ABFB, magenta #D93B90, yellow #F9ED3D), which differ a little from Snapmaker's list.
 - The skirt could be missing when a layer began with another filament than planned. Brims print before the gradient walls they hold.
 - Spiral vase with a gradient is refused with a message. It cannot work, a gradient changes the filament within every layer.
+- Adding a filament or deleting a mix no longer moves objects, parts and height ranges that use a mix to another filament. Merging filaments moves manual filament changes once instead of several times.
+- "Export all plates" and "send all": plate names that differ only in capitals or in look-alike characters no longer overwrite each other.
+- Editing a mix while another project opens cannot write into the wrong mix. Cancelling the question how to open a project keeps the old project marked as changed.
+- A second start with a damaged or unreadable file path no longer ends the running program.
+- The connection test ends after about 30 seconds at the latest, also when something answers the call but stays silent.
+
+Security (four agents tried to break the program, others checked their findings; most of these come from the original slicer)
+- A project file that carries its own commands (post-processing) asks before it may use them. Before, exporting ran them without a question.
+- Pages in the Device tab and other foreign pages can no longer send commands to the slicer.
+- The small web server inside the slicer (port 13629, this computer only) hands out only its own pages. Before, any website open in a browser could read the user's files through it.
+- Downloads get a plain file name and cannot be written outside their folder.
+- The printer's API key goes only to the address it was entered for, never along a redirect. A certificate file that was entered is really checked.
+- Damaged project files with huge or false mix lists are cut to what the program itself can create.
+- No more contact with Bambu Lab at the start (error texts, printer list, plug-in, device number) and no log upload to Snapmaker.
 
 ## 0.3.8 (Bambu Lab filaments, uploads that survive a weak Wi-Fi)
 

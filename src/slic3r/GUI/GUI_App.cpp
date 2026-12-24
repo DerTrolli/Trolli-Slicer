@@ -2317,8 +2317,8 @@ std::map<std::string, std::string> GUI_App::get_extra_header()
     wxGetOsVersion(&major, &minor, &micro);
     std::string os_version = (boost::format("%1%.%2%.%3%") % major % minor % micro).str();
     extra_headers.insert(std::make_pair("X-BBL-OS-Version", os_version));
-    if (app_config)
-        extra_headers.insert(std::make_pair("X-BBL-Device-ID", app_config->get("slicer_uuid")));
+    // Trolli Slicer: no X-BBL-Device-ID. These headers go out with every request, and no printer or server needs a fixed id of this
+    // installation.
     extra_headers.insert(std::make_pair("X-BBL-Language", convert_studio_language_to_api(into_u8(current_language_code_safe()))));
     return extra_headers;
 }
@@ -3086,7 +3086,8 @@ bool GUI_App::on_init_inner()
 
     snap::SnapLogDeps deps;
     deps.do_request            = snap::make_production_do_request(snap_cfg);
-    const bool privacy_consent = app_config && app_config->get("app", PRIVACY_POLICY_FLAGS) == "true";
+    // Trolli Slicer: no logs are sent to Snapmaker, whatever the settings say (see also user_update_privacy_notify).
+    const bool privacy_consent = false;
     deps.consent_ok            = [privacy_consent]() { return privacy_consent; };
     deps.machine_id            = [mid = std::move(machine_id)]() -> std::string { return mid; };
     deps.now_ms                = []() -> int64_t {
@@ -3216,7 +3217,9 @@ bool GUI_App::on_init_network(bool try_backup)
     StartupProfiler profiler("GUI_App::on_init_network");
 
     bool create_network_agent = false;
-    auto should_load_networking_plugin = app_config->get_bool("installed_networking");
+    // Trolli Slicer: at the start of the program (try_backup is false then) Bambu Lab's network plug-in is neither loaded nor
+    // downloaded, even if settings from another slicer ask for it. It would contact their cloud without a click of the user.
+    auto should_load_networking_plugin = try_backup && app_config->get_bool("installed_networking");
     if(!should_load_networking_plugin) {
         BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << "Don't load plugin as installed_networking is false";
         profiler.note("installed_networking=false, plugin load skipped");
@@ -7850,7 +7853,7 @@ void GUI_App::notify_foreground_change(const bool active)
 void GUI_App::user_update_privacy_notify(const bool& res)
 {
     set_privacy_policy(res);
-    ::Slic3r::SnapLog::v1::SnapLogClient::instance().set_consent(res);
+    ::Slic3r::SnapLog::v1::SnapLogClient::instance().set_consent(false); // Trolli Slicer: never sends logs to Snapmaker
 
     json data;
 

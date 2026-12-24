@@ -19,6 +19,8 @@
 #include <slic3r/GUI/Widgets/WebView.hpp>
 #include <wx/webview.h>
 #include "slic3r/GUI/SSWCP.hpp"
+#include "slic3r/GUI/GUI.hpp"
+#include "nlohmann/json.hpp"
 #include "app_common/SentryWrapper.hpp"
 
 namespace pt = boost::property_tree;
@@ -93,6 +95,12 @@ void PrinterWebView::load_url(wxString& url, wxString apikey)
 {
     if (m_browser == nullptr)
         return;
+#ifndef __WXMAC__
+    // Trolli Slicer: the script with the key of the printer before stays installed otherwise, and the page of the next printer would
+    // get that key. SendAPIKey() installs the script with the new key once the page is loaded.
+    if (!m_apikey.IsEmpty() && apikey != m_apikey)
+        m_browser->RemoveAllUserScripts();
+#endif
     m_apikey = apikey;
     m_load_failed = false;
     BOOST_LOG_TRIVIAL(warning) << "[FLUTTER_FLOW] [webview] [navigation_requested] view=device url=" << url.ToUTF8().data();
@@ -172,11 +180,22 @@ void PrinterWebView::SendAPIKey()
     (function() {
         if (window.__sm_apikey_hooked) return;
         window.__sm_apikey_hooked = true;
-        var apiKey = '%s';
+        var apiKey = %s;
+        // The key is for the printer only, not for other computers the page talks to. The port may differ (Moonraker has its own).
+        var isPrinter = function(address) {
+            try {
+                return new URL(address, location.href).hostname === location.hostname;
+            } catch (e) {
+                return false;
+            }
+        };
         // Override fetch to inject X-API-Key header
         if (window.fetch) {
             var originalFetch = window.fetch;
             window.fetch = function(input, init) {
+                if (!isPrinter((input && input.url) || input)) {
+                    return originalFetch(input, init);
+                }
                 init = init || {};
                 init.headers = init.headers || {};
                 if (!init.headers['X-API-Key']) {
@@ -195,7 +214,7 @@ void PrinterWebView::SendAPIKey()
             var headersSet = false;
             xhr.open = function(method, url) {
                 origOpen.apply(xhr, arguments);
-                if (!headersSet) {
+                if (!headersSet && isPrinter(url)) {
                     xhr.setRequestHeader('X-API-Key', apiKey);
                     headersSet = true;
                 }
@@ -211,7 +230,7 @@ void PrinterWebView::SendAPIKey()
         window.XMLHttpRequest = newXHR;
     })();
 )",
-                                       m_apikey);
+                                       from_u8(nlohmann::json(into_u8(m_apikey)).dump())); // with quotes and escaped
 
     // Inject immediately into the current page on all platforms.
     WebView::RunScript(m_browser, script);
@@ -275,6 +294,11 @@ void PrinterWebView::OnLoaded(wxWebViewEvent &evt)
 }
 
 void PrinterWebView::OnScriptMessage(wxWebViewEvent& evt) {
+    // Trolli Slicer: this tab shows the printer's own page, which comes over the network. It must not give commands to the slicer
+    // (close it, change the printer address, download and list files). Only the pages of Snapmaker's gateway needed that.
+    if (!isSnapmakerPage())
+        return;
+
     // BOOST_LOG_TRIVIAL(trace) << __FUNCTION__ << ": " << evt.GetString().ToUTF8().data();
 
     // if (wxGetApp().get_mode() == comDevelop)

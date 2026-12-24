@@ -104,6 +104,8 @@
 #include "libslic3r/Utils.hpp"
 #include "libslic3r/PresetBundle.hpp"
 #include "libslic3r/FilamentRenumberLog.hpp"
+#include "libslic3r/FilamentTd.hpp"
+#include "libslic3r/ShowThroughScan.hpp"
 #include "libslic3r/Preset.hpp"
 #include "libslic3r/PresetFlowVariant.hpp"
 #include "libslic3r/ClipperUtils.hpp"
@@ -2709,9 +2711,9 @@ Sidebar::Sidebar(Plater *parent)
             // the remap just built: the triangle remap inside on_filaments_change
             // only touches mmu_segmentation_facets, so without this a config
             // entry on a mixed row would stay on its stale pre-expansion id
-            // (e.g. vid 3 → 5 on a 2→4 physical-count expansion). Scoped to this
-            // batch-match branch only — other paths that build a remap (row
-            // delete/enable, manual add/remove) are intentionally left unchanged.
+            // (e.g. vid 3 → 5 on a 2→4 physical-count expansion). Trolli Slicer: the
+            // other paths leave this to on_filaments_change, which is told below
+            // not to do it a second time.
             // Copy, don't borrow: last_filament_id_remap() returns a reference
             // into PresetBundle's buffer, which on_filaments_change below
             // consumes (moves + clears). A copy keeps this block independent
@@ -2790,7 +2792,8 @@ Sidebar::Sidebar(Plater *parent)
                     pb->set_filament_preset(i, preset_name);
             }
 
-            wxGetApp().plater()->on_filaments_change(static_cast<int>(target_count));
+            // Trolli Slicer: false, the settings were moved above
+            wxGetApp().plater()->on_filaments_change(static_cast<int>(target_count), false);
         } else {
             ConfigOptionStrings* co = wxGetApp().preset_bundle->project_config.option<ConfigOptionStrings>("filament_colour");
             colors_vec = co ? co->values : std::vector<std::string>{};
@@ -6603,6 +6606,44 @@ void Sidebar::init_color_mix_panel(wxWindow* parent, wxSizer* sizer)
     update_color_mix_panel();
 }
 
+// Trolli Slicer: `before` is the row as it was clicked. A project from a second start of the program or a filament sync can
+// arrive while the window is open, so the row is looked up again before anything is written.
+void Sidebar::edit_mix(const MixedFilament before)
+{
+    PresetBundle* pb = wxGetApp().preset_bundle;
+    if (!pb) return;
+    auto filament_colours = [pb]() {
+        const auto* co = pb->project_config.option<ConfigOptionStrings>("filament_colour");
+        return co ? co->values : std::vector<std::string>{};
+    };
+    const std::vector<std::string> colors = filament_colours();
+    if (colors.size() < 2) return;
+
+    wxWeakRef<Sidebar> weak_this(this);
+    MixedFilamentDialog dlg(wxGetApp().mainframe, colors, before);
+    if (dlg.ShowModal() != wxID_OK || !weak_this) return;
+
+    auto& mgr = pb->mixed_filaments;
+    auto& mfs = mgr.mixed_filaments();
+    // The id alone is not enough, another project can have a row with the same one.
+    auto row = std::find_if(mfs.begin(), mfs.end(), [&before](const MixedFilament& mf) {
+        return mf.stable_id == before.stable_id && mf == before;
+    });
+    if (row == mfs.end() || filament_colours().size() != colors.size()) {
+        MessageDialog msg(this, _L("The filaments or color mixes were changed while this window was open, so your changes to the mix were not applied. Please open the mix again."),
+                          _L("Color Mixing"), wxOK | wxICON_WARNING);
+        msg.ShowModal();
+        return;
+    }
+    row->take_settings_from(dlg.GetResult());
+    if (auto* opt = pb->project_config.option<ConfigOptionString>("mixed_filament_definitions"))
+        opt->value = mgr.serialize_custom_entries();
+    wxGetApp().plater()->post_slice_state_change_update();
+    wxGetApp().plater()->on_filaments_change(p->combos_filament.size());
+    update_color_mix_panel();
+    m_scrolled_sizer->Layout();
+}
+
 void Sidebar::update_color_mix_panel()
 {
     if (!p->m_panel_color_mix_content) return;
@@ -6801,64 +6842,29 @@ void Sidebar::update_color_mix_panel()
         });
 
         name_btn->SetToolTip(lbl);
-        name_btn->Bind(wxEVT_LEFT_DOWN, [this, i](wxMouseEvent&) {
-            auto* co = wxGetApp().preset_bundle->project_config.option<ConfigOptionStrings>("filament_colour");
-            const std::vector<std::string> colors = co ? co->values : std::vector<std::string>{};
-            if (colors.size() < 2) return;
-            auto& mgr = wxGetApp().preset_bundle->mixed_filaments;
-            auto& mfs2 = mgr.mixed_filaments();
-            if (i >= mfs2.size()) return;
-            MixedFilamentDialog dlg(wxGetApp().mainframe, colors, mfs2[i]);
-            if (dlg.ShowModal() != wxID_OK) return;
-            const MixedFilament& r = dlg.GetResult();
-            mfs2[i].take_settings_from(r);
-            if (auto* opt = wxGetApp().preset_bundle->project_config.option<ConfigOptionString>("mixed_filament_definitions"))
-                opt->value = mgr.serialize_custom_entries();
-            wxGetApp().plater()->post_slice_state_change_update();
-            wxGetApp().plater()->on_filaments_change(p->combos_filament.size());
+        // Trolli Slicer: the window opens after this click is done. While it is open the list can be rebuilt, which deletes
+        // the very control that was clicked, and rows can get another place.
+        auto edit_later = [this, i]() {
+            const auto& rows = wxGetApp().preset_bundle->mixed_filaments.mixed_filaments();
+            if (i >= rows.size()) return;
             wxWeakRef<Sidebar> weak_this(this);
-            wxTheApp->CallAfter([weak_this]() {
-                Sidebar* sidebar = weak_this.get();
-                if (sidebar) {
-                    sidebar->update_color_mix_panel();
-                    sidebar->m_scrolled_sizer->Layout();
-                }
+            wxTheApp->CallAfter([weak_this, before = rows[i]]() {
+                if (Sidebar* sidebar = weak_this.get())
+                    sidebar->edit_mix(before);
             });
-        });
+        };
+        name_btn->Bind(wxEVT_LEFT_DOWN, [edit_later](wxMouseEvent&) { edit_later(); });
 
         auto* menu_btn = new ScalableButton(p->m_panel_color_mix_content, wxID_ANY, "menu_filament");
         menu_btn->SetToolTip(_L("Options"));
-        menu_btn->Bind(wxEVT_BUTTON, [this, i, visible_idx, num_physical, menu_btn](wxCommandEvent&) {
+        menu_btn->Bind(wxEVT_BUTTON, [this, i, edit_later, visible_idx, num_physical, menu_btn](wxCommandEvent&) {
             wxMenu menu;
             const int edit_id = wxWindow::NewControlId();
             const int del_id  = wxWindow::NewControlId();
             const int merge_to_id = wxWindow::NewControlId();
             
             menu.Append(edit_id, _L("Edit"));
-            menu.Bind(wxEVT_MENU, [this, i](wxCommandEvent&) {
-                auto* co = wxGetApp().preset_bundle->project_config.option<ConfigOptionStrings>("filament_colour");
-                const std::vector<std::string> colors = co ? co->values : std::vector<std::string>{};
-                if (colors.size() < 2) return;
-                auto& mgr = wxGetApp().preset_bundle->mixed_filaments;
-                auto& mfs2 = mgr.mixed_filaments();
-                if (i >= mfs2.size()) return;
-                MixedFilamentDialog dlg(wxGetApp().mainframe, colors, mfs2[i]);
-                if (dlg.ShowModal() != wxID_OK) return;
-                const MixedFilament& r = dlg.GetResult();
-                mfs2[i].take_settings_from(r);
-                if (auto* opt = wxGetApp().preset_bundle->project_config.option<ConfigOptionString>("mixed_filament_definitions"))
-                    opt->value = mgr.serialize_custom_entries();
-                wxGetApp().plater()->post_slice_state_change_update();
-                wxGetApp().plater()->on_filaments_change(p->combos_filament.size());
-                wxWeakRef<Sidebar> weak_this(this);
-                wxTheApp->CallAfter([weak_this]() {
-                    Sidebar* sidebar = weak_this.get();
-                    if (sidebar) {
-                        sidebar->update_color_mix_panel();
-                        sidebar->m_scrolled_sizer->Layout();
-                    }
-                });
-            }, edit_id);
+            menu.Bind(wxEVT_MENU, [edit_later](wxCommandEvent&) { edit_later(); }, edit_id);
 
             // Add "Merge with" submenu - allows merging to any other filament (physical or mixed)
             // Build list of all available target filaments
@@ -9510,13 +9516,14 @@ void Sidebar::continue_sync_filament_dialog(bool got_machine_info, const std::st
             if (auto* opt = preset_bundle->project_config.option<ConfigOptionString>("mixed_filament_definitions"))
                 opt->value = preset_bundle->mixed_filaments.serialize_custom_entries();
 
-            // Trolli Slicer: with the same number of filaments there is no remap, on_filaments_change only clips the
-            // paint on the deleted mixes. Note that for undo/redo, or a later mix would take over the restored paint.
+            // Trolli Slicer: with the same number of filaments there is no remap, on_filaments_change would only clip the
+            // paint on the deleted mixes. With this one it also resets the settings that use them and notes it for
+            // undo/redo, or a later mix would take them over.
             if (preset_bundle->last_filament_id_remap().empty()) {
                 std::vector<unsigned int> gone(size_t(EnforcerBlockerType::ExtruderMax) + 1, 0);
                 for (size_t id = 1; id <= effective_size && id < gone.size(); ++id)
                     gone[id] = static_cast<unsigned int>(id);
-                filament_renumber_log().add(gone, true, FilamentRenumberLog::Settings::None);
+                preset_bundle->set_filament_id_remap(gone);
             }
         }
 
@@ -10317,6 +10324,9 @@ struct Plater::priv
     bool m_prev_filament_nozzle_rule_mismatch{ false };
     bool m_prev_filament_gesp_bed_rule_mismatch{ false };
     bool m_prev_filament_pei_bed_rule_mismatch{ false };
+
+    // Trolli Slicer: the color hints already shown for this project, see push_show_through_hints().
+    std::set<std::string> m_shown_colour_hints;
 
     static const std::regex pattern_bundle;
     static const std::regex pattern_3mf;
@@ -11681,6 +11691,68 @@ void read_binary_stl(const std::string& filename, std::string& model_id, std::st
     return;
 }
 
+// Trolli Slicer: a project file can bring post-processing scripts, which are run as commands of the user when G-code is
+// exported or uploaded. Ask before they get in, unless the user has the same commands in a saved process preset. They can
+// be in the settings of the project and in the presets embedded in it.
+static void ask_before_project_commands(wxWindow *parent, DynamicPrintConfig *project_config, const std::vector<Preset *> &project_presets)
+{
+    // split into commands like run_post_process_scripts() does
+    auto commands_of = [](const DynamicPrintConfig &cfg) {
+        std::vector<std::string> commands;
+        if (const auto *scripts = cfg.option<ConfigOptionStrings>("post_process"))
+            for (const std::string &script : scripts->values) {
+                std::vector<std::string> lines;
+                boost::split(lines, script, boost::is_any_of("\r\n"));
+                for (std::string &line : lines) {
+                    boost::trim(line);
+                    if (!line.empty())
+                        commands.push_back(line);
+                }
+            }
+        return commands;
+    };
+
+    std::vector<std::string> commands;
+    if (project_config != nullptr)
+        commands = commands_of(*project_config);
+    for (const Preset *preset : project_presets)
+        for (std::string &command : commands_of(preset->config))
+            commands.push_back(std::move(command));
+    if (commands.empty())
+        return;
+
+    std::set<std::string> seen;
+    for (const Preset &preset : wxGetApp().preset_bundle->prints.get_presets())
+        if (!preset.is_project_embedded && !preset.is_external)
+            for (const std::string &command : commands_of(preset.config))
+                seen.insert(command);
+
+    wxString list;
+    for (const std::string &command : commands)
+        if (seen.insert(command).second) {
+            const wxString text = from_u8(command);
+            list += "\n" + (text.empty() ? _L("(a command that cannot be shown)") : text);
+        }
+    if (list.empty())
+        return;
+
+    MessageDialog dlg(parent,
+                      _L("This project wants to run its own commands on your computer when G-code is exported or uploaded:") + "\n" + list + "\n\n" +
+                          _L("Such a command can do anything that you can do on this computer. Only allow it if you know what it does and trust the "
+                             "source of the project.\n\nWithout the commands the project opens normally."),
+                      _L("Commands in the project"), wxYES_NO | wxNO_DEFAULT | wxICON_WARNING);
+    dlg.SetButtonLabel(wxID_YES, _L("Allow"));
+    dlg.SetButtonLabel(wxID_NO, _L("Do not allow"), true);
+    if (dlg.ShowModal() == wxID_YES)
+        return;
+
+    BOOST_LOG_TRIVIAL(warning) << "Post-processing scripts of the project were removed, " << commands.size() << " command(s)";
+    if (project_config != nullptr)
+        project_config->erase("post_process");
+    for (Preset *preset : project_presets)
+        preset->config.erase("post_process");
+}
+
 // BBS: backup & restore
 std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_files, LoadStrategy strategy, bool ask_multi)
 {
@@ -12102,6 +12174,10 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
                         }
                     }
 
+                    // Trolli Slicer: before the settings of the project are used anywhere
+                    if (load_config)
+                        ask_before_project_commands(q, &config_loaded, project_presets);
+
                     // BBS:: project embedded presets
                     if ((project_presets.size() > 0) && load_config) {
                         // load project embedded presets
@@ -12435,6 +12511,7 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
 
                 // BBS:: project embedded presets
                 if (project_presets.size() > 0) {
+                    ask_before_project_commands(q, nullptr, project_presets);
                     // load project embedded presets
                     PresetsConfigSubstitutions preset_substitutions;
                     PresetBundle &             preset_bundle = *wxGetApp().preset_bundle;
@@ -13271,6 +13348,7 @@ void Plater::priv::reset(bool apply_presets_change)
     // The nozzle-HRC toast manages its own lifecycle (its type is not part of
     // the slicing warning sweep) and must not outlive the project it described.
     notification_manager->close_notification_of_type(NotificationType::NozzleHrcWarning);
+    m_shown_colour_hints.clear();
     first_enter_assemble = true;
 
     set_project_filename("");
@@ -15532,6 +15610,124 @@ static void sync_nozzle_hrc_warning_notification(NotificationManager* nm, PartPl
             text);
 }
 
+// Trolli Slicer: a short note in the corner after slicing when another filament will visibly show through a wall or a face. It
+// fades by itself. `shown` holds what was already said for this project, so that slicing again does not repeat it. This is
+// only a help, so whatever goes wrong in here must not disturb slicing.
+static void push_show_through_hints(NotificationManager *nm, const Print *print, int plate, bool many_plates, std::set<std::string> &shown)
+{
+    // not finished: the model was changed after slicing, the layers may no longer fit the settings
+    if (nm == nullptr || print == nullptr || !print->finished() || !wxGetApp().app_config->get_bool("show_colour_hints"))
+        return;
+    try {
+        const DynamicPrintConfig &config       = print->full_print_config();
+        const auto               *colours      = config.option<ConfigOptionStrings>("filament_colour");
+        const size_t              num_physical = print->config().filament_diameter.values.size(); // as in Print::apply()
+        if (colours == nullptr || num_physical < 2)
+            return;
+        std::vector<ShowThrough::Plastic> plastics(num_physical);
+        for (size_t i = 0; i < num_physical; ++i)
+            if (i < colours->values.size() && ShowThrough::parse_colour(colours->values[i], plastics[i].colour))
+                plastics[i].td = filament_td_for_hints(config, i);
+            else
+                plastics[i].colour.fill(std::numeric_limits<double>::quiet_NaN()); // never gives a hint
+
+        bool   painted = false;
+        double height  = 0.; // of the thinnest normal layers on the plate, the hint does not know its object
+        for (const PrintObject *object : print->objects()) {
+            painted |= object->is_mm_painted();
+            const double object_height = object->config().layer_height.value;
+            if (object_height > 0. && (height <= 0. || object_height < height))
+                height = object_height;
+        }
+
+        for (const ShowThrough::Look &look : show_through_hints(*print, plastics)) {
+            const ShowThrough::Plastic &front  = plastics[look.front - 1];
+            const ShowThrough::Rgb     &behind = plastics[look.behind - 1].colour;
+            const std::string           key    = std::to_string(plate) + "|" + std::to_string(int(look.kind)) + "|" +
+                                                 colours->values[look.front - 1] + "|" + colours->values[look.behind - 1];
+            if (shown.count(key) > 0)
+                continue;
+
+            const std::string front_word  = _u8L(ShowThrough::colour_word(front.colour));
+            std::string       behind_word = _u8L(ShowThrough::colour_word(behind)); // starts the sentence
+            if (!behind_word.empty() && behind_word[0] >= 'a' && behind_word[0] <= 'z')
+                behind_word[0] = char(behind_word[0] - 'a' + 'A');
+
+            // the advice stays empty where nothing sensible helps, for example with a nearly clear filament
+            std::string text, advice, option;
+            if (look.kind == ShowThrough::Kind::Infill) {
+                // the real distance from wall to wall, and whether the walls are a gradient
+                double step           = 0.;
+                bool   gradient_walls = false;
+                for (const PrintObject *object : print->objects())
+                    for (size_t region_id = 0; region_id < object->num_printing_regions(); ++region_id) {
+                        const PrintRegion &region = object->printing_region(region_id);
+                        const int          wall   = region.config().wall_filament.value;
+                        if (region.config().sparse_infill_filament.value != int(look.behind) ||
+                            (wall != int(look.front) && wall <= int(num_physical)))
+                            continue;
+                        gradient_walls |= wall != int(look.front);
+                        const double spacing = region.flow(*object, frPerimeter, object->config().layer_height.value).spacing();
+                        if (spacing > 0. && (step <= 0. || spacing < step))
+                            step = spacing;
+                    }
+                if (step <= 0.)
+                    step = 0.42;
+                const int  more = std::max(1, ShowThrough::steps_to_hide(front, behind, look.depth, step, 6) - 1);
+                const bool hides = !ShowThrough::worth_a_hint(front, behind, look.depth + more * step);
+
+                text = (boost::format(_u8L("%1% infill (filament %2%) will show through the %3% walls (filament %4%).")) % behind_word %
+                        look.behind % front_word % look.front).str();
+                if (gradient_walls) { // one filament of the gradient behind all of it would show through the others
+                    if (hides)
+                        advice = more == 1 ? _u8L("Add 1 wall.") : (boost::format(_u8L("Add %1% walls.")) % more).str();
+                    option = "wall_loops";
+                } else {
+                    if (!hides)
+                        advice = (boost::format(_u8L("Print the infill with filament %1%.")) % look.front).str();
+                    else if (more == 1)
+                        advice = (boost::format(_u8L("Print the infill with filament %1%, or add 1 wall.")) % look.front).str();
+                    else
+                        advice = (boost::format(_u8L("Print the infill with filament %1%, or add %2% walls.")) % look.front % more).str();
+                    option = "sparse_infill_filament";
+                }
+            } else {
+                const bool   top    = look.kind == ShowThrough::Kind::Top;
+                const double first  = top ? height : print->config().initial_layer_print_height.value;
+                const int    layers = ShowThrough::steps_to_hide(front, behind, first, height, 20);
+                const double mm     = first + (layers - 1) * height;
+                const bool   hides  = height > 0. && first > 0. && !ShowThrough::worth_a_hint(front, behind, mm);
+
+                text = (boost::format(top ? _u8L("%1% plastic (filament %2%) will show through the %3% top face (filament %4%).") :
+                                            _u8L("%1% plastic (filament %2%) will show through the %3% bottom face (filament %4%).")) %
+                        behind_word % look.behind % front_word % look.front).str();
+                if (hides && painted) {
+                    advice = (boost::format(top ? _u8L("Set top paint penetration layers and top shell layers to %1%.") :
+                                                  _u8L("Set bottom paint penetration layers and bottom shell layers to %1%.")) % layers).str();
+                    option = top ? "top_color_penetration_layers" : "bottom_color_penetration_layers";
+                } else if (hides) // rounded up. Without paint no setting helps, so there is no link either.
+                    advice = (boost::format(_u8L("Make the %1% part at least %2$.1f mm thick.")) % front_word % (std::ceil(mm * 10. - 0.001) / 10.)).str();
+            }
+            if (many_plates)
+                text = _u8L("Plate") + " " + std::to_string(plate + 1) + ": " + text;
+            if (!advice.empty())
+                text += "\n" + advice;
+
+            std::function<bool(wxEvtHandler *)> on_click;
+            if (!option.empty())
+                on_click = [option](wxEvtHandler *) {
+                    wxGetApp().sidebar().jump_to_option(option, Preset::TYPE_PRINT, L"");
+                    return true;
+                };
+            nm->push_notification(NotificationType::CustomNotification, NotificationManager::NotificationLevel::ImportantNotificationLevel, text,
+                                  option.empty() ? std::string() : _u8L("Change"), on_click);
+            shown.insert(key);
+        }
+    } catch (const std::exception &ex) {
+        BOOST_LOG_TRIVIAL(error) << __FUNCTION__ << ": no color hints for this plate: " << ex.what();
+    }
+}
+
 //BBS: add project slice logic
 void Plater::priv::on_process_completed(SlicingProcessCompletedEvent &evt)
 {
@@ -15708,6 +15904,11 @@ void Plater::priv::on_process_completed(SlicingProcessCompletedEvent &evt)
 
         if (!has_error && exporting_status == ExportingStatus::NOT_EXPORTING)
             sync_nozzle_hrc_warning_notification(notification_manager.get(), background_process.get_current_plate());
+
+        if (!has_error && evt.success() && exporting_status == ExportingStatus::NOT_EXPORTING && printer_technology == ptFFF)
+            if (PartPlate *sliced_plate = background_process.get_current_plate())
+                push_show_through_hints(notification_manager.get(), background_process.fff_print(), sliced_plate->get_index(),
+                                        partplate_list.get_plate_count() > 1, m_shown_colour_hints);
 
         // BBS, Generate calibration thumbnail for current plate
         if (!has_error && preview) {
@@ -17956,7 +18157,10 @@ void Plater::load_project(wxString const& filename2,
     BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << "filename is: " << filename2 << "and originfile is: " << originfile;
     BOOST_LOG_TRIVIAL(info) << __FUNCTION__;
     auto filename = filename2;
-    auto check = [&filename, this] (bool yes_or_no) {
+    // Trolli Slicer: the question how to open the project belongs in here. Later, after close_with_confirm, a "Cancel" would
+    // leave the open project marked as saved and without its backup, and no other project could be opened.
+    LoadType load_type = LoadType::OpenProject;
+    auto check = [&filename, &originfile, &load_type, this] (bool yes_or_no) {
         if (!yes_or_no && !wxGetApp().check_and_save_current_preset_changes(_L("Load project"),
                 _L("Some presets are modified.")))
             return false;
@@ -17964,7 +18168,14 @@ void Plater::load_project(wxString const& filename2,
             // Ask user for a project file name.
             wxGetApp().load_project(this, filename);
         }
-        return !filename.empty();
+        if (filename.empty())
+            return false;
+        if (originfile == "-") {
+            load_type = determine_load_type(filename.ToStdString());
+            if (load_type != LoadType::OpenProject && load_type != LoadType::LoadGeometry)
+                return false; // User cancelled
+        }
+        return true;
     };
 
     // BSS: save project, force close
@@ -18004,11 +18215,9 @@ void Plater::load_project(wxString const& filename2,
     } else if (originfile != "-") {
         strategy = strategy | LoadStrategy::Restore;
     } else {
-        switch (determine_load_type(filename.ToStdString())) {
-            case LoadType::OpenProject: break; // Do nothing
-            case LoadType::LoadGeometry:; strategy = LoadStrategy::LoadModel; break;
-            default: return; // User cancelled
-        }
+        // the user was asked above
+        if (load_type == LoadType::LoadGeometry)
+            strategy = LoadStrategy::LoadModel;
     }
     bool load_restore = strategy & LoadStrategy::Restore;
 
@@ -20867,7 +21076,9 @@ void Plater::export_or_send_all_gcode(bool upload_to_printer)
     AppConfig& appconfig = *wxGetApp().app_config;
     fs::path   out_dir;
     if (upload_to_printer) {
-        out_dir = fs::path(plate_list.get_plate(export_plates.front())->get_tmp_gcode_path()).parent_path() / "send_all";
+        // A folder of its own each time: plates of an earlier "send all" may still be waiting for their upload.
+        static unsigned int send_count = 0;
+        out_dir = fs::path(plate_list.get_plate(export_plates.front())->get_tmp_gcode_path()).parent_path() / "send_all" / std::to_string(++send_count);
     } else {
         // (Plater::priv::m_project_folder is private, so go through the public project-file getter; empty when no project file exists.)
         const wxString proj_file = get_project_filename(".3mf");
@@ -20908,18 +21119,20 @@ void Plater::export_or_send_all_gcode(bool upload_to_printer)
         return s;
     };
 
+    // First the look-alike characters: some of them become a real slash or other illegal characters, and one character can
+    // become several.
+    auto name_part = [&sanitize, &limit_utf8](const std::string& s) { return sanitize(limit_utf8(Slic3r::fold_utf8_to_ascii(s), 80)); };
+
     std::vector<fs::path> targets;
-    std::set<std::string> used_names;
+    std::set<std::string> used_names; // lower case, on many disks "Cube" and "cube" are the same file
     for (int idx : export_plates) {
         PartPlate* plate = plate_list.get_plate(idx);
         const std::string plate_name = plate->get_plate_name();
-        std::string stem = sanitize(limit_utf8(base_name, 80)) + (plate_name.empty() ? ("_plate_" + std::to_string(idx + 1)) : ("_" + sanitize(limit_utf8(plate_name, 80))));
-        stem = Slic3r::fold_utf8_to_ascii(stem);
-        if (!used_names.insert(stem).second) {
-            stem += "_" + std::to_string(idx + 1);
-            used_names.insert(stem);
-        }
-        targets.push_back(out_dir / (stem + ".gcode"));
+        const std::string stem = name_part(base_name) + (plate_name.empty() ? ("_plate_" + std::to_string(idx + 1)) : ("_" + name_part(plate_name)));
+        std::string unique = stem;
+        for (int n = idx + 1; !used_names.insert(boost::algorithm::to_lower_copy(unique, std::locale::classic())).second; ++n)
+            unique = stem + "_" + std::to_string(n);
+        targets.push_back(out_dir / (unique + ".gcode"));
     }
 
     int existing = 0;
@@ -20999,7 +21212,8 @@ void Plater::export_or_send_all_gcode(bool upload_to_printer)
             job.upload_data.upload_path           = file.filename();
             job.upload_data.post_action           = PrintHostPostUploadAction::None;
             job.switch_to_device_tab              = false;
-            wxGetApp().printhost_job_queue().enqueue(std::move(job));
+            if (!wxGetApp().printhost_job_queue().enqueue(std::move(job)))
+                continue; // still being sent, the queue tells the user
             ++queued;
             BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << ": queued upload of " << file.string() << " to " << printer_host;
         }
@@ -22772,26 +22986,35 @@ void Plater::on_filaments_delete(size_t num_filaments, size_t filament_id, int r
     }
 
     // update customize gcode
+    // Trolli Slicer: every tool change is moved once. replace_filament_id is already the number after the deletion, and
+    // the table has the merge target in it. Pauses and custom G-code stay as they are.
     for (auto item = p->model.plates_custom_gcodes.begin(); item != p->model.plates_custom_gcodes.end(); ++item) {
-        auto iter = std::remove_if(item->second.gcodes.begin(), item->second.gcodes.end(), [filament_id](const CustomGCode::Item& gcode_item) {
-            return (gcode_item.type == CustomGCode::Type::ToolChange && gcode_item.extruder == filament_id + 1);
-        });
-        if (replace_filament_id == -1)
-            item->second.gcodes.erase(iter, item->second.gcodes.end());
-        else if (iter != item->second.gcodes.end()) {
-            iter->extruder = replace_filament_id + 1;
-        }
-
-        for (auto& item : item->second.gcodes) {
-            if (item.type == CustomGCode::Type::ToolChange && item.extruder > filament_id)
-                item.extruder--;
+        std::vector<CustomGCode::Item> &gcodes = item->second.gcodes;
+        for (auto it = gcodes.begin(); it != gcodes.end();) {
+            if (it->type == CustomGCode::Type::ToolChange && it->extruder > 0) {
+                const int old_id = it->extruder;
+                const int deleted_id = static_cast<int>(filament_id) + 1;
+                int new_id = old_id;
+                if (should_remap_states)
+                    new_id = static_cast<int>(remap_filament_config_id(old_id, id_remap, num_filaments));
+                else if (old_id == deleted_id)
+                    new_id = replace_filament_id + 1;
+                else if (old_id > deleted_id)
+                    new_id = old_id - 1;
+                if (new_id <= 0) {
+                    it = gcodes.erase(it);
+                    continue;
+                }
+                it->extruder = new_id;
+            }
+            ++it;
         }
     }
 }
 
 
 // BBS.
-void Plater::on_filaments_change(size_t num_filaments)
+void Plater::on_filaments_change(size_t num_filaments, bool remap_settings)
 {
     // only update elements in plater
     update_filament_colors_in_full_config();
@@ -22903,8 +23126,23 @@ void Plater::on_filaments_change(size_t num_filaments)
                             << " changed_map=" << changed_map_preview;
 
     // Trolli Slicer: note this renumbering for undo/redo.
+    const bool move_settings = should_remap_states && remap_settings;
     if (should_remap_states)
-        filament_renumber_log().add(state_map, true, FilamentRenumberLog::Settings::None);
+        filament_renumber_log().add(state_map, true,
+                                    move_settings ? FilamentRenumberLog::Settings::All : FilamentRenumberLog::Settings::None);
+
+    // Trolli Slicer: the filament numbers in the settings of objects, parts and height ranges move along with the paint.
+    // Before the sidebar is refreshed, which resets numbers that are too high. The global process settings are the
+    // user's preset and stay as they are.
+    if (move_settings) {
+        for (ModelObject* mo : wxGetApp().model().objects) {
+            remap_model_config_filament_ids(mo->config, id_remap, total_filaments);
+            for (ModelVolume* mv : mo->volumes)
+                remap_model_config_filament_ids(mv->config, id_remap, total_filaments);
+            for (auto &layer_range : mo->layer_config_ranges)
+                remap_model_config_filament_ids(layer_range.second, id_remap, total_filaments);
+        }
+    }
 
     size_t obj_idx = 0;
     for (ModelObject* mo : wxGetApp().model().objects) {
@@ -22939,6 +23177,8 @@ void Plater::on_filaments_change(size_t num_filaments)
     // scene/model sync that assumes already-remapped MMU state.
     sidebar().on_filaments_change(num_filaments);
     sidebar().obj_list()->update_objects_list_filament_column(num_filaments);
+    if (move_settings)
+        sidebar().obj_list()->refresh_layer_range_filament_items();
 
     Slic3r::GUI::PartPlateList &plate_list = get_partplate_list();
     for (int i = 0; i < plate_list.get_plate_count(); ++i) {

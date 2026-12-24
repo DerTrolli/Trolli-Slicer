@@ -86,7 +86,7 @@ PrintHost* PrintHost::get_print_host(DynamicPrintConfig *config, bool change_eng
 wxString PrintHost::format_error(const std::string &body, const std::string &error, unsigned status) const
 {
     if (status != 0) {
-        auto wxbody = wxString::FromUTF8(body.data());
+        auto wxbody = wxString::FromUTF8(body.data()).Left(500); // a proxy may answer with a whole web page
         return wxString::Format("HTTP %u: %s", status, wxbody);
     } else {
         if (error.find("curl:Timeout was reached") != std::string::npos) {
@@ -362,7 +362,7 @@ void PrintHostJobQueue::priv::perform_job(PrintHostJob the_job)
     }
 }
 
-void PrintHostJobQueue::enqueue(PrintHostJob job)
+bool PrintHostJobQueue::enqueue(PrintHostJob job)
 {
     // Pressing "send" again while the same file is still on its way would only send it twice.
     {
@@ -381,13 +381,14 @@ void PrintHostJobQueue::enqueue(PrintHostJob job)
                             GUI::into_u8(ending ? _L("The cancelled upload of this file is still ending. Please try again in a moment.") :
                                                  _L("This file is already being sent to the printer. Cancel that upload first if you want to start over.")));
                 });
-                return;
+                return false;
             }
         p->active_jobs[p->next_id++] = {target, job.upload_data.source_path};
     }
     p->start_bg_thread();
     p->queue_dialog->append_job(job);
     p->channel_jobs.push(std::move(job));
+    return true;
 }
 
 void PrintHostJobQueue::cancel(size_t id)

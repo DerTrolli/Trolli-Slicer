@@ -2322,7 +2322,10 @@ void SSWCP_MachineOption_Instance::sw_UploadFiletoMachine() {
 
         wxString wildcard = "All files (*.*)|*.*";
 
-        wxGetApp().CallAfter([wildcard, this, upload_url]() {
+        // Trolli Slicer: the list of requests drops this object after 80 seconds. An open file dialog or a long transfer lasts longer,
+        // so everything that runs later holds the object itself (naming "self" is needed, [=] alone does not copy it).
+        auto self = shared_from_this();
+        wxGetApp().CallAfter([wildcard, this, self, upload_url]() {
             
             wxFileDialog picFileDialog(nullptr,
                                         L("select file"),                    // title
@@ -2346,7 +2349,7 @@ void SSWCP_MachineOption_Instance::sw_UploadFiletoMachine() {
             http_object
                 .form_add("print", "false")
                 .form_add_file("file", std::string(filepath.ToUTF8()), std::string(filename.ToUTF8()))
-                .on_error([=](std::string body, std::string error, unsigned status) {
+                .on_error([=, self = self](std::string body, std::string error, unsigned status) {
                     handle_general_fail();
                     wxGetApp().CallAfter([filename]() {
                         MessageDialog msg_window(nullptr, " " + filename + _L(" upload failed") + "\n", _L("UpLoad Failed"),
@@ -2354,9 +2357,9 @@ void SSWCP_MachineOption_Instance::sw_UploadFiletoMachine() {
                         msg_window.ShowModal();
                     });
                 })
-                .on_complete([=](std::string body, unsigned) {
+                .on_complete([=, self = self](std::string body, unsigned) {
                     try {
-                        wxGetApp().CallAfter([=]() {
+                        wxGetApp().CallAfter([=, self = self]() {
                             json response;
                             response["filename"] = std::string(filename.ToUTF8());
                             m_res_data           = response;
@@ -2419,7 +2422,9 @@ void SSWCP_MachineOption_Instance::sw_DownloadMachineFile() {
             wildcard = "All files (*.*)|*.*";
         }
 
-        wxGetApp().CallAfter([filename, extension, wildcard, this, download_url]() {
+        // Trolli Slicer: keeps this object alive until the dialog and the transfer have ended, see sw_UploadFiletoMachine.
+        auto self = shared_from_this();
+        wxGetApp().CallAfter([filename, extension, wildcard, this, self, download_url]() {
             
             wxFileDialog saveFileDialog(nullptr,
                                         L("Save file"),                     // title
@@ -2440,7 +2445,7 @@ void SSWCP_MachineOption_Instance::sw_DownloadMachineFile() {
 
             Http http_object = Http::get(final_url);
             http_object
-                .on_error([=](std::string body, std::string error, unsigned status) {
+                .on_error([=, self = self](std::string body, std::string error, unsigned status) {
                     handle_general_fail();
                     wxGetApp().CallAfter([filename]() {
                         MessageDialog msg_window(nullptr, " " + filename + _L(" download failed") + "\n", _L("DownLoad Failed"),
@@ -2448,7 +2453,7 @@ void SSWCP_MachineOption_Instance::sw_DownloadMachineFile() {
                         msg_window.ShowModal();
                     });
                 })
-                .on_complete([=](std::string body, unsigned) {
+                .on_complete([=, self = self](std::string body, unsigned) {
                     try {
                         boost::nowide::ofstream file(path.ToStdString(wxConvUTF8), std::ios::binary);
                         if (!file.is_open()) {
@@ -4676,6 +4681,21 @@ void SSWCP_UserLogin_Instance::sw_DownLoadFile()
             << " sn=" << entry.sn << " file_name=" << entry.file_name
             << " date_index=" << entry.date_index << " url=" << entry.url
             << " file_size=" << entry.file_size;
+
+        // Trolli Slicer: the page may only name a file and a folder inside the download folder, never a path that leads out of it.
+        // An empty sn is allowed and means no folder of its own.
+        const auto last_part = [](const std::string& name) {
+            const std::string last = boost::filesystem::path(name).filename().string();
+            return (last == "." || last == "..") ? std::string() : last;
+        };
+        entry.file_name = last_part(entry.file_name);
+        if (!entry.sn.empty()) {
+            entry.sn = last_part(entry.sn);
+            if (entry.sn.empty()) {
+                handle_general_fail(-1, "sn is not valid");
+                return;
+            }
+        }
 
         if (entry.file_name.empty()) {
             handle_general_fail(-1, "Each timelapse entry must have file_name");

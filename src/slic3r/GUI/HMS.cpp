@@ -329,6 +329,12 @@ wxString HMSQuery::query_print_error_url_action(int print_error, std::string dev
 
 int HMSQuery::check_hms_info()
 {
+    // Trolli Slicer: the error texts of Bambu Lab printers are not fetched from their server at every start.
+    // The tables stay empty, and the functions that look into them then return an empty text.
+    constexpr bool ask_bambulab = false;
+    if (!ask_bambulab)
+        return 0;
+
     boost::thread check_thread = boost::thread([this] {
 
         download_hms_related(QUERY_HMS_INFO, &m_hms_info_json);

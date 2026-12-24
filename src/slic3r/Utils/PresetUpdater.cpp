@@ -1110,6 +1110,11 @@ bool PresetUpdater::priv::get_cached_plugins_version(std::string& cached_version
 
 void PresetUpdater::priv::sync_plugins(std::string http_url, std::string plugin_version)
 {
+    // Trolli Slicer: no request to Bambu Lab's server at the start, see sync_printer_config.
+    constexpr bool ask_bambulab = false;
+    if (!ask_bambulab)
+        return;
+
     if (plugin_version == "00.00.00.00") {
         BOOST_LOG_TRIVIAL(info) << "non need to sync plugins for there is no plugins currently.";
         return;
@@ -1256,6 +1261,11 @@ void PresetUpdater::priv::sync_plugins(std::string http_url, std::string plugin_
 
 void PresetUpdater::priv::sync_printer_config(std::string http_url)
 {
+    // Trolli Slicer: every start asked Bambu Lab's server for newer files for their printers. The ones in resources/printers are used.
+    constexpr bool ask_bambulab = false;
+    if (!ask_bambulab)
+        return;
+
     std::string curr_version  = SLIC3R_VERSION;
     std::string using_version = curr_version.substr(0, 6) + "00.00";
 

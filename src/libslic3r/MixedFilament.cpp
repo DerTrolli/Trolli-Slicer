@@ -428,7 +428,9 @@ static bool parse_row_definition(const std::string &row,
         try {
             size_t consumed = 0;
             const unsigned long long v = std::stoull(t, &consumed);
-            if (consumed != t.size())
+            // Trolli Slicer: std::stoull turns "-1" into the largest number, after which the counter for new ids starts again
+            // at 0 and gives out ids that are taken. Such a row gets a fresh id.
+            if (consumed != t.size() || t[0] == '-' || v > (1ull << 63))
                 return false;
             out = uint64_t(v);
             return true;
@@ -933,6 +935,8 @@ static void disable_pointillism_mode(MixedFilament &mf)
 
 static std::vector<int> parse_gradient_weight_tokens(const std::string &weights)
 {
+    // Trolli Slicer: limited, so that the sum of the weights of a hand-made file cannot overflow an int
+    auto to_weight = [](const std::string &digits) { return int(std::clamp(std::strtol(digits.c_str(), nullptr, 10), 0L, 100000L)); };
     std::vector<int> out;
     std::string token;
     for (const char c : weights) {
@@ -941,12 +945,12 @@ static std::vector<int> parse_gradient_weight_tokens(const std::string &weights)
             continue;
         }
         if (!token.empty()) {
-            out.emplace_back(std::max(0, std::atoi(token.c_str())));
+            out.emplace_back(to_weight(token));
             token.clear();
         }
     }
     if (!token.empty())
-        out.emplace_back(std::max(0, std::atoi(token.c_str())));
+        out.emplace_back(to_weight(token));
     return out;
 }
 
@@ -2509,6 +2513,7 @@ void MixedFilamentManager::load_custom_entries(const std::string &serialized, co
     size_t updated_auto  = 0;
     size_t appended_auto = 0;
     size_t skipped_rows  = 0;
+    bool   limit_reported = false;
 
     std::vector<const MixedFilament *> auto_rows_in_order;
     auto_rows_in_order.reserve(m_mixed.size());
@@ -2531,9 +2536,11 @@ void MixedFilamentManager::load_custom_entries(const std::string &serialized, co
         stable_id = normalize_stable_id(stable_id);
         if (used_stable_ids.insert(stable_id).second)
             return stable_id;
-        uint64_t replacement = allocate_stable_id();
-        used_stable_ids.insert(replacement);
-        return replacement;
+        // Trolli Slicer: a later row of the file may already have brought the next free number
+        do
+            stable_id = allocate_stable_id();
+        while (!used_stable_ids.insert(stable_id).second);
+        return stable_id;
     };
 
     std::stringstream all(serialized);
@@ -2593,6 +2600,37 @@ void MixedFilamentManager::load_custom_entries(const std::string &serialized, co
                                        << ", manual_pattern=" << manual_pattern
                                        << ", physical_count=" << n;
             continue;
+        }
+
+        // Trolli Slicer: a damaged or hand-made file must not bring more mixes than the program itself can create, or an
+        // endless layer pattern. Automatic rows always stay.
+        size_t active = n;
+        for (const MixedFilament &mf : rebuilt)
+            active += (mf.enabled && !mf.deleted) ? 1 : 0;
+        if (manual_pattern.size() > 2048 ||
+            // Deleted and switched-off rows take no filament number. Many old ones must not push out the live ones.
+            (custom && ((enabled && !deleted) ? active >= MAXIMUM_FILAMENT_NUMBER : rebuilt.size() >= 1024))) {
+            ++skipped_rows;
+            if (!limit_reported) {
+                limit_reported = true;
+                BOOST_LOG_TRIVIAL(warning) << "MixedFilamentManager::load_custom_entries too many mixes or a pattern that is too long, "
+                                              "skipping such rows"
+                                           << ", pattern_length=" << manual_pattern.size()
+                                           << ", rows=" << rebuilt.size()
+                                           << ", active=" << active;
+            }
+            continue;
+        }
+
+        // Trolli Slicer: only real step rows of a painted gradient are hidden from the list and keep their pattern when a
+        // filament is deleted. Any other row that claims to be one becomes a normal, visible row.
+        if (cm_mode == GradientBake::LADDER_UI_MODE) {
+            const std::string normalized = normalize_manual_pattern(manual_pattern);
+            bool step = false;
+            for (int k = 1; k < GradientBake::STEPS; ++k)
+                step |= normalized == GradientBake::ladder_pattern(k);
+            if (!step || gradient_enabled)
+                cm_mode = -1;
         }
 
         if (!custom) {

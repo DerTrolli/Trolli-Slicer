@@ -464,6 +464,10 @@ void AppConfig::set_defaults()
     if (get("show_memory_usage_warning").empty()) {
         set_bool("show_memory_usage_warning", true);
     }
+    // Trolli Slicer: note after slicing when another filament shows through
+    if (get("show_colour_hints").empty()) {
+        set_bool("show_colour_hints", true);
+    }
     if (get("linear_defletion", "angle_defletion").empty()) {
         set("linear_defletion", "0.003");
         set("angle_defletion", "0.5");

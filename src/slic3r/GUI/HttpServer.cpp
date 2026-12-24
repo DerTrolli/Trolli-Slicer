@@ -11,7 +11,7 @@
 #include "slic3r/Utils/Http.hpp"
 #include "slic3r/Utils/NetworkAgent.hpp"
 #include  "app_common/SentryWrapper.hpp"
-#include <boost/beast/core/detail/base64.hpp>
+#include <boost/nowide/convert.hpp>
 #ifdef _WIN32
 #include <windows.h>
 #include <io.h>
@@ -202,13 +202,13 @@ std::string get_cache_control_header(const std::string& file_path)
 }
 
 // Writes the header lines shared by every response: the status line, the CORS
-// headers, and Connection: close. The server never reuses a connection, so the
+// headers, and Connection: close. (Trolli Slicer: no Access-Control-Allow-Origin,
+// no foreign web page has to read what this server sends.) The server never reuses a connection, so the
 // explicit Connection: close stops clients from assuming HTTP/1.1 keep-alive and
 // racing against our socket close.
 void write_common_headers(std::stringstream& out, int status_code, const std::string& reason_phrase)
 {
     out << "HTTP/1.1 " << status_code << " " << reason_phrase << "\r\n";
-    out << "Access-Control-Allow-Origin: *\r\n";
     out << "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n";
     out << "Access-Control-Allow-Headers: Content-Type, Authorization\r\n";
     out << "Connection: close\r\n";
@@ -987,11 +987,20 @@ std::shared_ptr<HttpServer::Response> HttpServer::web_server_handle_request(cons
     if (file_path.empty())
     {
         BOOST_LOG_TRIVIAL(error) << "file path is null for: " << url;
+        return std::make_shared<ResponseNotFound>();
     }
 
     BOOST_LOG_TRIVIAL(info) << "Handling file_path request for URL: " << file_path;
-    bool native_path = (url.find(WCP_DOWNLOAD_PREFIX) != std::string::npos);
-    return std::make_shared<ResponseFile>(file_path, native_path);
+    // Trolli Slicer: ordinary files only. A folder is of no use, and a device file may never end.
+#ifdef _WIN32
+    const boost::filesystem::path file(boost::nowide::widen(file_path));
+#else
+    const boost::filesystem::path file(file_path);
+#endif
+    boost::system::error_code ec;
+    if (!boost::filesystem::is_regular_file(file, ec))
+        return std::make_shared<ResponseNotFound>();
+    return std::make_shared<ResponseFile>(file_path);
 }
 
 std::string HttpServer::map_url_to_file_path(const std::string& url)
@@ -1010,36 +1019,10 @@ std::string HttpServer::map_url_to_file_path(const std::string& url)
     if (trimmed_url == "/" || trimmed_url.rfind("/web/flutter_web/", 0) == 0) {
         return "";
     }
-    else if (trimmed_url.substr(0, 11) == "/localfile/") {
-        auto real_path = trimmed_url.substr(11);
-        auto realUTF8Path = real_path.ToStdString(wxConvUTF8);
-
-        if (realUTF8Path.empty()) {
-            BOOST_LOG_TRIVIAL(error) << "realUTF8Path is null for: " << trimmed_url;
-        }
-
-        return realUTF8Path;
-    }
-    else if (trimmed_url.find(WCP_DOWNLOAD_PREFIX) == 0) {
-        // Decode URL-safe base64-encoded path: revert '-'→'+', '_'→'/', then pad
-        auto b64 = std::string(trimmed_url.substr(strlen(WCP_DOWNLOAD_PREFIX)).ToStdString(wxConvUTF8));
-        for (auto& c : b64) {
-            if (c == '-') {
-                c = '+';
-            } else if (c == '_') {
-                c = '/';
-            }
-        }
-        // Pad to multiple of 4 for base64 decode
-        while (b64.size() % 4 != 0) {
-            b64 += '=';
-        }
-        std::string decoded;
-        decoded.resize(boost::beast::detail::base64::decoded_size(b64.size()));
-        auto result = boost::beast::detail::base64::decode(decoded.data(), b64.data(), b64.size());
-        decoded.resize(result.first);
-
-        return decoded;
+    // Trolli Slicer: these two prefixes handed out any file of the user, to every web page open on this computer. Only Snapmaker's own
+    // pages used them, and this build does not load those.
+    else if (trimmed_url.rfind("/localfile/", 0) == 0 || trimmed_url.rfind(WCP_DOWNLOAD_PREFIX, 0) == 0) {
+        return "";
     }
     wxString res = wxString::FromUTF8(resources_dir()) + trimmed_url;
  

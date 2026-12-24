@@ -231,6 +231,7 @@ public:
 
 private:
     void continue_sync_filament_dialog(bool got_machine_info, const std::string& machine_type);
+    void edit_mix(const Slic3r::MixedFilament before);
 
     // Applies a nozzle sync query result on the UI thread (async sync-button path).
     void apply_nozzle_sync_result(bool got_machine_info, std::string machine_type,
@@ -578,7 +579,8 @@ public:
     // BBS: return false if not changed
     bool leave_gizmos_stack();
 
-    void on_filaments_change(size_t extruders_count);
+    // Trolli Slicer: remap_settings = false if the caller has already moved the filament numbers in the object settings
+    void on_filaments_change(size_t extruders_count, bool remap_settings = true);
     void on_filaments_delete(size_t extruders_count, size_t filament_id, int replace_filament_id = -1, const std::vector<unsigned char>& is_mixed_snapshot = {});
     bool confirm_auto_generated_gradients(size_t num_physical);
     void set_auto_generated_gradient_decision(size_t num_physical, bool create_auto_gradients);
