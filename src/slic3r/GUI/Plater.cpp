@@ -17577,7 +17577,7 @@ static void renumber_restored_filaments(size_t seen, Model &model)
         state_map[i] = EnforcerBlockerType(i < paint.size() ? paint[i] : i);
     const size_t total = bundle->mixed_filaments.total_filaments(bundle->filament_presets.size());
 
-    auto renumber_settings = [&extruder, &features](ModelConfig &config) {
+    auto renumber_settings = [&extruder, &features, bundle](ModelConfig &config) {
         if (!extruder.empty() && config.has("extruder")) {
             const int old_id = config.extruder();
             if (old_id > 0 && size_t(old_id) < extruder.size() && extruder[old_id] != unsigned(old_id))

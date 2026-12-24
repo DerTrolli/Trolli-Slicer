@@ -30,6 +30,7 @@ Later
 
 ### Optimizations found on 2026-12-24, for the next versions
 
+- [ ] Plan the tower from the same simplified paths that are exported (move the simplify block in `Print::process()` before `psWipeTower`): only if a slice logs `sequence mismatch`, `reserve exhausted` or `falling back`. None of the 0.3.9 test slices does: https://github.com/ratdoux/OrcaSlicer-FullSpectrum/commit/63117732a
 - [ ] Pull back when the tower is crossed between purge and tower wall. Cleaner tower only, and our version would differ from the tested one: https://github.com/OrcaSlicer/OrcaSlicer/pull/18464
 - [ ] Copies of an object with a fixed mix keep their thin passes. Correct (`Print.cpp:2377`), but no effect with the owner's settings and needs its own slice: https://github.com/ratdoux/OrcaSlicer-FullSpectrum/commit/64bed1d07
 - [ ] Three instead of four tool changes per layer, first for upright gradients (rank per plate). Own idea and the largest possible gain, but needs a printed comparison (`MixedGradient.hpp` `cut_at`): no URL
