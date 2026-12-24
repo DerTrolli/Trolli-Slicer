@@ -4433,6 +4433,24 @@ static void add_gradient_passes(PrintObject                                     
                     if (area.size() > 1)
                         area = union_ex(area);
             }
+            // Several colours side by side: strips of a leaning gradient, or gradients that touch.
+            ExPolygons all_areas;
+            size_t     num_areas = 0;
+            for (size_t i = 0; i < courses.size(); ++i)
+                if (!masks[i][layer_id].empty()) {
+                    append(all_areas, masks[i][layer_id]);
+                    num_areas += courses[i].upright() ? 1 : 2;
+                }
+            if (num_areas > 1) {
+                all_areas = union_ex(all_areas);
+                for (size_t i = first_gradient_plan; i < layer_plans.size(); ++i) {
+                    SubLayerPlan &plan = layer_plans[i];
+                    plan.neighbours_by_extruder.assign(plan.painted_masks_by_extruder.size(), ExPolygons());
+                    for (size_t k = 0; k < plan.painted_masks_by_extruder.size(); ++k)
+                        if (!plan.painted_masks_by_extruder[k].empty())
+                            plan.neighbours_by_extruder[k] = diff_ex(all_areas, plan.painted_masks_by_extruder[k], ApplySafetyOffset::Yes);
+                }
+            }
             // All passes of this layer print from the lowest to the highest, those of other mixes included. Otherwise the
             // nozzle could run into a neighbouring pass that is higher already. Passes at the same height may change places
             // to save tool changes.
