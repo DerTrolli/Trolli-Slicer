@@ -17,6 +17,12 @@ Installed: 0.3.6 (fewer stops on visible walls, larger mixing window), sliced an
 - [ ] Pull the filament back after every outer wall (OrcaSlicer 16982), better hidden seams (Bambu Studio 2.9.2), slower thin support branches, paint that survives a cut (Bambu Studio 10613); see [the feature list](FEATURE-LIST-2026-12-24.md)
 - [ ] Brick layers and smoother slopes (Z anti-aliasing) as switches that exclude gradients and color mixing. Both directions: with a gradient or mix in use they can not be turned on; with one of them on, adding a gradient or mix says that the two do not work together and which one to turn off. Also when a project or preset is loaded, and as an error before slicing
 
+- [ ] **One transfer of everything painted onto a changed mesh** (idea of the owner, 2026-12-24): colors and gradients, supports, seams, fuzzy skin, from the old triangles to the new ones. Build it once in libslic3r, not in the tools:
+  1. The cut tool uses it first (the surface stays where it was, only the triangles change; the new cut face stays unpainted). Read Bambu Studio 10613 and what OrcaSlicer's texture bake does before writing anything
+  2. Then the CNC Kitchen bump mesh / surface textures, see [SURFACE-TEXTURES.md](SURFACE-TEXTURES.md): many more triangles and a moved surface, so look up the old triangle each new one came from, not the nearest one. OrcaSlicer's own texture tool already carries paint over: port that one
+  3. Then "Replace with STL", which today copies paint by triangle number even onto a different mesh
+  - Tests: painted area per color before and after, thin painted lines, gradient lines keep their start and end, file size and time with 750,000 triangles
+
 ### Comparison with the original slicers (wish of the owner, 2026-12-24)
 
 Everything in the original slicers had a reason. Before one of our changes stays, know that reason and measure that it is not worse for it.
