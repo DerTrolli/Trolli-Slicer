@@ -23,6 +23,13 @@ New
 - Gradients know how see-through each filament is (transmission distance, TD). A more see-through one gets a larger share, so that the middle of a gradient looks like the middle: yellow (TD 9.5) over cyan (5.5) takes 63 % yellow instead of 50 %. This counts everywhere: walls, top, bottom and infill. The values for Snapmaker's Full Spectrum colours come from Snapmaker's own list. For other filaments there is a field "Transmission distance (TD)" in the filament settings; Bambu Lab publishes none. If one filament of a gradient has no value, all of them count the same, as before.
 - A gradient painted on a flat top or bottom face runs across it, along the longer side of the face (from left to right if it is square), and turns with the model. Before, such a face had one colour. The face has to be at least 6 mm long and must not touch other paint of the same gradient.
 - The walls of the first layer change their filament along a gradient that runs across the bed. Before, they were one colour and left a rim around the bottom.
+- Quiet colour hints after slicing, in the corner, never a window: when cyan infill will show through yellow walls, or another filament through a top or bottom face, one short note says so and what helps. Only when the difference is clearly visible and the see-through value is known, once per plate, and it can be switched off in the preferences. How much shows through is an estimate (a tenth of the TD as hiding thickness, from the Kromacut project, AGPL-3.0) and has not been checked with a print yet.
+
+Fixed
+- After a change on the prime tower the nozzle went straight down to the height of a thin gradient pass, up to 0.16 mm into the fresh tower, and could take plastic along to the model (89 of 806 changes in the six cubes). It now lifts, travels and goes down at the start of the line.
+- The see-through values are also found for the colour codes the printer reads from the spools (cyan #08ABFB, magenta #D93B90, yellow #F9ED3D), which differ a little from Snapmaker's list.
+- The skirt could be missing when a layer began with another filament than planned. Brims print before the gradient walls they hold.
+- Spiral vase with a gradient is refused with a message. It cannot work, a gradient changes the filament within every layer.
 
 ## 0.3.8 (Bambu Lab filaments, uploads that survive a weak Wi-Fi)
 
