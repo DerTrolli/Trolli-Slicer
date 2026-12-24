@@ -33,6 +33,8 @@ int main(int argc, char **argv)
             ++told;
             return;
         }
+        if (std::getenv("SHOW_PROGRESS") != nullptr)
+            std::printf("%.2f s: %zu of %zu, down %zu of %zu\n", since(), progress.ulnow, progress.ultotal, progress.dlnow, progress.dltotal);
         const int percent = progress.ultotal > 0 ? int(100 * progress.ulnow / progress.ultotal) : 0;
         back += percent < last;
         last = percent;
