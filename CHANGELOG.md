@@ -39,6 +39,7 @@ Changed
 - Pressing "send" again while the same file is still on its way no longer sends it twice; a message says so. Neither does one broken upload stop the ones behind it.
 
 Fixed
+- The upload percentage was made of random numbers (it jumped back and forth, or stopped at 99 %). With curl 8 the slicer read its progress in an old format; a fault of the original slicer. It now shows what has really been sent.
 - Narrow areas inside a model (Benchys) no longer break into very short pieces of different filaments: 5,410 -> 2,022 pieces below 0.5 mm in the Benchy test, as before 0.3.7.
 
 ## 0.3.7 (built, sliced, measured and installed 2026-12-24; the inside follows the gradient)
