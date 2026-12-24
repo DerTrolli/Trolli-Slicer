@@ -26,6 +26,7 @@
 #include "Time.hpp"
 #include "GCode/ExtrusionProcessor.hpp"
 #include <functional>
+#include <sstream>
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -864,6 +865,34 @@ GCodeString WipeTowerIntegration::append_tcr(GCode& gcodegen, const WipeTower::T
     return gcode;
 }
 
+// Trolli Slicer: does the G-code of a tool change raise the nozzle by 1 mm or more, relative to where it is (G91 ... Z1.5 ... G90),
+// and not take it down again?
+static bool tool_change_lifts(const std::string &gcode)
+{
+    std::istringstream lines(gcode);
+    std::string        line;
+    bool               relative = false;
+    double             lift     = 0.;
+    while (std::getline(lines, line)) {
+        std::istringstream words(line.substr(0, line.find(';')));
+        std::string        word;
+        if (!(words >> word))
+            continue;
+        if (word == "G91")
+            relative = true;
+        else if (word == "G90")
+            relative = false;
+        else if (word == "G0" || word == "G1")
+            while (words >> word)
+                if (word[0] == 'Z') {
+                    if (!relative)
+                        return false; // to a height that says nothing here
+                    lift += std::atof(word.c_str() + 1);
+                }
+    }
+    return lift > 1. - EPSILON;
+}
+
 GCodeString WipeTowerIntegration::append_tcr2(GCode& gcodegen, const WipeTower::ToolChangeResult& tcr, int new_extruder_id, double z) const
 {
     if (new_extruder_id != -1 && new_extruder_id != tcr.new_tool)
@@ -1020,10 +1049,13 @@ GCodeString WipeTowerIntegration::append_tcr2(GCode& gcodegen, const WipeTower::
         gcodegen.set_last_pos(safe_obj);
     }
 
+    bool lifted = false; // Trolli Slicer: the nozzle is up when it comes back from the tool change
     if (tcr.priming || (new_extruder_id >= 0 && needs_toolchange)) {
         if (is_ramming)
             gcodegen.m_wipe.reset_path();
-        toolchange_gcode_str += gcodegen.set_extruder(new_extruder_id, tcr.print_z, false);
+        const std::string change = gcodegen.set_extruder(new_extruder_id, tcr.print_z, false);
+        lifted = tool_change_lifts(change);
+        toolchange_gcode_str += change;
     }
 
     if (!gcodegen.config().wipe_tower_wall_gap.value && !tcr.priming && needs_toolchange) {
@@ -1039,9 +1071,13 @@ GCodeString WipeTowerIntegration::append_tcr2(GCode& gcodegen, const WipeTower::
         Point target_obj = wipe_tower_point_to_object_point(
             gcodegen, tool_change_start_pos + plate_origin_2d);
 
-        Polyline detour = detour_around_wipe_tower(start_obj, target_obj, tower_bbx);
+        // Trolli Slicer: the new nozzle comes back lifted, so it can go straight over the tower, where a drop does no harm.
+        // Without a lift in the tool change G-code it goes around as before. (Snapmaker/OrcaSlicer issue 1363)
+        Polyline   detour;
+        if (!lifted)
+            detour = detour_around_wipe_tower(start_obj, target_obj, tower_bbx);
 
-        bool use_avoid = true;
+        bool use_avoid = !lifted;
         // Detour points are in gcode/world coords (include plate origin), so shift the bed window to the current plate.
         BoundingBoxf bed_bbx(gcodegen.config().printable_area.values);
         bed_bbx.translate(plate_origin_2d.cast<double>());
