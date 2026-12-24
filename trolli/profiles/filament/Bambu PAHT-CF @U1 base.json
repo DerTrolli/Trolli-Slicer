@@ -1,0 +1,50 @@
+{
+    "type": "filament",
+    "from": "system",
+    "instantiation": "false",
+    "name": "Bambu PAHT-CF @U1 base",
+    "inherits": "fdm_filament_pa_cf_category",
+    "filament_id": "GFN04",
+    "filament_vendor": [
+        "Bambu Lab"
+    ],
+    "filament_density": [
+        "1.06"
+    ],
+    "filament_cost": [
+        "91.99"
+    ],
+    "filament_settings_id": [
+        ""
+    ],
+    "filament_flow_ratio": [
+        "0.96"
+    ],
+    "nozzle_temperature": [
+        "290"
+    ],
+    "nozzle_temperature_initial_layer": [
+        "290"
+    ],
+    "nozzle_temperature_range_low": [
+        "260"
+    ],
+    "nozzle_temperature_range_high": [
+        "300"
+    ],
+    "temperature_vitrification": [
+        "150"
+    ],
+    "required_nozzle_HRC": [
+        "40"
+    ],
+    "filament_soluble": [
+        "0"
+    ],
+    "filament_is_support": [
+        "0"
+    ],
+    "filament_max_volumetric_speed": [
+        "8"
+    ]
+}

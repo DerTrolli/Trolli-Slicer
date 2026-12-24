@@ -1,0 +1,7674 @@
+[
+ {
+  "filament_id": "GFA01",
+  "filament_name": "Bambu PLA Matte @U1",
+  "filament_type": "PLA Matte",
+  "enabled": true,
+  "filament_color": [
+   {
+    "sku": "BBL-11300",
+    "mode": 0,
+    "filament_color": [
+     "#F99963"
+    ],
+    "color_name": {
+     "de": "Mandarine-Orange",
+     "sv": "Mandarinorange",
+     "pt": "Tangerina",
+     "ko": "만다린 오렌지",
+     "ja": "マンダリン オレンジ",
+     "en": "Mandarin Orange",
+     "it": "Arancio mandarino",
+     "fr": "Mandarine",
+     "hu": "Mandarinsárga",
+     "zh_CN": "橘橙",
+     "nl": "Mandarijnoranje",
+     "es": "Naranja Mandarina"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-11603",
+    "mode": 0,
+    "filament_color": [
+     "#56B7E6"
+    ],
+    "color_name": {
+     "de": "Himmelblau",
+     "sv": "Himmelsblå",
+     "pt": "Azul-celeste",
+     "ko": "스카이 블루",
+     "ja": "スカイ ブルー",
+     "en": "Sky Blue",
+     "it": "Azzurro cielo",
+     "fr": "Bleu ciel",
+     "hu": "Égszínkék",
+     "zh_CN": "天蓝色",
+     "nl": "Hemelsblauw",
+     "es": "Azul cielo"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-11600",
+    "mode": 0,
+    "filament_color": [
+     "#0078BF"
+    ],
+    "color_name": {
+     "de": "Marineblau",
+     "sv": "Marinblå",
+     "pt": "Azul-marinho",
+     "ko": "마린 블루",
+     "ja": "マリン ブルー",
+     "en": "Marine Blue",
+     "it": "Blu marino",
+     "fr": "Bleu marine",
+     "hu": "Tengerkék",
+     "zh_CN": "海蓝",
+     "nl": "Marineblauw",
+     "es": "Azul marino"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-11601",
+    "mode": 0,
+    "filament_color": [
+     "#A3D8E1"
+    ],
+    "color_name": {
+     "de": "Eisblau",
+     "sv": "Isblå",
+     "pt": "Azul-gelo",
+     "ko": "아이스 블루",
+     "ja": "アイス ブルー",
+     "en": "Ice Blue",
+     "it": "Blu ghiaccio",
+     "fr": "Bleu glacier",
+     "hu": "Jégkék",
+     "zh_CN": "冰蓝",
+     "nl": "IJsblauw",
+     "es": "Azul hielo"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-11602",
+    "mode": 0,
+    "filament_color": [
+     "#042F56"
+    ],
+    "color_name": {
+     "de": "Dunkelblau",
+     "sv": "Mörkblå",
+     "pt": "Azul-escuro",
+     "ko": "다크 블루",
+     "ja": "ダーク ブルー",
+     "en": "Dark Blue",
+     "it": "Blu scuro",
+     "fr": "Bleu foncé",
+     "hu": "Sötétkék",
+     "zh_CN": "暗夜蓝",
+     "nl": "Donkerblauw",
+     "es": "Azul oscuro"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-11104",
+    "mode": 0,
+    "filament_color": [
+     "#757575"
+    ],
+    "color_name": {
+     "de": "Nardo-Grau",
+     "sv": "Nardogrå",
+     "pt": "Nardo Gray",
+     "ko": "나르도 그레이",
+     "ja": "ナルド グレイ",
+     "en": "Nardo Gray",
+     "it": "Grigio Nardo",
+     "fr": "Gris nardo",
+     "hu": "Matt szürke",
+     "zh_CN": "枪灰色",
+     "nl": "Nardogrijs",
+     "es": "Gris nardo"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-11102",
+    "mode": 0,
+    "filament_color": [
+     "#9B9EA0"
+    ],
+    "color_name": {
+     "de": "Aschgrau",
+     "sv": "Askgrå",
+     "pt": "Ash Gray",
+     "ko": "애쉬 그레이",
+     "ja": "アッシュ グレー",
+     "en": "Ash Gray",
+     "it": "Grigio cenere",
+     "fr": "Gris cendré",
+     "hu": "Hamuszürke",
+     "zh_CN": "岩石灰",
+     "nl": "Asgrijs",
+     "es": "Gris ceniza"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-11502",
+    "mode": 0,
+    "filament_color": [
+     "#C2E189"
+    ],
+    "color_name": {
+     "de": "Apfelgrün",
+     "sv": "Äppelgrön",
+     "pt": "Maçã-Verde",
+     "ko": "애플 그린",
+     "ja": "アップル グリーン",
+     "en": "Apple Green",
+     "it": "Verde mela",
+     "fr": "Vert pomme",
+     "hu": "Almazöld",
+     "zh_CN": "果绿色",
+     "nl": "Appelgroen",
+     "es": "Verde manzana"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-11500",
+    "mode": 0,
+    "filament_color": [
+     "#61C680"
+    ],
+    "color_name": {
+     "de": "Grasgrün",
+     "sv": "Gräsgrön",
+     "pt": "Grama Verde",
+     "ko": "그래스 그린",
+     "ja": "グラス グリーン",
+     "en": "Grass Green",
+     "it": "Verde prato",
+     "fr": "Vert herbacé",
+     "hu": "Fűzöld",
+     "zh_CN": "草绿",
+     "nl": "Grasgroen",
+     "es": "Verde hierba"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-11501",
+    "mode": 0,
+    "filament_color": [
+     "#68724D"
+    ],
+    "color_name": {
+     "de": "Dunkelgrün",
+     "sv": "Mörkgrön",
+     "pt": "Verde-escuro",
+     "ko": "다크 그린",
+     "ja": "ダーク グリーン",
+     "en": "Dark Green",
+     "it": "Verde scuro",
+     "fr": "Vert foncé",
+     "hu": "Sötétzöld",
+     "zh_CN": "暗夜绿",
+     "nl": "Donkergroen",
+     "es": "Verde oscuro"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-11101",
+    "mode": 0,
+    "filament_color": [
+     "#000000"
+    ],
+    "color_name": {
+     "de": "Kohlschwarz",
+     "sv": "Kolsvart",
+     "pt": "Carvão",
+     "ko": "차콜",
+     "ja": "チャコール",
+     "en": "Charcoal",
+     "it": "Carbone",
+     "fr": "Anthracite",
+     "hu": "Faszén",
+     "zh_CN": "炭黑",
+     "nl": "Donkergrijs",
+     "es": "Carbón"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-11802",
+    "mode": 0,
+    "filament_color": [
+     "#4D3324"
+    ],
+    "color_name": {
+     "de": "Dunkel-Schokoladenbraun",
+     "sv": "Mörk choklad",
+     "pt": "Chocolate-escuro",
+     "ko": "다크 초콜릿",
+     "ja": "ダーク チョコレート",
+     "en": "Dark Chocolate",
+     "it": "Cioccolato",
+     "fr": "Chocolat noir",
+     "hu": "Étcsokoládé",
+     "zh_CN": "深棕色",
+     "nl": "Donkerchocoladebruin",
+     "es": "Chocolate oscuro"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-11800",
+    "mode": 0,
+    "filament_color": [
+     "#D3B7A7"
+    ],
+    "color_name": {
+     "de": "Milchkaffee-Braun",
+     "sv": "Lattebrun",
+     "pt": "Café com Leite",
+     "ko": "라떼 브라운",
+     "ja": "ラテ ブラウン",
+     "en": "Latte Brown",
+     "it": "Caffelatte",
+     "fr": "Marron latte",
+     "hu": "Lattebarna",
+     "zh_CN": "拿铁褐",
+     "nl": "Lattebruin",
+     "es": "Marrón Latte"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-11801",
+    "mode": 0,
+    "filament_color": [
+     "#7D6556"
+    ],
+    "color_name": {
+     "de": "Dunkelbraun",
+     "sv": "Mörkbrun",
+     "pt": "Marrom-escuro",
+     "ko": "다크 브라운",
+     "ja": "ダーク ブラウン",
+     "en": "Dark Brown",
+     "it": "Marrone scuro",
+     "fr": "Marron foncé",
+     "hu": "Sötétbarna",
+     "zh_CN": "暗夜棕",
+     "nl": "Donkerbruin",
+     "es": "Marrón oscuro"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-11803",
+    "mode": 0,
+    "filament_color": [
+     "#AE835B"
+    ],
+    "color_name": {
+     "de": "Karamell",
+     "sv": "Kola",
+     "pt": "Caramelo",
+     "ko": "캐러멜",
+     "ja": "キャラメル",
+     "en": "Caramel",
+     "it": "Caramello",
+     "fr": "Caramel",
+     "hu": "Karamella",
+     "zh_CN": "沙棕色",
+     "nl": "Karamel",
+     "es": "Caramelo"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-11201",
+    "mode": 0,
+    "filament_color": [
+     "#E8AFCF"
+    ],
+    "color_name": {
+     "de": "Sakura-Pink",
+     "sv": "Körsbärsrosa",
+     "pt": "Sakura Rosa",
+     "ko": "사쿠라 핑크",
+     "ja": "サクラ ピンク",
+     "en": "Sakura Pink",
+     "it": "Rosa sakura",
+     "fr": "Rose sakura",
+     "hu": "Szakurarózsaszín",
+     "zh_CN": "樱花粉",
+     "nl": "Sakura-roze",
+     "es": "Rosa sakura"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-11700",
+    "mode": 0,
+    "filament_color": [
+     "#AE96D4"
+    ],
+    "color_name": {
+     "de": "Flieder-Violett",
+     "sv": "Syrenlila",
+     "pt": "Lilás Roxo",
+     "ko": "라일락 퍼플",
+     "ja": "ライラック パープル",
+     "en": "Lilac Purple",
+     "it": "Lilla",
+     "fr": "Violet lilas",
+     "hu": "Ibolya",
+     "zh_CN": "丁香紫",
+     "nl": "Lilapaars",
+     "es": "Púrpura lila"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-11200",
+    "mode": 0,
+    "filament_color": [
+     "#DE4343"
+    ],
+    "color_name": {
+     "de": "Scharlachrot",
+     "sv": "Scharlakansröd",
+     "pt": "Vermelho Escarlate",
+     "ko": "스칼렛 레드",
+     "ja": "スカーレット レッド",
+     "en": "Scarlet Red",
+     "it": "Rosso scarlatto",
+     "fr": "Rouge écarlate",
+     "hu": "Skarlátvörös",
+     "zh_CN": "猩红",
+     "nl": "Scharlakenrood",
+     "es": "Rojo escarlata"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-11203",
+    "mode": 0,
+    "filament_color": [
+     "#B15533"
+    ],
+    "color_name": {
+     "de": "Terrakotta",
+     "sv": "Terrakotta",
+     "pt": "Terracota",
+     "ko": "테라코타",
+     "ja": "テラコッタ",
+     "en": "Terracotta",
+     "it": "Terracotta",
+     "fr": "Terre cuite",
+     "hu": "Terrakotta",
+     "zh_CN": "砖红色",
+     "nl": "Terracotta",
+     "es": "Terracota"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-11204",
+    "mode": 0,
+    "filament_color": [
+     "#950051"
+    ],
+    "color_name": {
+     "de": "Pflaume",
+     "sv": "Plommon",
+     "pt": "Ameixa",
+     "ko": "플럼",
+     "ja": "プラム",
+     "en": "Plum",
+     "it": "Prugna",
+     "fr": "Prune",
+     "hu": "Szilva",
+     "zh_CN": "莓果紫",
+     "nl": "Pruim",
+     "es": "Ciruela"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-11202",
+    "mode": 0,
+    "filament_color": [
+     "#BB3D43"
+    ],
+    "color_name": {
+     "de": "Dunkelrot",
+     "sv": "Mörkröd",
+     "pt": "Vermelho-escuro",
+     "ko": "다크 레드",
+     "ja": "ダーク レッド",
+     "en": "Dark Red",
+     "it": "Rosso scuro",
+     "fr": "Rouge foncé",
+     "hu": "Sötétvörös",
+     "zh_CN": "暗夜红",
+     "nl": "Donkerrood",
+     "es": "Rojo oscuro"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-11100",
+    "mode": 0,
+    "filament_color": [
+     "#FFFFFF"
+    ],
+    "color_name": {
+     "de": "Elfenbeinweiß",
+     "sv": "Elfenbensvit",
+     "pt": "Branco Marfim",
+     "ko": "아이보리 화이트",
+     "ja": "アイボリー ホワイト",
+     "en": "Ivory White",
+     "it": "Bianco avorio",
+     "fr": "Blanc ivoire",
+     "hu": "Elefántcsontfehér",
+     "zh_CN": "象牙白",
+     "nl": "Ivoorwit",
+     "es": "Blanco marfil"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-11103",
+    "mode": 0,
+    "filament_color": [
+     "#CBC6B8"
+    ],
+    "color_name": {
+     "de": "Knochenweiß",
+     "sv": "Benvit",
+     "pt": "Bone White",
+     "ko": "본 화이트",
+     "ja": "ボーン ホワイト",
+     "en": "Bone White",
+     "it": "Bianco osso",
+     "fr": "Blanc os",
+     "hu": "Csontfehér",
+     "zh_CN": "骨白",
+     "nl": "Beenwit",
+     "es": "Blanco hueso"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-11400",
+    "mode": 0,
+    "filament_color": [
+     "#F7D959"
+    ],
+    "color_name": {
+     "de": "Zitronengelb",
+     "sv": "Citrongul",
+     "pt": "Amarelo-limão",
+     "ko": "레몬 옐로우",
+     "ja": "レモン イエロー",
+     "en": "Lemon Yellow",
+     "it": "Giallo limone",
+     "fr": "Jaune citron",
+     "hu": "Citromsárga",
+     "zh_CN": "柠檬黄",
+     "nl": "Citroengeel",
+     "es": "Amarillo limón"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-11401",
+    "mode": 0,
+    "filament_color": [
+     "#E8DBB7"
+    ],
+    "color_name": {
+     "de": "Wüstenbraun",
+     "sv": "Ökenbrun",
+     "pt": "Desert Tan",
+     "ko": "데저트 탄",
+     "ja": "デザート タン",
+     "en": "Desert Tan",
+     "it": "Sabbia",
+     "fr": "Brun clair du désert",
+     "hu": "Sivatagi cser",
+     "zh_CN": "沙漠黄",
+     "nl": "Woestijnbruin",
+     "es": "Arena del desierto"
+    },
+    "enabled": true
+   }
+  ]
+ },
+ {
+  "filament_id": "GFA00",
+  "filament_name": "Bambu PLA Basic @U1",
+  "filament_type": "PLA Basic",
+  "enabled": true,
+  "filament_color": [
+   {
+    "sku": "BBL-10300",
+    "mode": 0,
+    "filament_color": [
+     "#FF6A13"
+    ],
+    "color_name": {
+     "de": "Orange",
+     "sv": "Orange",
+     "pt": "Laranja",
+     "ko": "오렌지",
+     "ja": "オレンジ",
+     "en": "Orange",
+     "it": "Arancione",
+     "fr": "Orange",
+     "hu": "Narancssárga",
+     "zh_CN": "橙色",
+     "nl": "Oranje",
+     "es": "Naranja"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-10301",
+    "mode": 0,
+    "filament_color": [
+     "#FF9016"
+    ],
+    "color_name": {
+     "de": "Kürbis-Orange",
+     "sv": "Pumpaorange",
+     "pt": "Abóbora Laranja",
+     "ko": "펌프킨 오렌지",
+     "ja": "パンプキン オレンジ",
+     "en": "Pumpkin Orange",
+     "it": "Arancione zucca",
+     "fr": "Orange citrouille",
+     "hu": "Sütőtök",
+     "zh_CN": "南瓜橙",
+     "nl": "Pompoenoranje",
+     "es": "Naranja calabaza"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-10602",
+    "mode": 0,
+    "filament_color": [
+     "#5B6579"
+    ],
+    "color_name": {
+     "de": "Blau-Grau",
+     "sv": "Blågrå",
+     "pt": "Azul-Cinza",
+     "ko": "블루 그레이",
+     "ja": "ブルー グレー",
+     "en": "Blue Gray",
+     "it": "Grigio blu",
+     "fr": "Bleu gris",
+     "hu": "Kékesszürke",
+     "zh_CN": "蓝灰",
+     "nl": "Blauwgrijs",
+     "es": "Gris azulado"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-10604",
+    "mode": 0,
+    "filament_color": [
+     "#0056B8"
+    ],
+    "color_name": {
+     "de": "Kobaltblau",
+     "sv": "Koboltblå",
+     "pt": "Azul-cobalto",
+     "ko": "코발트 블루",
+     "ja": "コバルト ブルー",
+     "en": "Cobalt Blue",
+     "it": "Blu cobalto",
+     "fr": "Bleu cobalt",
+     "hu": "Kobaltkék",
+     "zh_CN": "钴蓝色",
+     "nl": "Kobaltblauw",
+     "es": "Azul cobalto"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-10605",
+    "mode": 0,
+    "filament_color": [
+     "#00B1B7"
+    ],
+    "color_name": {
+     "de": "Türkis",
+     "sv": "Turkos",
+     "pt": "Turquesa",
+     "ko": "터쿼이즈",
+     "ja": "ターコイズ",
+     "en": "Turquoise",
+     "it": "Turchese",
+     "fr": "Turquoise",
+     "hu": "Türkiz",
+     "zh_CN": "松石绿",
+     "nl": "Turkoois",
+     "es": "Turquesa"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-10603",
+    "mode": 0,
+    "filament_color": [
+     "#0086D6"
+    ],
+    "color_name": {
+     "de": "Cyan",
+     "sv": "Cyan",
+     "pt": "Ciano",
+     "ko": "시안",
+     "ja": "シアン",
+     "en": "Cyan",
+     "it": "Ciano",
+     "fr": "Cyan",
+     "hu": "Cián",
+     "zh_CN": "青色",
+     "nl": "Cyaan",
+     "es": "Cian"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-10601",
+    "mode": 0,
+    "filament_color": [
+     "#0A2989"
+    ],
+    "color_name": {
+     "de": "Blau",
+     "sv": "Blå",
+     "pt": "Azul",
+     "ko": "블루",
+     "ja": "ブルー",
+     "en": "Blue",
+     "it": "Blu",
+     "fr": "Bleu",
+     "hu": "Kék",
+     "zh_CN": "蓝色",
+     "nl": "Blauw",
+     "es": "Azul"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-10103",
+    "mode": 0,
+    "filament_color": [
+     "#8E9089"
+    ],
+    "color_name": {
+     "de": "Grau",
+     "sv": "Grå",
+     "pt": "Cinza",
+     "ko": "그레이",
+     "ja": "グレー",
+     "en": "Gray",
+     "it": "Grigio",
+     "fr": "Gris",
+     "hu": "Szürke",
+     "zh_CN": "灰色",
+     "nl": "Grijs",
+     "es": "Gris"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-10102",
+    "mode": 0,
+    "filament_color": [
+     "#A6A9AA"
+    ],
+    "color_name": {
+     "de": "Silber",
+     "sv": "Silver",
+     "pt": "Prateado",
+     "ko": "실버",
+     "ja": "シルバー",
+     "en": "Silver",
+     "it": "Argento",
+     "fr": "Argenté",
+     "hu": "Ezüst",
+     "zh_CN": "银色",
+     "nl": "Zilver",
+     "es": "Plateado"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-10104",
+    "mode": 0,
+    "filament_color": [
+     "#D1D3D5"
+    ],
+    "color_name": {
+     "de": "Hellgrau",
+     "sv": "Ljusgrå",
+     "pt": "Cinza-claro",
+     "ko": "라이트 그레이",
+     "ja": "ライト グレー",
+     "en": "Light Gray",
+     "it": "Grigio chiaro",
+     "fr": "Gris clair",
+     "hu": "Világosszürke",
+     "zh_CN": "浅灰",
+     "nl": "Lichtgrijs",
+     "es": "Gris claro"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-10105",
+    "mode": 0,
+    "filament_color": [
+     "#545454"
+    ],
+    "color_name": {
+     "de": "Dunkelgrau",
+     "sv": "Mörkgrå",
+     "pt": "Cinza-escuro",
+     "ko": "다크 그레이",
+     "ja": "ダーク グレー",
+     "en": "Dark Gray",
+     "it": "Grigio scuro",
+     "fr": "Gris foncé",
+     "hu": "Sötétszürke",
+     "zh_CN": "深灰",
+     "nl": "Donkergrijs",
+     "es": "Gris oscuro"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-10502",
+    "mode": 0,
+    "filament_color": [
+     "#3F8E43"
+    ],
+    "color_name": {
+     "de": "Mistelzweig-Grün",
+     "sv": "Mistelgrön",
+     "pt": "Mistletoe Green",
+     "ko": "미슬토 그린",
+     "ja": "ミスルトー グリーン",
+     "en": "Mistletoe Green",
+     "it": "Verde vischio",
+     "fr": "Vert gui",
+     "hu": "Fagyöngyzöld",
+     "zh_CN": "圣诞绿",
+     "nl": "Maretakgroen",
+     "es": "Verde muérdago"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-10503",
+    "mode": 0,
+    "filament_color": [
+     "#BECF00"
+    ],
+    "color_name": {
+     "de": "Hellgrün",
+     "sv": "Ljusgrön",
+     "pt": "Verde Brilhante",
+     "ko": "브라이트 그린",
+     "ja": "ブライト グリーン",
+     "en": "Bright Green",
+     "it": "Verde brillante",
+     "fr": "Vert vif",
+     "hu": "Világoszöld",
+     "zh_CN": "苹果绿",
+     "nl": "Felgroen",
+     "es": "Verde brillante"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-10501",
+    "mode": 0,
+    "filament_color": [
+     "#00AE42"
+    ],
+    "color_name": {
+     "de": "Bambusgrün",
+     "sv": "Bambugrön",
+     "pt": "Verde-bambu",
+     "ko": "뱀부 그린",
+     "ja": "バンブー グリーン",
+     "en": "Bambu Green",
+     "it": "Verde bambù",
+     "fr": "Vert bambou",
+     "hu": "Bambu-zöld",
+     "zh_CN": "拓竹绿",
+     "nl": "Bamboegroen",
+     "es": "Verde bambú"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-10101",
+    "mode": 0,
+    "filament_color": [
+     "#000000"
+    ],
+    "color_name": {
+     "de": "Schwarz",
+     "sv": "Svart",
+     "pt": "Preto",
+     "ko": "블랙",
+     "ja": "ブラック",
+     "en": "Black",
+     "it": "Nero",
+     "fr": "Noir",
+     "hu": "Fekete",
+     "zh_CN": "黑色",
+     "nl": "Zwart",
+     "es": "Negro"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-10900",
+    "mode": 1,
+    "filament_color": [
+     "#9CDBD9",
+     "#FFFFFF"
+    ],
+    "color_name": {
+     "de": "Arktisches Flüstern",
+     "sv": "Arktisk viskning",
+     "pt": "Arctic Whisper",
+     "ko": "아크틱 위스퍼",
+     "ja": "アークティック ウィスパー",
+     "en": "Arctic Whisper",
+     "it": "Arctic Whisper",
+     "fr": "Murmure arctique",
+     "hu": "Sarkköri suttogás",
+     "zh_CN": "蓝白渐变",
+     "nl": "Vleugje noordpool",
+     "es": "Susurro ártico"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-10901",
+    "mode": 1,
+    "filament_color": [
+     "#E94B3C",
+     "#FFFFFF"
+    ],
+    "color_name": {
+     "de": "Sonnenbrise",
+     "sv": "Solbris",
+     "pt": "Brisa Solar",
+     "ko": "솔라 브리즈",
+     "ja": "ソーラー ブリーズ",
+     "en": "Solar Breeze",
+     "it": "Solar Breeze",
+     "fr": "Brise solaire",
+     "hu": "Napszellő",
+     "zh_CN": "红白渐变",
+     "nl": "Zonnebries",
+     "es": "Brisa solar"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-10902",
+    "mode": 1,
+    "filament_color": [
+     "#307FE2",
+     "#54FF9B"
+    ],
+    "color_name": {
+     "de": "Meer und Wiese",
+     "sv": "Ocean till äng",
+     "pt": "Ocean to Meadow",
+     "ko": "오션에서 메도우로",
+     "ja": "オーシャン トゥ メドウ",
+     "en": "Ocean to Meadow",
+     "it": "Azzurro/verde con gradazione",
+     "fr": "Océan à Prairie",
+     "hu": "Óceántól a rétig",
+     "zh_CN": "蓝绿渐变",
+     "nl": "Van oceaanblauw naar weidegroen",
+     "es": "Del océano a la pradera"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-10903",
+    "mode": 1,
+    "filament_color": [
+     "#F78F77",
+     "#E4505A"
+    ],
+    "color_name": {
+     "de": "Zitrus-Pink",
+     "sv": "Rosa citrus",
+     "pt": "Pink Citrus",
+     "ko": "핑크 시트러스",
+     "ja": "ピンク シトラス",
+     "en": "Pink Citrus",
+     "it": "Rosa citrus",
+     "fr": "Agrume rose",
+     "hu": "Rózsaszín-citrus",
+     "zh_CN": "霞光粉",
+     "nl": "Roze citrus",
+     "es": "Rosa cítrico"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-10904",
+    "mode": 1,
+    "filament_color": [
+     "#B6FF43",
+     "#4EC939"
+    ],
+    "color_name": {
+     "de": "Minze-Limette",
+     "sv": "Mintlime",
+     "pt": "Menta-lima",
+     "ko": "민트 라임",
+     "ja": "ミント ライム",
+     "en": "Mint Lime",
+     "it": "Lime menta",
+     "fr": "Menthe citron vert",
+     "hu": "Menta-lime",
+     "zh_CN": "青柠绿",
+     "nl": "Muntlimoen",
+     "es": "Lima menta"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-10905",
+    "mode": 1,
+    "filament_color": [
+     "#6FCAEF",
+     "#8573DD"
+    ],
+    "color_name": {
+     "de": "Blaubeere-Bubblegum",
+     "sv": "Blåbärsbubbelgum",
+     "pt": "Chiclete de Mirtilo",
+     "ko": "블루베리 버블검",
+     "ja": "ブルーベリー バブルガム",
+     "en": "Blueberry Bubblegum",
+     "it": "Mirtillo",
+     "fr": "Chewing-gum myrtilles",
+     "hu": "Áfonyás rágógumi",
+     "zh_CN": "泡泡紫",
+     "nl": "Bosbessenkauwgum",
+     "es": "Chicle de arándano"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-10906",
+    "mode": 1,
+    "filament_color": [
+     "#CE4406",
+     "#ED9558"
+    ],
+    "color_name": {
+     "de": "Leuchtende Abenddämmerung",
+     "sv": "Skymningsljus",
+     "pt": "Brilho do Crepúsculo",
+     "ko": "더스크 글래어",
+     "ja": "ダスク グレア",
+     "en": "Dusk Glare",
+     "it": "Dusk Glare",
+     "fr": "Éclat crépusculaire",
+     "hu": "Alkonyati csillámlás",
+     "zh_CN": "日落橙",
+     "nl": "Schemerlicht",
+     "es": "Resplandor del crepúsculo"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-10907",
+    "mode": 1,
+    "filament_color": [
+     "#E7C1D5",
+     "#8EC9E9"
+    ],
+    "color_name": {
+     "de": "Zuckerwatten-Wolke",
+     "sv": "Sockervaddsmoln",
+     "pt": "Cotton Candy Cloud",
+     "ko": "코튼 캔디 클라우드",
+     "ja": "コットン キャンディ クラウド",
+     "en": "Cotton Candy Cloud",
+     "it": "Zucchero filato",
+     "fr": "Nuage de barbe à papa",
+     "hu": "Vattacukorfelhő",
+     "zh_CN": "多巴胺（粉蓝渐变）",
+     "nl": "Suikerspinwolk",
+     "es": "Nube de algodón de azúcar"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-10800",
+    "mode": 0,
+    "filament_color": [
+     "#9D432C"
+    ],
+    "color_name": {
+     "de": "Braun",
+     "sv": "Brun",
+     "pt": "Marrom",
+     "ko": "브라운",
+     "ja": "ブラウン",
+     "en": "Brown",
+     "it": "Marrone",
+     "fr": "Marron",
+     "hu": "Barna",
+     "zh_CN": "棕色",
+     "nl": "Bruin",
+     "es": "Marrón"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-10802",
+    "mode": 0,
+    "filament_color": [
+     "#6F5034"
+    ],
+    "color_name": {
+     "de": "Kakaobraun",
+     "sv": "Kakaobrun",
+     "pt": "Cacau Marrom",
+     "ko": "코코아 브라운",
+     "ja": "ココア ブラウン",
+     "en": "Cocoa Brown",
+     "it": "Marrone cacao",
+     "fr": "Marron cacao",
+     "hu": "Kakaóbarna",
+     "zh_CN": "可可棕",
+     "nl": "Chocoladebruin",
+     "es": "Marrón cacao"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-10201",
+    "mode": 0,
+    "filament_color": [
+     "#F7E6DE"
+    ],
+    "color_name": {
+     "de": "Beige",
+     "sv": "Beige",
+     "pt": "Bege",
+     "ko": "베이지",
+     "ja": "ベージュ",
+     "en": "Beige",
+     "it": "Beige",
+     "fr": "Beige",
+     "hu": "Bézs",
+     "zh_CN": "杏色",
+     "nl": "Beige",
+     "es": "Beis"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-10203",
+    "mode": 0,
+    "filament_color": [
+     "#F55A74"
+    ],
+    "color_name": {
+     "de": "Pink",
+     "sv": "Rosa",
+     "pt": "Rosa",
+     "ko": "핑크",
+     "ja": "ピンク",
+     "en": "Pink",
+     "it": "Rosa",
+     "fr": "Rose",
+     "hu": "Rózsaszín",
+     "zh_CN": "粉色",
+     "nl": "Roze",
+     "es": "Rosa"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-10701",
+    "mode": 0,
+    "filament_color": [
+     "#482960"
+    ],
+    "color_name": {
+     "de": "Indigo-Violett",
+     "sv": "Indigolila",
+     "pt": "Indigo Purple",
+     "ko": "인디고 퍼플",
+     "ja": "インディゴ パープル",
+     "en": "Indigo Purple",
+     "it": "Viola indaco",
+     "fr": "Violet indigo",
+     "hu": "Indigólila",
+     "zh_CN": "绀紫色",
+     "nl": "Indigopaars",
+     "es": "Púrpura índigo"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-10700",
+    "mode": 0,
+    "filament_color": [
+     "#5E43B7"
+    ],
+    "color_name": {
+     "de": "Lila",
+     "sv": "Lila",
+     "pt": "Roxo",
+     "ko": "퍼플",
+     "ja": "パープル",
+     "en": "Purple",
+     "it": "Viola",
+     "fr": "Violet",
+     "hu": "Lila",
+     "zh_CN": "紫色",
+     "nl": "Paars",
+     "es": "Púrpura"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-10202",
+    "mode": 0,
+    "filament_color": [
+     "#EC008C"
+    ],
+    "color_name": {
+     "de": "Magenta",
+     "sv": "Magenta",
+     "pt": "Magenta",
+     "ko": "마젠타",
+     "ja": "マゼンタ",
+     "en": "Magenta",
+     "it": "Magenta",
+     "fr": "Magenta",
+     "hu": "Magenta",
+     "zh_CN": "品红",
+     "nl": "Magenta",
+     "es": "Magenta"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-10200",
+    "mode": 0,
+    "filament_color": [
+     "#C12E1F"
+    ],
+    "color_name": {
+     "de": "Rot",
+     "sv": "Röd",
+     "pt": "Vermelho",
+     "ko": "레드",
+     "ja": "レッド",
+     "en": "Red",
+     "it": "Rosso",
+     "fr": "Rouge",
+     "hu": "Piros",
+     "zh_CN": "红色",
+     "nl": "Rood",
+     "es": "Rojo"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-10205",
+    "mode": 0,
+    "filament_color": [
+     "#9D2235"
+    ],
+    "color_name": {
+     "de": "Kastanienrot",
+     "sv": "Rödbrun",
+     "pt": "Maroon Red",
+     "ko": "마룬 레드",
+     "ja": "マルーン レッド",
+     "en": "Maroon Red",
+     "it": "Rosso bordeaux",
+     "fr": "Rouge marron",
+     "hu": "Gesztenyés vörös",
+     "zh_CN": "胭脂红",
+     "nl": "Kastanjerood",
+     "es": "Rojo granate"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-10204",
+    "mode": 0,
+    "filament_color": [
+     "#F5547C"
+    ],
+    "color_name": {
+     "de": "Heißes Pink",
+     "sv": "Neonrosa",
+     "pt": "Rosa-choque",
+     "ko": "핫핑크",
+     "ja": "ホット ピンク",
+     "en": "Hot Pink",
+     "it": "Fucsia",
+     "fr": "Rose vif",
+     "hu": "Forró rózsaszín",
+     "zh_CN": "桃红色",
+     "nl": "Felroze",
+     "es": "Rosa fucsia"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-10100",
+    "mode": 0,
+    "filament_color": [
+     "#FFFFFF"
+    ],
+    "color_name": {
+     "de": "Jade-Weiß",
+     "sv": "Jadevit",
+     "pt": "Jade Branco",
+     "ko": "제이드 화이트",
+     "ja": "ジェイド ホワイト",
+     "en": "Jade White",
+     "it": "Bianco giada",
+     "fr": "Blanc de jade",
+     "hu": "Jádefehér",
+     "zh_CN": "玉石白",
+     "nl": "Jadewit",
+     "es": "Blanco jade"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-10400",
+    "mode": 0,
+    "filament_color": [
+     "#F4EE2A"
+    ],
+    "color_name": {
+     "de": "Gelb",
+     "sv": "Gul",
+     "pt": "Amarelo",
+     "ko": "옐로우",
+     "ja": "イエロー",
+     "en": "Yellow",
+     "it": "Giallo",
+     "fr": "Jaune",
+     "hu": "Sárga",
+     "zh_CN": "黄色",
+     "nl": "Geel",
+     "es": "Amarillo"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-10402",
+    "mode": 0,
+    "filament_color": [
+     "#FEC600"
+    ],
+    "color_name": {
+     "de": "Sonnenblumen-Gelb",
+     "sv": "Solrosgul",
+     "pt": "Girassol Amarelo",
+     "ko": "썬플라워 옐로우",
+     "ja": "サンフラワー イエロー",
+     "en": "Sunflower Yellow",
+     "it": "Giallo girasole",
+     "fr": "Jaune tournesol",
+     "hu": "Napraforgósárga",
+     "zh_CN": "暖黄色",
+     "nl": "Zonnebloemgeel",
+     "es": "Amarillo girasol"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-10801",
+    "mode": 0,
+    "filament_color": [
+     "#847D48"
+    ],
+    "color_name": {
+     "de": "Bronze",
+     "sv": "Brons",
+     "pt": "Bronze",
+     "ko": "브론즈",
+     "ja": "ブロンズ",
+     "en": "Bronze",
+     "it": "Bronzo",
+     "fr": "Bronze",
+     "hu": "Bronz",
+     "zh_CN": "青铜",
+     "nl": "Bronskleurig",
+     "es": "Bronce"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-10401",
+    "mode": 0,
+    "filament_color": [
+     "#E4BD68"
+    ],
+    "color_name": {
+     "de": "Gold",
+     "sv": "Guld",
+     "pt": "Dourado",
+     "ko": "골드",
+     "ja": "ゴールド",
+     "en": "Gold",
+     "it": "Oro",
+     "fr": "Doré",
+     "hu": "Arany",
+     "zh_CN": "金色",
+     "nl": "Goud",
+     "es": "Dorado"
+    },
+    "enabled": true
+   }
+  ]
+ },
+ {
+  "filament_id": "GFG02",
+  "filament_name": "Bambu PETG HF @U1",
+  "filament_type": "PETG HF",
+  "enabled": true,
+  "filament_color": [
+   {
+    "sku": "BBL-33300",
+    "mode": 0,
+    "filament_color": [
+     "#F75403"
+    ],
+    "color_name": {
+     "de": "Orange",
+     "sv": "Orange",
+     "pt": "Laranja",
+     "ko": "오렌지",
+     "ja": "オレンジ",
+     "en": "Orange",
+     "it": "Arancione",
+     "fr": "Orange",
+     "hu": "Narancssárga",
+     "zh_CN": "橙色",
+     "nl": "Oranje",
+     "es": "Naranja"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-33600",
+    "mode": 0,
+    "filament_color": [
+     "#002E96"
+    ],
+    "color_name": {
+     "de": "Blau",
+     "sv": "Blå",
+     "pt": "Azul",
+     "ko": "블루",
+     "ja": "ブルー",
+     "en": "Blue",
+     "it": "Blu",
+     "fr": "Bleu",
+     "hu": "Kék",
+     "zh_CN": "蓝色",
+     "nl": "Blauw",
+     "es": "Azul"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-33601",
+    "mode": 0,
+    "filament_color": [
+     "#1F79E5"
+    ],
+    "color_name": {
+     "de": "Blauer See",
+     "sv": "Sjöblå",
+     "pt": "Lago Azul",
+     "ko": "레이크 블루",
+     "ja": "レイク ブルー",
+     "en": "Lake Blue",
+     "it": "Blu lago",
+     "fr": "Bleu lac",
+     "hu": "Vízkék",
+     "zh_CN": "湖蓝",
+     "nl": "Meerblauw",
+     "es": "Azul Lago"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-33101",
+    "mode": 0,
+    "filament_color": [
+     "#ADB1B2"
+    ],
+    "color_name": {
+     "de": "Grau",
+     "sv": "Grå",
+     "pt": "Cinza",
+     "ko": "그레이",
+     "ja": "グレー",
+     "en": "Gray",
+     "it": "Grigio",
+     "fr": "Gris",
+     "hu": "Szürke",
+     "zh_CN": "灰色",
+     "nl": "Grijs",
+     "es": "Gris"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-33103",
+    "mode": 0,
+    "filament_color": [
+     "#515151"
+    ],
+    "color_name": {
+     "de": "Dunkelgrau",
+     "sv": "Mörkgrå",
+     "pt": "Cinza-escuro",
+     "ko": "다크 그레이",
+     "ja": "ダーク グレー",
+     "en": "Dark Gray",
+     "it": "Grigio scuro",
+     "fr": "Gris foncé",
+     "hu": "Sötétszürke",
+     "zh_CN": "深灰",
+     "nl": "Donkergrijs",
+     "es": "Gris oscuro"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-33500",
+    "mode": 0,
+    "filament_color": [
+     "#00AE42"
+    ],
+    "color_name": {
+     "de": "Grün",
+     "sv": "Grön",
+     "pt": "Verde",
+     "ko": "그린",
+     "ja": "グリーン",
+     "en": "Green",
+     "it": "Verde",
+     "fr": "Vert",
+     "hu": "Zöld",
+     "zh_CN": "绿色",
+     "nl": "Groen",
+     "es": "Verde"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-33501",
+    "mode": 0,
+    "filament_color": [
+     "#6EE53C"
+    ],
+    "color_name": {
+     "de": "Limettengrün",
+     "sv": "Limegrön",
+     "pt": "Verde-limão",
+     "ko": "라임 그린",
+     "ja": "ライム グリーン",
+     "en": "Lime Green",
+     "it": "Verde lime",
+     "fr": "Vert citron",
+     "hu": "Limezöld",
+     "zh_CN": "柠檬绿",
+     "nl": "Limoengroen",
+     "es": "Verde lima"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-33502",
+    "mode": 0,
+    "filament_color": [
+     "#39541A"
+    ],
+    "color_name": {
+     "de": "Waldgrün",
+     "sv": "Skogsgrön",
+     "pt": "Verde-floresta",
+     "ko": "포레스트 그린",
+     "ja": "フォレスト グリーン",
+     "en": "Forest Green",
+     "it": "Verde foresta",
+     "fr": "Vert forêt",
+     "hu": "Erdőzöld",
+     "zh_CN": "丛林绿",
+     "nl": "Bosgroen",
+     "es": "Verde bosque"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-33102",
+    "mode": 0,
+    "filament_color": [
+     "#000000"
+    ],
+    "color_name": {
+     "de": "Schwarz",
+     "sv": "Svart",
+     "pt": "Preto",
+     "ko": "블랙",
+     "ja": "ブラック",
+     "en": "Black",
+     "it": "Nero",
+     "fr": "Noir",
+     "hu": "Fekete",
+     "zh_CN": "黑色",
+     "nl": "Zwart",
+     "es": "Negro"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-33801",
+    "mode": 0,
+    "filament_color": [
+     "#875718"
+    ],
+    "color_name": {
+     "de": "Erdnussbraun",
+     "sv": "Jordnötsbrun",
+     "pt": "Peanut Brown",
+     "ko": "피넛 브라운",
+     "ja": "ピーナッツ ブラウン",
+     "en": "Peanut Brown",
+     "it": "Cognac",
+     "fr": "Marron cacahuète",
+     "hu": "Mogyoróbarna",
+     "zh_CN": "花生棕",
+     "nl": "Pindabruin",
+     "es": "Marrón cacahuete"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-33200",
+    "mode": 0,
+    "filament_color": [
+     "#BC0900"
+    ],
+    "color_name": {
+     "de": "Rot",
+     "sv": "Röd",
+     "pt": "Vermelho",
+     "ko": "레드",
+     "ja": "レッド",
+     "en": "Red",
+     "it": "Rosso",
+     "fr": "Rouge",
+     "hu": "Piros",
+     "zh_CN": "红色",
+     "nl": "Rood",
+     "es": "Rojo"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-33100",
+    "mode": 0,
+    "filament_color": [
+     "#FFFFFF"
+    ],
+    "color_name": {
+     "de": "Weiß",
+     "sv": "Vit",
+     "pt": "Branco",
+     "ko": "화이트",
+     "ja": "ホワイト",
+     "en": "White",
+     "it": "Bianco",
+     "fr": "Blanc",
+     "hu": "Fehér",
+     "zh_CN": "白色",
+     "nl": "Wit",
+     "es": "Blanco"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-33400",
+    "mode": 0,
+    "filament_color": [
+     "#FFD00B"
+    ],
+    "color_name": {
+     "de": "Gelb",
+     "sv": "Gul",
+     "pt": "Amarelo",
+     "ko": "옐로우",
+     "ja": "イエロー",
+     "en": "Yellow",
+     "it": "Giallo",
+     "fr": "Jaune",
+     "hu": "Sárga",
+     "zh_CN": "黄色",
+     "nl": "Geel",
+     "es": "Amarillo"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-33401",
+    "mode": 0,
+    "filament_color": [
+     "#F9DFB9"
+    ],
+    "color_name": {
+     "de": "Creme",
+     "sv": "Cremevit",
+     "pt": "Creme",
+     "ko": "크림",
+     "ja": "クリーム",
+     "en": "Cream",
+     "it": "Panna",
+     "fr": "Crème",
+     "hu": "Törtfehér",
+     "zh_CN": "奶油白",
+     "nl": "Roomkleurig",
+     "es": "Crema"
+    },
+    "enabled": true
+   }
+  ]
+ },
+ {
+  "filament_id": "GFA06",
+  "filament_name": "Bambu PLA Silk+ @U1",
+  "filament_type": "PLA Silk+",
+  "enabled": true,
+  "filament_color": [
+   {
+    "sku": "BBL-13603",
+    "mode": 0,
+    "filament_color": [
+     "#A8C6EE"
+    ],
+    "color_name": {
+     "de": "Babyblau",
+     "sv": "Babyblå",
+     "pt": "Azul-bebê",
+     "ko": "베이비 블루",
+     "ja": "ベイビー ブルー",
+     "en": "Baby Blue",
+     "it": "Blu-turchese chiaro",
+     "fr": "Bleu layette",
+     "hu": "Babakék",
+     "zh_CN": "天空蓝",
+     "nl": "Babyblauw",
+     "es": "Azul bebé"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-13604",
+    "mode": 0,
+    "filament_color": [
+     "#008BDA"
+    ],
+    "color_name": {
+     "de": "Blau",
+     "sv": "Blå",
+     "pt": "Azul",
+     "ko": "블루",
+     "ja": "ブルー",
+     "en": "Blue",
+     "it": "Blu",
+     "fr": "Bleu",
+     "hu": "Kék",
+     "zh_CN": "丝绸蓝",
+     "nl": "Blauw",
+     "es": "Azul"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-13108",
+    "mode": 0,
+    "filament_color": [
+     "#5F6367"
+    ],
+    "color_name": {
+     "de": "Titangrau",
+     "sv": "Titangrå",
+     "pt": "Titan Gray",
+     "ko": "타이탄 그레이",
+     "ja": "チタン グレー",
+     "en": "Titan Gray",
+     "it": "Grigio titanio",
+     "fr": "Gris titane",
+     "hu": "Titánszürke",
+     "zh_CN": "钛灰色",
+     "nl": "Titaangrijs",
+     "es": "Gris titán"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-13109",
+    "mode": 0,
+    "filament_color": [
+     "#C8C8C8"
+    ],
+    "color_name": {
+     "de": "Silber",
+     "sv": "Silver",
+     "pt": "Prateado",
+     "ko": "실버",
+     "ja": "シルバー",
+     "en": "Silver",
+     "it": "Argento",
+     "fr": "Argenté",
+     "hu": "Ezüst",
+     "zh_CN": "丝绸银",
+     "nl": "Zilver",
+     "es": "Plateado"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-13506",
+    "mode": 0,
+    "filament_color": [
+     "#018814"
+    ],
+    "color_name": {
+     "de": "Candy-Grün",
+     "sv": "Godisgrön",
+     "pt": "Candy Green",
+     "ko": "캔디 그린",
+     "ja": "キャンディ グリーン",
+     "en": "Candy Green",
+     "it": "Verde caramella",
+     "fr": "Vert bonbon",
+     "hu": "Cukorkazöld",
+     "zh_CN": "糖果绿",
+     "nl": "Snoepgroen",
+     "es": "Verde caramelo"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-13507",
+    "mode": 0,
+    "filament_color": [
+     "#96DCB9"
+    ],
+    "color_name": {
+     "de": "Minze",
+     "sv": "Mint",
+     "pt": "Menta",
+     "ko": "민트",
+     "ja": "ミント",
+     "en": "Mint",
+     "it": "Menta",
+     "fr": "Menthe",
+     "hu": "Menta",
+     "zh_CN": "薄荷绿",
+     "nl": "Munt",
+     "es": "Menta"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-13702",
+    "mode": 0,
+    "filament_color": [
+     "#8671CB"
+    ],
+    "color_name": {
+     "de": "Lila",
+     "sv": "Lila",
+     "pt": "Roxo",
+     "ko": "퍼플",
+     "ja": "パープル",
+     "en": "Purple",
+     "it": "Viola",
+     "fr": "Violet",
+     "hu": "Lila",
+     "zh_CN": "丝绸紫",
+     "nl": "Paars",
+     "es": "Púrpura"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-13205",
+    "mode": 0,
+    "filament_color": [
+     "#D02727"
+    ],
+    "color_name": {
+     "de": "Candy-Rot",
+     "sv": "Godisröd",
+     "pt": "Candy Red",
+     "ko": "캔디 레드",
+     "ja": "キャンディ レッド",
+     "en": "Candy Red",
+     "it": "Rosso caramella",
+     "fr": "Rouge bonbon",
+     "hu": "Cukorkapiros",
+     "zh_CN": "糖果红",
+     "nl": "Snoeprood",
+     "es": "Rojo caramelo"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-13206",
+    "mode": 0,
+    "filament_color": [
+     "#BA9594"
+    ],
+    "color_name": {
+     "de": "Gold-Rosa",
+     "sv": "Rödguld",
+     "pt": "Ouro Rosa",
+     "ko": "로즈 골드",
+     "ja": "ローズ ゴールド",
+     "en": "Rose Gold",
+     "it": "Oro rosa",
+     "fr": "Doré rose",
+     "hu": "Rózsaarany",
+     "zh_CN": "烟粉色",
+     "nl": "Roségoud",
+     "es": "Oro rosa"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-13207",
+    "mode": 0,
+    "filament_color": [
+     "#F7ADA6"
+    ],
+    "color_name": {
+     "de": "Pink",
+     "sv": "Rosa",
+     "pt": "Rosa",
+     "ko": "핑크",
+     "ja": "ピンク",
+     "en": "Pink",
+     "it": "Rosa",
+     "fr": "Rose",
+     "hu": "Rózsaszín",
+     "zh_CN": "丝绸粉",
+     "nl": "Roze",
+     "es": "Rosa"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-13110",
+    "mode": 0,
+    "filament_color": [
+     "#FFFFFF"
+    ],
+    "color_name": {
+     "de": "Weiß",
+     "sv": "Vit",
+     "pt": "Branco",
+     "ko": "화이트",
+     "ja": "ホワイト",
+     "en": "White",
+     "it": "Bianco",
+     "fr": "Blanc",
+     "hu": "Fehér",
+     "zh_CN": "丝绸白",
+     "nl": "Wit",
+     "es": "Blanco"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-13404",
+    "mode": 0,
+    "filament_color": [
+     "#F3CFB2"
+    ],
+    "color_name": {
+     "de": "Champagner",
+     "sv": "Champagne",
+     "pt": "Champagne",
+     "ko": "샴페인",
+     "ja": "シャンパン",
+     "en": "Champagne",
+     "it": "Champagne",
+     "fr": "Champagne",
+     "hu": "Pezsgő",
+     "zh_CN": "香槟色",
+     "nl": "Champagne",
+     "es": "Champán"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-13405",
+    "mode": 0,
+    "filament_color": [
+     "#F4A925"
+    ],
+    "color_name": {
+     "de": "Gold",
+     "sv": "Guld",
+     "pt": "Dourado",
+     "ko": "골드",
+     "ja": "ゴールド",
+     "en": "Gold",
+     "it": "Oro",
+     "fr": "Doré",
+     "hu": "Arany",
+     "zh_CN": "丝绸金",
+     "nl": "Goud",
+     "es": "Dorado"
+    },
+    "enabled": true
+   }
+  ]
+ },
+ {
+  "filament_id": "GFA05",
+  "filament_name": "Bambu PLA Silk @U1",
+  "filament_type": "PLA Silk",
+  "enabled": true,
+  "filament_color": [
+   {
+    "sku": "BBL-13601",
+    "mode": 0,
+    "filament_color": [
+     "#147BD1"
+    ],
+    "color_name": {
+     "de": "Blau",
+     "sv": "Blå",
+     "pt": "Azul",
+     "ko": "블루",
+     "ja": "ブルー",
+     "en": "Blue",
+     "it": "Blu",
+     "fr": "Bleu",
+     "hu": "Kék",
+     "zh_CN": "蓝色",
+     "nl": "Blauw",
+     "es": "Azul"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-13104",
+    "mode": 0,
+    "filament_color": [
+     "#EAECEB"
+    ],
+    "color_name": {
+     "de": "Silber",
+     "sv": "Silver",
+     "pt": "Prateado",
+     "ko": "실버",
+     "ja": "シルバー",
+     "en": "Silver",
+     "it": "Argento",
+     "fr": "Argenté",
+     "hu": "Ezüst",
+     "zh_CN": "银色",
+     "nl": "Zilver",
+     "es": "Plateado"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-13502",
+    "mode": 0,
+    "filament_color": [
+     "#4CE4A0"
+    ],
+    "color_name": {
+     "de": "Grün",
+     "sv": "Grön",
+     "pt": "Verde",
+     "ko": "그린",
+     "ja": "グリーン",
+     "en": "Green",
+     "it": "Verde",
+     "fr": "Vert",
+     "hu": "Zöld",
+     "zh_CN": "绿色",
+     "nl": "Groen",
+     "es": "Verde"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-13300",
+    "mode": 0,
+    "filament_color": [
+     "#5E4B3C"
+    ],
+    "color_name": {
+     "de": "Kupfer",
+     "sv": "Koppar",
+     "pt": "Cobre",
+     "ko": "코퍼",
+     "ja": "カッパー",
+     "en": "Copper",
+     "it": "Rame",
+     "fr": "Cuivre",
+     "hu": "Réz",
+     "zh_CN": "铜色",
+     "nl": "Koperkleurig",
+     "es": "Cobre"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-13202",
+    "mode": 0,
+    "filament_color": [
+     "#EEB1C1"
+    ],
+    "color_name": {
+     "de": "Pink",
+     "sv": "Rosa",
+     "pt": "Rosa",
+     "ko": "핑크",
+     "ja": "ピンク",
+     "en": "Pink",
+     "it": "Rosa",
+     "fr": "Rose",
+     "hu": "Rózsaszín",
+     "zh_CN": "粉色",
+     "nl": "Roze",
+     "es": "Rosa"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-13701",
+    "mode": 0,
+    "filament_color": [
+     "#854CE4"
+    ],
+    "color_name": {
+     "de": "Lila",
+     "sv": "Lila",
+     "pt": "Roxo",
+     "ko": "퍼플",
+     "ja": "パープル",
+     "en": "Purple",
+     "it": "Viola",
+     "fr": "Violet",
+     "hu": "Lila",
+     "zh_CN": "紫色",
+     "nl": "Paars",
+     "es": "Púrpura"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-13901",
+    "mode": 0,
+    "filament_color": [
+     "#FF9425",
+     "#C16784"
+    ],
+    "color_name": {
+     "de": "Goldenes Rosa",
+     "sv": "Gyllene ros",
+     "pt": "Rosa Dourada",
+     "ko": "길디드 로즈",
+     "ja": "ギルディッド ローズ",
+     "en": "Gilded Rose",
+     "it": "Rosa con sfumature dorate",
+     "fr": "Rose doré",
+     "hu": "Aranyozott rózsa",
+     "zh_CN": "金粉双色",
+     "nl": "Vergulde roos",
+     "es": "Rosa dorado"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-13902",
+    "mode": 0,
+    "filament_color": [
+     "#0047BB",
+     "#7D1B49"
+    ],
+    "color_name": {
+     "de": "Mitternachtsglanz",
+     "sv": "Midnattsflamma",
+     "pt": "Midnight Blaze",
+     "ko": "미드나이트 블레이즈",
+     "ja": "ミッドナイト ブレイズ",
+     "en": "Midnight Blaze",
+     "it": "Midnight Blaze",
+     "fr": "Feu de minuit",
+     "hu": "Éjféli ragyogás",
+     "zh_CN": "蓝红双色",
+     "nl": "Middernachtblauw",
+     "es": "Resplandor de medianoche"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-13903",
+    "mode": 0,
+    "filament_color": [
+     "#0047BB",
+     "#BB22A3"
+    ],
+    "color_name": {
+     "de": "Neon City",
+     "sv": "Stadsljus",
+     "pt": "Cidade Neon",
+     "ko": "네온 시티",
+     "ja": "ネオン シティ",
+     "en": "Neon City",
+     "it": "Neon City",
+     "fr": "Ville de Néon",
+     "hu": "Neonfény",
+     "zh_CN": "蓝粉双色",
+     "nl": "Neonstad",
+     "es": "Ciudad de neón"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-13904",
+    "mode": 0,
+    "filament_color": [
+     "#418FDE",
+     "#70C884"
+    ],
+    "color_name": {
+     "de": "Hawaii-Blau",
+     "sv": "Blå Hawaii",
+     "pt": "Blue Hawaii",
+     "ko": "블루 하와이",
+     "ja": "ブルー ハワイ",
+     "en": "Blue Hawaii",
+     "it": "Blue Hawaii",
+     "fr": "Hawaï bleu",
+     "hu": "Kék Hawaii",
+     "zh_CN": "蓝绿双色",
+     "nl": "Blauw Hawaï",
+     "es": "Azul Hawái"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-13905",
+    "mode": 0,
+    "filament_color": [
+     "#000000",
+     "#A34342"
+    ],
+    "color_name": {
+     "de": "Dunkler Samt (Schwarz-Rot)",
+     "sv": "Sammetsglans (svart-röd)",
+     "pt": "Velvet Eclipse (Preto-Vermelho)",
+     "ko": "벨벳 이클립스(블랙-레드)",
+     "ja": "ベルベット エクリプス (ブラック レッド)",
+     "en": "Velvet Eclipse (Black-Red)",
+     "it": "Velvet Eclipse (nero/rosso)",
+     "fr": "Éclipse de velours (Noir-Rouge)",
+     "hu": "Bársony naplemente (fekete-piros)",
+     "zh_CN": "灰烬红",
+     "nl": "Fluwelen zonsverduistering (zwart-rood)",
+     "es": "Eclipse de terciopelo (negro-rojo)"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-13105",
+    "mode": 0,
+    "filament_color": [
+     "#FFFFFF"
+    ],
+    "color_name": {
+     "de": "Weiß",
+     "sv": "Vit",
+     "pt": "Branco",
+     "ko": "화이트",
+     "ja": "ホワイト",
+     "en": "White",
+     "it": "Bianco",
+     "fr": "Blanc",
+     "hu": "Fehér",
+     "zh_CN": "白色",
+     "nl": "Wit",
+     "es": "Blanco"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-13401",
+    "mode": 0,
+    "filament_color": [
+     "#E5B03D"
+    ],
+    "color_name": {
+     "de": "Gold",
+     "sv": "Guld",
+     "pt": "Dourado",
+     "ko": "골드",
+     "ja": "ゴールド",
+     "en": "Gold",
+     "it": "Oro",
+     "fr": "Doré",
+     "hu": "Arany",
+     "zh_CN": "金色",
+     "nl": "Goud",
+     "es": "Dorado"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-13906",
+    "mode": 1,
+    "filament_color": [
+     "#F772A4",
+     "#00918B"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "South Beach",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "马卡龙",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-13909",
+    "mode": 1,
+    "filament_color": [
+     "#7F3696",
+     "#006EC9"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Aurora Purple",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "星云紫",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-13912",
+    "mode": 1,
+    "filament_color": [
+     "#EC984C",
+     "#6CD4BC",
+     "#A66EB9",
+     "#D87694"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Dawn Radiance",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "浅彩虹",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-13913",
+    "mode": 0,
+    "filament_color": [
+     "#720062",
+     "#3A913F"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Mystic Magenta",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "北极光",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-13916",
+    "mode": 0,
+    "filament_color": [
+     "#00629B",
+     "#000000"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Phantom Blue",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "幻影蓝",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   }
+  ]
+ },
+ {
+  "filament_id": "GFA17",
+  "filament_name": "Bambu PLA Translucent @U1",
+  "filament_type": "PLA Translucent",
+  "enabled": true,
+  "filament_color": [
+   {
+    "sku": "BBL-13210",
+    "mode": 0,
+    "filament_color": [
+     "#B50011"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Red",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "透明红",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-13211",
+    "mode": 0,
+    "filament_color": [
+     "#F5B6CD"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Cherry Pink",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "果冻粉",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-13301",
+    "mode": 0,
+    "filament_color": [
+     "#F74E02"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Orange",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "透明橙",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-13410",
+    "mode": 0,
+    "filament_color": [
+     "#F5DBAB"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Mellow Yellow",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "黄水晶",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-13510",
+    "mode": 0,
+    "filament_color": [
+     "#96D8AF"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Light Jade",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "浅青玉",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-13610",
+    "mode": 0,
+    "filament_color": [
+     "#B8CDE9"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Ice Blue",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "冰蓝",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-13611",
+    "mode": 0,
+    "filament_color": [
+     "#0047BB"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Blue",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "透明蓝",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-13612",
+    "mode": 0,
+    "filament_color": [
+     "#009FA1"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Teal",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "蓝绿色",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-13710",
+    "mode": 0,
+    "filament_color": [
+     "#8344B0"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Purple",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "透明紫",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-13711",
+    "mode": 0,
+    "filament_color": [
+     "#B8ACD6"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Lavender",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "紫罗兰",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   }
+  ]
+ },
+ {
+  "filament_id": "GFA10",
+  "filament_name": "Bambu PLA Tough+ @U1",
+  "filament_type": "PLA Tough+",
+  "enabled": true,
+  "filament_color": [
+   {
+    "sku": "BBL-12104",
+    "mode": 0,
+    "filament_color": [
+     "#000000"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Black",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "黑色",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-12105",
+    "mode": 0,
+    "filament_color": [
+     "#AFB1AE"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Gray",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "浅灰色",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-12106",
+    "mode": 0,
+    "filament_color": [
+     "#959698"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Silver",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "银色",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-12107",
+    "mode": 0,
+    "filament_color": [
+     "#FFFFFF"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "White",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "白色",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-12301",
+    "mode": 0,
+    "filament_color": [
+     "#DC3A27"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Orange",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "橙色",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-12401",
+    "mode": 0,
+    "filament_color": [
+     "#F4D53F"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Yellow",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "亮黄色",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-12601",
+    "mode": 0,
+    "filament_color": [
+     "#009BD8"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Cyan",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "天蓝色",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   }
+  ]
+ },
+ {
+  "filament_id": "GFA09",
+  "filament_name": "Bambu PLA Tough @U1",
+  "filament_type": "PLA Tough",
+  "enabled": true,
+  "filament_color": [
+   {
+    "sku": "BBL-12300",
+    "mode": 0,
+    "filament_color": [
+     "#FF7F41"
+    ],
+    "color_name": {
+     "de": "Orange",
+     "sv": "Orange",
+     "pt": "Laranja",
+     "ko": "오렌지",
+     "ja": "オレンジ",
+     "en": "Orange",
+     "it": "Arancione",
+     "fr": "Orange",
+     "hu": "Narancssárga",
+     "zh_CN": "橙色",
+     "nl": "Oranje",
+     "es": "Naranja"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-12600",
+    "mode": 0,
+    "filament_color": [
+     "#0085AD"
+    ],
+    "color_name": {
+     "de": "Hellblau",
+     "sv": "Ljusblå",
+     "pt": "Azul-claro",
+     "ko": "라이트 블루",
+     "ja": "ライト ブルー",
+     "en": "Light Blue",
+     "it": "Azzurro chiaro",
+     "fr": "Bleu clair",
+     "hu": "Világoskék",
+     "zh_CN": "浅蓝",
+     "nl": "Lichtblauw",
+     "es": "Azul claro"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-12700",
+    "mode": 0,
+    "filament_color": [
+     "#6667AB"
+    ],
+    "color_name": {
+     "de": "Lavendelblau",
+     "sv": "Lavendelblå",
+     "pt": "Azul-lavanda",
+     "ko": "라벤더 블루",
+     "ja": "ラベンダー ブルー",
+     "en": "Lavender Blue",
+     "it": "Blu lavanda",
+     "fr": "Bleu lavande",
+     "hu": "Levendulakék",
+     "zh_CN": "薰衣草紫",
+     "nl": "Lavendelblauw",
+     "es": "Azul lavanda"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-12102",
+    "mode": 0,
+    "filament_color": [
+     "#515A6C"
+    ],
+    "color_name": {
+     "de": "Grau",
+     "sv": "Grå",
+     "pt": "Cinza",
+     "ko": "그레이",
+     "ja": "グレー",
+     "en": "Gray",
+     "it": "Grigio",
+     "fr": "Gris",
+     "hu": "Szürke",
+     "zh_CN": "灰色",
+     "nl": "Grijs",
+     "es": "Gris"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-12103",
+    "mode": 0,
+    "filament_color": [
+     "#898D8D"
+    ],
+    "color_name": {
+     "de": "Silber",
+     "sv": "Silver",
+     "pt": "Prateado",
+     "ko": "실버",
+     "ja": "シルバー",
+     "en": "Silver",
+     "it": "Argento",
+     "fr": "Argenté",
+     "hu": "Ezüst",
+     "zh_CN": "银色",
+     "nl": "Zilver",
+     "es": "Plateado"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-12500",
+    "mode": 0,
+    "filament_color": [
+     "#00482B"
+    ],
+    "color_name": {
+     "de": "Tannengrün",
+     "sv": "Pinjegrön",
+     "pt": "Pinho Verde",
+     "ko": "파인 그린",
+     "ja": "パイン グリーン",
+     "en": "Pine Green",
+     "it": "Verde pino",
+     "fr": "Vert pin",
+     "hu": "Fenyőzöld",
+     "zh_CN": "松绿",
+     "nl": "Dennengroen",
+     "es": "Verde pino"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-12101",
+    "mode": 0,
+    "filament_color": [
+     "#25282A"
+    ],
+    "color_name": {
+     "de": "Schwarz",
+     "sv": "Svart",
+     "pt": "Preto",
+     "ko": "블랙",
+     "ja": "ブラック",
+     "en": "Black",
+     "it": "Nero",
+     "fr": "Noir",
+     "hu": "Fekete",
+     "zh_CN": "黑色",
+     "nl": "Zwart",
+     "es": "Negro"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-12200",
+    "mode": 0,
+    "filament_color": [
+     "#DD3C22"
+    ],
+    "color_name": {
+     "de": "Zinnoberrot",
+     "sv": "Vermilionröd",
+     "pt": "Vermelho Vermilion",
+     "ko": "버밀리언 레드",
+     "ja": "バーミリオン レッド",
+     "en": "Vermilion Red",
+     "it": "Rosso vermiglio",
+     "fr": "Rouge vermillon",
+     "hu": "Cinóbervörös",
+     "zh_CN": "朱砂红",
+     "nl": "Vermiljoenrood",
+     "es": "Rojo bermellón"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-12100",
+    "mode": 0,
+    "filament_color": [
+     "#F9F7F4"
+    ],
+    "color_name": {
+     "de": "Weiß",
+     "sv": "Vit",
+     "pt": "Branco",
+     "ko": "화이트",
+     "ja": "ホワイト",
+     "en": "White",
+     "it": "Bianco",
+     "fr": "Blanc",
+     "hu": "Fehér",
+     "zh_CN": "白色",
+     "nl": "Wit",
+     "es": "Blanco"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-12400",
+    "mode": 0,
+    "filament_color": [
+     "#FEDB00"
+    ],
+    "color_name": {
+     "de": "Gelb",
+     "sv": "Gul",
+     "pt": "Amarelo",
+     "ko": "옐로우",
+     "ja": "イエロー",
+     "en": "Yellow",
+     "it": "Giallo",
+     "fr": "Jaune",
+     "hu": "Sárga",
+     "zh_CN": "黄色",
+     "nl": "Geel",
+     "es": "Amarillo"
+    },
+    "enabled": true
+   }
+  ]
+ },
+ {
+  "filament_id": "GFA18",
+  "filament_name": "Bambu PLA Lite @U1",
+  "filament_type": "PLA Lite",
+  "enabled": true,
+  "filament_color": [
+   {
+    "sku": "BBL-16100",
+    "mode": 0,
+    "filament_color": [
+     "#000000"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Black",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "黑色",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-16400",
+    "mode": 0,
+    "filament_color": [
+     "#EFE255"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Yellow",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "黄色",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-16103",
+    "mode": 0,
+    "filament_color": [
+     "#FFFFFF"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "White",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "白色",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-16600",
+    "mode": 0,
+    "filament_color": [
+     "#4DAFDA"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Cyan",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "天蓝色",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-16200",
+    "mode": 0,
+    "filament_color": [
+     "#C6001A"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Red",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "深红色",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-16101",
+    "mode": 0,
+    "filament_color": [
+     "#999D9D"
+    ],
+    "color_name": {
+     "de": "Grau",
+     "sv": "Grå",
+     "pt": "Cinza",
+     "ko": "그레이",
+     "ja": "グレー",
+     "en": "Gray",
+     "it": "Grigio",
+     "fr": "Gris",
+     "hu": "Szürke",
+     "zh_CN": "灰色",
+     "nl": "Grijs",
+     "es": "Gris"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-16601",
+    "mode": 0,
+    "filament_color": [
+     "#004EA8"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Blue",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "蓝色",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-16401",
+    "mode": 0,
+    "filament_color": [
+     "#FFB549"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Sunflower Yellow",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "橙黄色",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-16501",
+    "mode": 0,
+    "filament_color": [
+     "#00BB31"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Green",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "绿色",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-16301",
+    "mode": 0,
+    "filament_color": [
+     "#FF671F"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Orange",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "橙色",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-16700",
+    "mode": 0,
+    "filament_color": [
+     "#ECC3B2"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Matte Beige",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "浅肤色",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-16800",
+    "mode": 0,
+    "filament_color": [
+     "#745335"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Cocoa Brown",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "棕色",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-16102",
+    "mode": 0,
+    "filament_color": [
+     "#8C8B8C"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Dark Gray",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "深灰",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   }
+  ]
+ },
+ {
+  "filament_id": "GFA19",
+  "filament_name": "Bambu PLA Pure @U1",
+  "filament_type": "PLA Pure",
+  "enabled": true,
+  "filament_color": [
+   {
+    "sku": "BBL-17100",
+    "mode": 0,
+    "filament_color": [
+     "#FFFFFF"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Pure White",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "纯净白",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-17101",
+    "mode": 0,
+    "filament_color": [
+     "#000000"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Absolute Black",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "纯净黑",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-17200",
+    "mode": 0,
+    "filament_color": [
+     "#F7CED7"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Milky Pink",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "水玉粉",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-17600",
+    "mode": 0,
+    "filament_color": [
+     "#A4DBE8"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Baby Blue",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "雪山蓝",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-17300",
+    "mode": 0,
+    "filament_color": [
+     "#FFB673"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Apricot",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "杏子黄",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   }
+  ]
+ },
+ {
+  "filament_id": "GFA20",
+  "filament_name": "Bambu PLA Palette @U1",
+  "filament_type": "PLA Palette",
+  "enabled": true,
+  "filament_color": [
+   {
+    "sku": "BBL-18600",
+    "mode": 0,
+    "filament_color": [
+     "#0090DA"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Cyan",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "青色",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-18200",
+    "mode": 0,
+    "filament_color": [
+     "#E24585"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Magenta",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "品红",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-18400",
+    "mode": 0,
+    "filament_color": [
+     "#FCE300"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Yellow",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "黄色",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-18100",
+    "mode": 0,
+    "filament_color": [
+     "#FFFFFF"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "White",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "白色",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-18101",
+    "mode": 0,
+    "filament_color": [
+     "#000000"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Key",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "黑色",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   }
+  ]
+ },
+ {
+  "filament_id": "GFA02",
+  "filament_name": "Bambu PLA Metal @U1",
+  "filament_type": "PLA Metal",
+  "enabled": true,
+  "filament_color": [
+   {
+    "sku": "BBL-13100",
+    "mode": 0,
+    "filament_color": [
+     "#43403D"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Iron Gray Metallic",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "深空灰",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-13400",
+    "mode": 0,
+    "filament_color": [
+     "#B39B84"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Iridium Gold Metallic",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "香槟金",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-13500",
+    "mode": 0,
+    "filament_color": [
+     "#1D7C6A"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Oxide Green Metallic",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "极光绿",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-13600",
+    "mode": 0,
+    "filament_color": [
+     "#39699E"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Cobalt Blue Metallic",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "典雅蓝",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-13800",
+    "mode": 0,
+    "filament_color": [
+     "#AA6443"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Copper Brown Metallic",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "咖啡金",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   }
+  ]
+ },
+ {
+  "filament_id": "GFA15",
+  "filament_name": "Bambu PLA Galaxy @U1",
+  "filament_type": "PLA Galaxy",
+  "enabled": true,
+  "filament_color": [
+   {
+    "sku": "BBL-13602",
+    "mode": 0,
+    "filament_color": [
+     "#594177"
+    ],
+    "color_name": {
+     "de": "Lila",
+     "sv": "Lila",
+     "pt": "Roxo",
+     "ko": "퍼플",
+     "ja": "パープル",
+     "en": "Purple",
+     "it": "Viola",
+     "fr": "Violet",
+     "hu": "Lila",
+     "zh_CN": "星河紫",
+     "nl": "Paars",
+     "es": "Púrpura"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-13503",
+    "mode": 0,
+    "filament_color": [
+     "#3B665E"
+    ],
+    "color_name": {
+     "de": "Grün",
+     "sv": "Grön",
+     "pt": "Verde",
+     "ko": "그린",
+     "ja": "グリーン",
+     "en": "Green",
+     "it": "Verde",
+     "fr": "Vert",
+     "hu": "Zöld",
+     "zh_CN": "星河绿",
+     "nl": "Groen",
+     "es": "Verde"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-13504",
+    "mode": 0,
+    "filament_color": [
+     "#424379"
+    ],
+    "color_name": {
+     "de": "Nebel",
+     "sv": "Nebulosor",
+     "pt": "Nebulae",
+     "ko": "네뷸라",
+     "ja": "ネビュリー",
+     "en": "Nebulae",
+     "it": "Nebula",
+     "fr": "Nébuleuse",
+     "hu": "Űrbéli ködök",
+     "zh_CN": "星云色",
+     "nl": "Nevelig",
+     "es": "Nebulosa"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-13203",
+    "mode": 0,
+    "filament_color": [
+     "#684A43"
+    ],
+    "color_name": {
+     "de": "Braun",
+     "sv": "Brun",
+     "pt": "Marrom",
+     "ko": "브라운",
+     "ja": "ブラウン",
+     "en": "Brown",
+     "it": "Marrone",
+     "fr": "Marron",
+     "hu": "Barna",
+     "zh_CN": "星河棕",
+     "nl": "Bruin",
+     "es": "Marrón"
+    },
+    "enabled": true
+   }
+  ]
+ },
+ {
+  "filament_id": "GFA08",
+  "filament_name": "Bambu PLA Sparkle @U1",
+  "filament_type": "PLA Sparkle",
+  "enabled": true,
+  "filament_color": [
+   {
+    "sku": "BBL-13700",
+    "mode": 0,
+    "filament_color": [
+     "#483D8B"
+    ],
+    "color_name": {
+     "de": "Glitzerndes Königslila",
+     "sv": "Kungslila glans",
+     "pt": "Royal Purple Sparkle",
+     "ko": "로얄 퍼플 스파클",
+     "ja": "ロイヤル パープル スパークル",
+     "en": "Royal Purple Sparkle",
+     "it": "Viola reale con brillantini",
+     "fr": "Violet royal scintillant",
+     "hu": "Csillámló királyi lila",
+     "zh_CN": "深蓝",
+     "nl": "Sprankelend koningspaars",
+     "es": "Púrpura real brillante"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-13102",
+    "mode": 0,
+    "filament_color": [
+     "#8E9089"
+    ],
+    "color_name": {
+     "de": "Glitzerndes Schiefergrau",
+     "sv": "Granitgrå glans",
+     "pt": "Slate Gray Sparkle",
+     "ko": "슬레이트 그레이 스파클",
+     "ja": "スレート グレース パークル",
+     "en": "Slate Gray Sparkle",
+     "it": "Grigio ardesia con brillantini",
+     "fr": "Gris ardoise scintillant",
+     "hu": "Csillámló palaszürke",
+     "zh_CN": "灰色",
+     "nl": "Sprankelend leigrijs",
+     "es": "Gris pizarra brillante"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-13501",
+    "mode": 0,
+    "filament_color": [
+     "#3F5443"
+    ],
+    "color_name": {
+     "de": "Glitzerndes Alpengrün",
+     "sv": "Alpingrön glans",
+     "pt": "Alpine Green Sparkle",
+     "ko": "알파인 그린 스파클",
+     "ja": "アルパイン グリーン スパークル",
+     "en": "Alpine Green Sparkle",
+     "it": "Verde alpino con brillantini",
+     "fr": "Vert alpin scintillant",
+     "hu": "Alpesi csillogó zöld",
+     "zh_CN": "绿色",
+     "nl": "Sprankelend alpengroen",
+     "es": "Verde alpino brillante"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-13101",
+    "mode": 0,
+    "filament_color": [
+     "#2D2B28"
+    ],
+    "color_name": {
+     "de": "Glitzerndes Onyx-Schwarz",
+     "sv": "Onyxsvart glans",
+     "pt": "Onyx Black Sparkle",
+     "ko": "오닉스 블랙 스파클",
+     "ja": "オニキス ブラック スパークル",
+     "en": "Onyx Black Sparkle",
+     "it": "Nero onice con brillantini",
+     "fr": "Onyx noir scintillant",
+     "hu": "Csillámló ónixfekete",
+     "zh_CN": "黑色",
+     "nl": "Sprankelend onyxzwart",
+     "es": "Negro ónix brillante"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-13200",
+    "mode": 0,
+    "filament_color": [
+     "#792B36"
+    ],
+    "color_name": {
+     "de": "Glitzerndes Karminrot",
+     "sv": "Mörkröd glans",
+     "pt": "Crimson Red Sparkle",
+     "ko": "크림슨 레드 스파클",
+     "ja": "クリムゾン レッド スパークル",
+     "en": "Crimson Red Sparkle",
+     "it": "Rosso cremisi con brillantini",
+     "fr": "Pourpre scintillant",
+     "hu": "Csillámló bíborvörös",
+     "zh_CN": "红色",
+     "nl": "Sprankelend karmozijnrood",
+     "es": "Rojo carmesí brillante"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-13402",
+    "mode": 0,
+    "filament_color": [
+     "#CEA629"
+    ],
+    "color_name": {
+     "de": "Klassisches Glitzer-Gold",
+     "sv": "Klassisk guld glans",
+     "pt": "Classic Gold Sparkle",
+     "ko": "클래식 골드 스파클",
+     "ja": "クラシック ゴールド スパークル",
+     "en": "Classic Gold Sparkle",
+     "it": "Oro con brillantini",
+     "fr": "Doré classique scintillant",
+     "hu": "Klasszikus csillogó arany",
+     "zh_CN": "金色",
+     "nl": "Sprankelend klassiek goud",
+     "es": "Dorado clásico brillante"
+    },
+    "enabled": true
+   }
+  ]
+ },
+ {
+  "filament_id": "GFA07",
+  "filament_name": "Bambu PLA Marble @U1",
+  "filament_type": "PLA Marble",
+  "enabled": true,
+  "filament_color": [
+   {
+    "sku": "BBL-13103",
+    "mode": 0,
+    "filament_color": [
+     "#F7F3F0"
+    ],
+    "color_name": {
+     "de": "Weißer Marmor",
+     "sv": "Vit marmor",
+     "pt": "Mármore Branco",
+     "ko": "화이트 마블",
+     "ja": "ホワイト マーブル",
+     "en": "White Marble",
+     "it": "Marmo bianco",
+     "fr": "Marbre blanc",
+     "hu": "Fehér márvány",
+     "zh_CN": "大理石",
+     "nl": "Wit marmer",
+     "es": "Mármol blanco"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-13201",
+    "mode": 0,
+    "filament_color": [
+     "#AD4E38"
+    ],
+    "color_name": {
+     "de": "Granitrot",
+     "sv": "Röd granit",
+     "pt": "Granito Vermelho",
+     "ko": "레드 그래나이트",
+     "ja": "レッド グラナイト",
+     "en": "Red Granite",
+     "it": "Rosso granito",
+     "fr": "Granit rouge",
+     "hu": "Vörös gránit",
+     "zh_CN": "砖红",
+     "nl": "Rood graniet",
+     "es": "Granate rojo"
+    },
+    "enabled": true
+   }
+  ]
+ },
+ {
+  "filament_id": "GFA12",
+  "filament_name": "Bambu PLA Glow @U1",
+  "filament_type": "PLA Glow",
+  "enabled": true,
+  "filament_color": [
+   {
+    "sku": "BBL-15300",
+    "mode": 0,
+    "filament_color": [
+     "#FF9D5B"
+    ],
+    "color_name": {
+     "de": "Leuchtend-Orange",
+     "sv": "Orange glöd",
+     "pt": "Brilho Laranja",
+     "ko": "글로우 오렌지",
+     "ja": "グロー オレンジ",
+     "en": "Glow Orange",
+     "it": "Arancione fosforescente",
+     "fr": "Orange éclatant",
+     "hu": "Ragyogó narancssárga",
+     "zh_CN": "夜光橙",
+     "nl": "Oranje gloed",
+     "es": "Naranja brillante"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-15600",
+    "mode": 0,
+    "filament_color": [
+     "#7AC0E9"
+    ],
+    "color_name": {
+     "de": "Leuchtend-Blau",
+     "sv": "Blå glöd",
+     "pt": "Brilho Azul",
+     "ko": "글로우 블루",
+     "ja": "グロー ブルー",
+     "en": "Glow Blue",
+     "it": "Blu fosforescente",
+     "fr": "Bleu éclatant",
+     "hu": "Ragyogó kék",
+     "zh_CN": "夜光蓝",
+     "nl": "Blauwe gloed",
+     "es": "Azul brillante"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-15500",
+    "mode": 0,
+    "filament_color": [
+     "#A1FFAC"
+    ],
+    "color_name": {
+     "de": "Leuchtend-Grün",
+     "sv": "Grön glöd",
+     "pt": "Brilho Verde",
+     "ko": "글로우 그린",
+     "ja": "グロー グリーン",
+     "en": "Glow Green",
+     "it": "Verde fosforescente",
+     "fr": "Vert éclatant",
+     "hu": "Ragyogó zöld",
+     "zh_CN": "夜光绿",
+     "nl": "Groene gloed",
+     "es": "Verde brillante"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-15200",
+    "mode": 0,
+    "filament_color": [
+     "#F17B8F"
+    ],
+    "color_name": {
+     "de": "Leuchtend-Pink",
+     "sv": "Rosa glöd",
+     "pt": "Rosa Brilhante",
+     "ko": "글로우 핑크",
+     "ja": "グロー ピンク",
+     "en": "Glow Pink",
+     "it": "Rosa fosforescente",
+     "fr": "Rose éclatant",
+     "hu": "Ragyogó rózsaszín",
+     "zh_CN": "夜光粉",
+     "nl": "Roze gloed",
+     "es": "Rosa brillante"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-15400",
+    "mode": 0,
+    "filament_color": [
+     "#F8FF80"
+    ],
+    "color_name": {
+     "de": "Leuchtend-Gelb",
+     "sv": "Gul glöd",
+     "pt": "Amarelo Brilhante",
+     "ko": "글로우 옐로우",
+     "ja": "グロー イエロー",
+     "en": "Glow Yellow",
+     "it": "Giallo fosforescente",
+     "fr": "Jaune éclatant",
+     "hu": "Ragyogó sárga",
+     "zh_CN": "夜光黄",
+     "nl": "Gele gloed",
+     "es": "Amarillo brillante"
+    },
+    "enabled": true
+   }
+  ]
+ },
+ {
+  "filament_id": "GFA16",
+  "filament_name": "Bambu PLA Wood @U1",
+  "filament_type": "PLA Wood",
+  "enabled": true,
+  "filament_color": [
+   {
+    "sku": "BBL-13505",
+    "mode": 0,
+    "filament_color": [
+     "#918669"
+    ],
+    "color_name": {
+     "de": "Klassische Birke",
+     "sv": "Klassisk björk",
+     "pt": "Classic Birch",
+     "ko": "클래식 버치",
+     "ja": "クラシック バーチ",
+     "en": "Classic Birch",
+     "it": "Betulla",
+     "fr": "Bouleau classique",
+     "hu": "Klasszikus nyírfa",
+     "zh_CN": "经典桦木",
+     "nl": "Klassieke berk",
+     "es": "Abedul clásico"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-13107",
+    "mode": 0,
+    "filament_color": [
+     "#4F3F24"
+    ],
+    "color_name": {
+     "de": "Schwarze Walnuss",
+     "sv": "Svart valnöt",
+     "pt": "Noz preta",
+     "ko": "블랙 월넛",
+     "ja": "ブラック ウォールナット",
+     "en": "Black Walnut",
+     "it": "Noce nero",
+     "fr": "Noyer noir",
+     "hu": "Fekete dió",
+     "zh_CN": "黑胡桃",
+     "nl": "Walnootzwart",
+     "es": "Nogal negro"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-13801",
+    "mode": 0,
+    "filament_color": [
+     "#995F11"
+    ],
+    "color_name": {
+     "de": "Lehmbraun",
+     "sv": "Lerbrun",
+     "pt": "Clay Brown",
+     "ko": "클레이 브라운",
+     "ja": "クレイ ブラウン",
+     "en": "Clay Brown",
+     "it": "Marrone argilla",
+     "fr": "Marron argile",
+     "hu": "Agyagbarna",
+     "zh_CN": "陶土褐",
+     "nl": "Modderbruin",
+     "es": "Marrón arcilla"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-13204",
+    "mode": 0,
+    "filament_color": [
+     "#4C241C"
+    ],
+    "color_name": {
+     "de": "Rosenholz",
+     "sv": "Rosenträ",
+     "pt": "Jacarandá",
+     "ko": "로즈우드",
+     "ja": "ローズウッド",
+     "en": "Rosewood",
+     "it": "Palissandro",
+     "fr": "Palissandre",
+     "hu": "Rózsafa",
+     "zh_CN": "红木",
+     "nl": "Rozenhout",
+     "es": "Palo de rosa"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-13106",
+    "mode": 0,
+    "filament_color": [
+     "#D6CCA3"
+    ],
+    "color_name": {
+     "de": "Weiße Eiche",
+     "sv": "Vit ek",
+     "pt": "Carvalho Branco",
+     "ko": "화이트 오크",
+     "ja": "ホワイト オーク",
+     "en": "White Oak",
+     "it": "Rovere bianco",
+     "fr": "Chêne blanc",
+     "hu": "Fehér tölgy",
+     "zh_CN": "白橡木",
+     "nl": "Wit eiken",
+     "es": "Roble blanco"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-13403",
+    "mode": 0,
+    "filament_color": [
+     "#C98935"
+    ],
+    "color_name": {
+     "de": "Ockergelb",
+     "sv": "Ockragul",
+     "pt": "Amarelo-ocre",
+     "ko": "오커 옐로우",
+     "ja": "オーカー イエロー",
+     "en": "Ochre Yellow",
+     "it": "Giallo ocra",
+     "fr": "Jaune ocre",
+     "hu": "Okkersárga",
+     "zh_CN": "赭石黄",
+     "nl": "Okergeel",
+     "es": "Amarillo ocre"
+    },
+    "enabled": true
+   }
+  ]
+ },
+ {
+  "filament_id": "GFA13",
+  "filament_name": "Bambu PLA Dynamic @U1",
+  "filament_type": "PLA Dynamic",
+  "enabled": true,
+  "filament_color": [
+   {
+    "sku": "BBL-15100",
+    "mode": 0,
+    "filament_color": [
+     "#FFFFFF"
+    ],
+    "color_name": {
+     "de": "UV-Farbwechsel – Weiß nach Koralle",
+     "sv": "UV-toning - vit till korall",
+     "pt": "Mudança de cor UV — Branco para coral",
+     "ko": "UV 컬러 변경 - 화이트에서 코랄로",
+     "ja": "UV カラー チェンジ - ホワイトからコーラル",
+     "en": "UV Color Changing - White to Coral",
+     "it": "Cambia colore con l'esposizione ai raggi UV - Da bianco a corallo",
+     "fr": "Changement de couleur UV - Blanc à corail",
+     "hu": "UV-színváltó – fehérről korallra",
+     "zh_CN": "光变-白变粉",
+     "nl": "UV-kleurverandering: wit naar koraal",
+     "es": "De blanco a coral (Cambia con los rayos UV)"
+    },
+    "enabled": true
+   }
+  ]
+ },
+ {
+  "filament_id": "GFA11",
+  "filament_name": "Bambu PLA Aero @U1",
+  "filament_type": "PLA Aero",
+  "enabled": true,
+  "filament_color": [
+   {
+    "sku": "BBL-14104",
+    "mode": 0,
+    "filament_color": [
+     "#CDCECA"
+    ],
+    "color_name": {
+     "de": "Grau",
+     "sv": "Grå",
+     "pt": "Cinza",
+     "ko": "그레이",
+     "ja": "グレー",
+     "en": "Gray",
+     "it": "Grigio",
+     "fr": "Gris",
+     "hu": "Szürke",
+     "zh_CN": "灰色",
+     "nl": "Grijs",
+     "es": "Gris"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-14103",
+    "mode": 0,
+    "filament_color": [
+     "#000000"
+    ],
+    "color_name": {
+     "de": "Schwarz",
+     "sv": "Svart",
+     "pt": "Preto",
+     "ko": "블랙",
+     "ja": "ブラック",
+     "en": "Black",
+     "it": "Nero",
+     "fr": "Noir",
+     "hu": "Fekete",
+     "zh_CN": "黑色",
+     "nl": "Zwart",
+     "es": "Negro"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-14102",
+    "mode": 0,
+    "filament_color": [
+     "#FFFFFF"
+    ],
+    "color_name": {
+     "de": "Weiß",
+     "sv": "Vit",
+     "pt": "Branco",
+     "ko": "화이트",
+     "ja": "ホワイト",
+     "en": "White",
+     "it": "Bianco",
+     "fr": "Blanc",
+     "hu": "Fehér",
+     "zh_CN": "白色",
+     "nl": "Wit",
+     "es": "Blanco"
+    },
+    "enabled": true
+   }
+  ]
+ },
+ {
+  "filament_id": "GFA50",
+  "filament_name": "Bambu PLA-CF @U1",
+  "filament_type": "PLA-CF",
+  "enabled": true,
+  "filament_color": [
+   {
+    "sku": "BBL-14601",
+    "mode": 0,
+    "filament_color": [
+     "#2842AD"
+    ],
+    "color_name": {
+     "de": "Königsblau",
+     "sv": "Kungsblå",
+     "pt": "Azul Royal",
+     "ko": "로얄 블루",
+     "ja": "ロイヤル ブルー",
+     "en": "Royal Blue",
+     "it": "Blu royal",
+     "fr": "Bleu royal",
+     "hu": "Királykék",
+     "zh_CN": "皇家蓝",
+     "nl": "Koningsblauw",
+     "es": "Azul real"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-14600",
+    "mode": 0,
+    "filament_color": [
+     "#6E88BC"
+    ],
+    "color_name": {
+     "de": "Jeansblau",
+     "sv": "Jeansblå",
+     "pt": "Jeans Azul",
+     "ko": "진 블루",
+     "ja": "ジーンズ ブルー",
+     "en": "Jeans Blue",
+     "it": "Blu jeans",
+     "fr": "Jean bleu",
+     "hu": "Farmerkék",
+     "zh_CN": "牛仔蓝",
+     "nl": "Jeansblauw",
+     "es": "Azul vaquero"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-14101",
+    "mode": 0,
+    "filament_color": [
+     "#4D5054"
+    ],
+    "color_name": {
+     "de": "Lava-Grau",
+     "sv": "Lavagrå",
+     "pt": "Lava Cinza",
+     "ko": "라바 그레이",
+     "ja": "ラバ グレー",
+     "en": "Lava Gray",
+     "it": "Grigio lava",
+     "fr": "Gris lave",
+     "hu": "Lávaszürke",
+     "zh_CN": "熔岩灰",
+     "nl": "Lavagrijs",
+     "es": "Gris lava"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-14500",
+    "mode": 0,
+    "filament_color": [
+     "#5C9748"
+    ],
+    "color_name": {
+     "de": "Matcha-Grün",
+     "sv": "Matchagrön",
+     "pt": "Matcha Green",
+     "ko": "마차 그린",
+     "ja": "抹茶グリーン",
+     "en": "Matcha Green",
+     "it": "Verde matcha",
+     "fr": "Vert matcha",
+     "hu": "Matchazöld",
+     "zh_CN": "抹茶绿",
+     "nl": "Matchagroen",
+     "es": "Verde matcha"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-14100",
+    "mode": 0,
+    "filament_color": [
+     "#000000"
+    ],
+    "color_name": {
+     "de": "Schwarz",
+     "sv": "Svart",
+     "pt": "Preto",
+     "ko": "블랙",
+     "ja": "ブラック",
+     "en": "Black",
+     "it": "Nero",
+     "fr": "Noir",
+     "hu": "Fekete",
+     "zh_CN": "黑色",
+     "nl": "Zwart",
+     "es": "Negro"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-14700",
+    "mode": 0,
+    "filament_color": [
+     "#69398E"
+    ],
+    "color_name": {
+     "de": "Iris-Violett",
+     "sv": "Irislila",
+     "pt": "Íris Roxa",
+     "ko": "아이리스 퍼플",
+     "ja": "アイリス パープル",
+     "en": "Iris Purple",
+     "it": "Viola iris",
+     "fr": "Violet iris",
+     "hu": "Íriszlila",
+     "zh_CN": "鸢尾花紫",
+     "nl": "Irispaars",
+     "es": "Púrpura iris"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-14200",
+    "mode": 0,
+    "filament_color": [
+     "#951E23"
+    ],
+    "color_name": {
+     "de": "Burgunderrot",
+     "sv": "Vinröd",
+     "pt": "Burgundy Red",
+     "ko": "버건디 레드",
+     "ja": "バーガンディ レッド",
+     "en": "Burgundy Red",
+     "it": "Rosso borgogna",
+     "fr": "Rouge bordeaux",
+     "hu": "Bordó-vörös",
+     "zh_CN": "勃艮第红",
+     "nl": "Wijnrood",
+     "es": "Rojo burdeos"
+    },
+    "enabled": true
+   }
+  ]
+ },
+ {
+  "filament_id": "GFG00",
+  "filament_name": "Bambu PETG Basic @U1",
+  "filament_type": "PETG Basic",
+  "enabled": true,
+  "filament_color": [
+   {
+    "sku": "BBL-30105",
+    "mode": 0,
+    "filament_color": [
+     "#000000"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Black",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "黑色",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-30106",
+    "mode": 0,
+    "filament_color": [
+     "#FFFFFF"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "White",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "白色",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-30107",
+    "mode": 0,
+    "filament_color": [
+     "#7F7E83"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Gray",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "灰色",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-30402",
+    "mode": 0,
+    "filament_color": [
+     "#FCE300"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Yellow",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "黄色",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-30201",
+    "mode": 0,
+    "filament_color": [
+     "#D6001C"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Red",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "红色",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-30603",
+    "mode": 0,
+    "filament_color": [
+     "#001489"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Reflex Blue",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "深蓝色",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-30800",
+    "mode": 0,
+    "filament_color": [
+     "#4F2C1D"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Dark Brown",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "深棕色",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-30502",
+    "mode": 0,
+    "filament_color": [
+     "#009639"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Green",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "绿色",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-30301",
+    "mode": 0,
+    "filament_color": [
+     "#FF671F"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Orange",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "橙色",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-30503",
+    "mode": 0,
+    "filament_color": [
+     "#034638"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Pine Green",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "墨绿色",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-30604",
+    "mode": 0,
+    "filament_color": [
+     "#0086D6"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Navy Blue",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "湖蓝色",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-30108",
+    "mode": 0,
+    "filament_color": [
+     "#688197"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Misty Blue",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "蓝灰色",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-30403",
+    "mode": 0,
+    "filament_color": [
+     "#DBC8B6"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Dark Beige",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "深米色",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-30701",
+    "mode": 0,
+    "filament_color": [
+     "#8A75D1"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Purple",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "紫色",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-30404",
+    "mode": 0,
+    "filament_color": [
+     "#FFB81C"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Sunflower Yellow",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "芒果橙",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-30504",
+    "mode": 0,
+    "filament_color": [
+     "#97D700"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Bright Green",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "苹果绿",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-30702",
+    "mode": 0,
+    "filament_color": [
+     "#F277C6"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Hot Pink",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "粉紫色",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   }
+  ]
+ },
+ {
+  "filament_id": "GFG03",
+  "filament_name": "Bambu PETG Matte @U1",
+  "filament_type": "PETG Matte",
+  "enabled": true,
+  "filament_color": [
+   {
+    "sku": "BBL-35100",
+    "mode": 0,
+    "filament_color": [
+     "#FFFFFF"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "White",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "白色",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-35101",
+    "mode": 0,
+    "filament_color": [
+     "#000000"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Black",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "黑色",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-35500",
+    "mode": 0,
+    "filament_color": [
+     "#C0DF16"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Lime",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "黄绿色",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-35102",
+    "mode": 0,
+    "filament_color": [
+     "#7F7E83"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Gray",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "灰色",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-35700",
+    "mode": 0,
+    "filament_color": [
+     "#FABBCB"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Pink",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "粉色",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-35600",
+    "mode": 0,
+    "filament_color": [
+     "#B9D9EB"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Baby Blue",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "浅蓝色",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-35701",
+    "mode": 0,
+    "filament_color": [
+     "#F0BDA5"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Rose Beige",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "米玫瑰",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-35702",
+    "mode": 0,
+    "filament_color": [
+     "#A7A4E0"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Violet",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "紫罗兰",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-35501",
+    "mode": 0,
+    "filament_color": [
+     "#BCE194"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Avocado Green",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "牛油果绿",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-35400",
+    "mode": 0,
+    "filament_color": [
+     "#FFD100"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Yellow",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "黄色",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-35602",
+    "mode": 0,
+    "filament_color": [
+     "#003087"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Dark Blue",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "深蓝色",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-35601",
+    "mode": 0,
+    "filament_color": [
+     "#00A9E0"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Cyan",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "蓝色",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-35200",
+    "mode": 0,
+    "filament_color": [
+     "#D6001C"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Red",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "红色",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-35300",
+    "mode": 0,
+    "filament_color": [
+     "#FF671F"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Orange",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "橙色",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-35603",
+    "mode": 0,
+    "filament_color": [
+     "#00C7B1"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Turquoise",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "翠绿",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-35703",
+    "mode": 0,
+    "filament_color": [
+     "#EF4A81"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Hot Pink",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "玫粉色",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-35801",
+    "mode": 0,
+    "filament_color": [
+     "#BF9474"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Caramel",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "奶茶色",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   }
+  ]
+ },
+ {
+  "filament_id": "GFG01",
+  "filament_name": "Bambu PETG Translucent @U1",
+  "filament_type": "PETG Translucent",
+  "enabled": true,
+  "filament_color": [
+   {
+    "sku": "BBL-32300",
+    "mode": 0,
+    "filament_color": [
+     "#FF911A"
+    ],
+    "color_name": {
+     "de": "Durchsichtiges Orange",
+     "sv": "Genomskinlig orange",
+     "pt": "Laranja Translúcido",
+     "ko": "반투명 오렌지",
+     "ja": "トランスルーセント オレンジ",
+     "en": "Translucent Orange",
+     "it": "Arancione traslucido",
+     "fr": "Orange translucide",
+     "hu": "Áttetsző narancssárga",
+     "zh_CN": "透明橘",
+     "nl": "Doorschijnend oranje",
+     "es": "Naranja translúcido"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-32600",
+    "mode": 0,
+    "filament_color": [
+     "#61B0FF"
+    ],
+    "color_name": {
+     "de": "Durchsichtiges Hellblau",
+     "sv": "Genomskinlig ljusblå",
+     "pt": "Azul-claro Translúcido",
+     "ko": "반투명 라이트 블루",
+     "ja": "トランスルーセント ライト ブルー",
+     "en": "Translucent Light Blue",
+     "it": "Azzurro traslucido",
+     "fr": "Bleu clair translucide",
+     "hu": "Áttetsző világoskék",
+     "zh_CN": "透明浅蓝",
+     "nl": "Doorschijnend lichtblauw",
+     "es": "Azul claro translúcido"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-32101",
+    "mode": 0,
+    "filament_color": [
+     "#FFFFFF"
+    ],
+    "color_name": {
+     "de": "Klar",
+     "sv": "Klar",
+     "pt": "Claro",
+     "ko": "클리어",
+     "ja": "クリア",
+     "en": "Clear",
+     "it": "Trasparente",
+     "fr": "Transparent",
+     "hu": "Átlátszó",
+     "zh_CN": "透明",
+     "nl": "Helder",
+     "es": "Transparente"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-32100",
+    "mode": 0,
+    "filament_color": [
+     "#8E8E8E"
+    ],
+    "color_name": {
+     "de": "Durchsichtiges Grau",
+     "sv": "Genomskinlig grå",
+     "pt": "Cinza Translúcido",
+     "ko": "반투명 그레이",
+     "ja": "トランスルーセント グレー",
+     "en": "Translucent Gray",
+     "it": "Grigio traslucido",
+     "fr": "Gris translucide",
+     "hu": "Áttetsző szürke",
+     "zh_CN": "透明灰",
+     "nl": "Doorschijnend grijs",
+     "es": "Gris translúcido"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-32500",
+    "mode": 0,
+    "filament_color": [
+     "#748C45"
+    ],
+    "color_name": {
+     "de": "Durchsichtiges Olivgrün",
+     "sv": "Genomskinlig oliv",
+     "pt": "Oliva Translúcido",
+     "ko": "반투명 올리브",
+     "ja": "トランスルーセント オリーブ",
+     "en": "Translucent Olive",
+     "it": "Oliva traslucido",
+     "fr": "Olive translucide",
+     "hu": "Áttetsző olivazöld",
+     "zh_CN": "透明橄榄绿",
+     "nl": "Doorschijnend olijf",
+     "es": "Oliva translúcido"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-32501",
+    "mode": 0,
+    "filament_color": [
+     "#77EDD7"
+    ],
+    "color_name": {
+     "de": "Durchsichtiges Blaugrün",
+     "sv": "Genomskinlig teal",
+     "pt": "Azul-petróleo Translúcido",
+     "ko": "반투명 틸",
+     "ja": "トランスルーセント ティール",
+     "en": "Translucent Teal",
+     "it": "Verde petrolio traslucido",
+     "fr": "Bleu sarcelle translucide",
+     "hu": "Áttetsző kékeszöld",
+     "zh_CN": "透明浅绿",
+     "nl": "Doorschijnend blauwgroen",
+     "es": "Verde azulado translúcido"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-32800",
+    "mode": 0,
+    "filament_color": [
+     "#C9A381"
+    ],
+    "color_name": {
+     "de": "Durchsichtiges Braun",
+     "sv": "Genomskinlig brun",
+     "pt": "Marrom Translúcido",
+     "ko": "반투명 브라운",
+     "ja": "トランスルーセント ブラウン",
+     "en": "Translucent Brown",
+     "it": "Marrone traslucido",
+     "fr": "Marron translucide",
+     "hu": "Áttetsző barna",
+     "zh_CN": "透明茶色",
+     "nl": "Doorschijnend bruin",
+     "es": "Marrón translúcido"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-32700",
+    "mode": 0,
+    "filament_color": [
+     "#D6ABFF"
+    ],
+    "color_name": {
+     "de": "Durchsichtiges Lila",
+     "sv": "Genomskinlig lila",
+     "pt": "Roxo Translúcido",
+     "ko": "반투명 퍼플",
+     "ja": "トランスルーセント パープル",
+     "en": "Translucent Purple",
+     "it": "Viola traslucido",
+     "fr": "Violet translucide",
+     "hu": "Áttetsző lila",
+     "zh_CN": "透明紫",
+     "nl": "Doorschijnend paars",
+     "es": "Púrpura translúcido"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-32200",
+    "mode": 0,
+    "filament_color": [
+     "#F9C1BD"
+    ],
+    "color_name": {
+     "de": "Durchsichtiges Pink",
+     "sv": "Genomskinlig rosa",
+     "pt": "Rosa Translúcido",
+     "ko": "반투명 핑크",
+     "ja": "トランスルーセント ピンク",
+     "en": "Translucent Pink",
+     "it": "Rosa traslucido",
+     "fr": "Rose translucide",
+     "hu": "Áttetsző rózsaszín",
+     "zh_CN": "透明粉",
+     "nl": "Doorschijnend roze",
+     "es": "Rosa translúcido"
+    },
+    "enabled": true
+   }
+  ]
+ },
+ {
+  "filament_id": "GFG50",
+  "filament_name": "Bambu PETG-CF @U1",
+  "filament_type": "PETG-CF",
+  "enabled": true,
+  "filament_color": [
+   {
+    "sku": "BBL-31600",
+    "mode": 0,
+    "filament_color": [
+     "#324585"
+    ],
+    "color_name": {
+     "de": "Indigo-Blau",
+     "sv": "Indigoblå",
+     "pt": "Indigo Blue",
+     "ko": "인디고 블루",
+     "ja": "インディゴ ブルー",
+     "en": "Indigo Blue",
+     "it": "Blu indaco",
+     "fr": "Bleu indigo",
+     "hu": "Indigókék",
+     "zh_CN": "靛蓝色",
+     "nl": "Indigoblauw",
+     "es": "Azul índigo"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-31101",
+    "mode": 0,
+    "filament_color": [
+     "#565656"
+    ],
+    "color_name": {
+     "de": "Titangrau",
+     "sv": "Titangrå",
+     "pt": "Titan Gray",
+     "ko": "타이탄 그레이",
+     "ja": "チタン グレー",
+     "en": "Titan Gray",
+     "it": "Grigio titanio",
+     "fr": "Gris titane",
+     "hu": "Titánszürke",
+     "zh_CN": "钛灰色",
+     "nl": "Titaangrijs",
+     "es": "Gris titán"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-31500",
+    "mode": 0,
+    "filament_color": [
+     "#16B08E"
+    ],
+    "color_name": {
+     "de": "Malachitgrün",
+     "sv": "Malakitgrön",
+     "pt": "Verde Malaquita",
+     "ko": "말라카이트 그린",
+     "ja": "マラカイト グリーン",
+     "en": "Malachite Green",
+     "it": "Verde malachite",
+     "fr": "Vert malachite",
+     "hu": "Malachitzöld",
+     "zh_CN": "孔雀绿",
+     "nl": "Malachietgroen",
+     "es": "Verde malaquita"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-31100",
+    "mode": 0,
+    "filament_color": [
+     "#000000"
+    ],
+    "color_name": {
+     "de": "Schwarz",
+     "sv": "Svart",
+     "pt": "Preto",
+     "ko": "블랙",
+     "ja": "ブラック",
+     "en": "Black",
+     "it": "Nero",
+     "fr": "Noir",
+     "hu": "Fekete",
+     "zh_CN": "黑色",
+     "nl": "Zwart",
+     "es": "Negro"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-31700",
+    "mode": 0,
+    "filament_color": [
+     "#583061"
+    ],
+    "color_name": {
+     "de": "Lila-Violett",
+     "sv": "Violettlila",
+     "pt": "Violeta Roxo",
+     "ko": "바이올렛 퍼플",
+     "ja": "バイオレット パープル",
+     "en": "Violet Purple",
+     "it": "Viola",
+     "fr": "Violet pourpre",
+     "hu": "Viola",
+     "zh_CN": "紫罗兰色",
+     "nl": "Violetpaars",
+     "es": "Violeta púrpura"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-31200",
+    "mode": 0,
+    "filament_color": [
+     "#9F332A"
+    ],
+    "color_name": {
+     "de": "Ziegelrot",
+     "sv": "Tegelröd",
+     "pt": "Vermelho Tijolo",
+     "ko": "브릭 레드",
+     "ja": "ブリック レッド",
+     "en": "Brick Red",
+     "it": "Rosso mattone",
+     "fr": "Rouge brique",
+     "hu": "Téglavörös",
+     "zh_CN": "砖红色",
+     "nl": "Steenrood",
+     "es": "Rojo ladrillo"
+    },
+    "enabled": true
+   }
+  ]
+ },
+ {
+  "filament_id": "GFB00",
+  "filament_name": "Bambu ABS @U1",
+  "filament_type": "ABS",
+  "enabled": true,
+  "filament_color": [
+   {
+    "sku": "BBL-40300",
+    "mode": 0,
+    "filament_color": [
+     "#FF6A13"
+    ],
+    "color_name": {
+     "de": "Orange",
+     "sv": "Orange",
+     "pt": "Laranja",
+     "ko": "오렌지",
+     "ja": "オレンジ",
+     "en": "Orange",
+     "it": "Arancione",
+     "fr": "Orange",
+     "hu": "Narancssárga",
+     "zh_CN": "橙色",
+     "nl": "Oranje",
+     "es": "Naranja"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-40600",
+    "mode": 0,
+    "filament_color": [
+     "#0A2CA5"
+    ],
+    "color_name": {
+     "de": "Blau",
+     "sv": "Blå",
+     "pt": "Azul",
+     "ko": "블루",
+     "ja": "ブルー",
+     "en": "Blue",
+     "it": "Blu",
+     "fr": "Bleu",
+     "hu": "Kék",
+     "zh_CN": "蓝色",
+     "nl": "Blauw",
+     "es": "Azul"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-40601",
+    "mode": 0,
+    "filament_color": [
+     "#489FDF"
+    ],
+    "color_name": {
+     "de": "Azurblau",
+     "sv": "Azurblå",
+     "pt": "Azure",
+     "ko": "애저",
+     "ja": "アズール",
+     "en": "Azure",
+     "it": "Azzurro",
+     "fr": "Bleu azur",
+     "hu": "Azúr",
+     "zh_CN": "天蓝色",
+     "nl": "Azuurblauw",
+     "es": "Azul celeste"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-40602",
+    "mode": 0,
+    "filament_color": [
+     "#0C2340"
+    ],
+    "color_name": {
+     "de": "Marineblau",
+     "sv": "Marinblå",
+     "pt": "Azul-marinho",
+     "ko": "네이비 블루",
+     "ja": "ネイビー ブルー",
+     "en": "Navy Blue",
+     "it": "Blu navy",
+     "fr": "Bleu marine",
+     "hu": "Tengerészkék",
+     "zh_CN": "藏青色",
+     "nl": "Marineblauw",
+     "es": "Azul marino oscuro"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-40501",
+    "mode": 0,
+    "filament_color": [
+     "#7AE1BF"
+    ],
+    "color_name": {
+     "de": "Minze",
+     "sv": "Mint",
+     "pt": "Menta",
+     "ko": "민트",
+     "ja": "ミント",
+     "en": "Mint",
+     "it": "Menta",
+     "fr": "Menthe",
+     "hu": "Menta",
+     "zh_CN": "青色",
+     "nl": "Munt",
+     "es": "Menta"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-40102",
+    "mode": 0,
+    "filament_color": [
+     "#87909A"
+    ],
+    "color_name": {
+     "de": "Silber",
+     "sv": "Silver",
+     "pt": "Prateado",
+     "ko": "실버",
+     "ja": "シルバー",
+     "en": "Silver",
+     "it": "Argento",
+     "fr": "Argenté",
+     "hu": "Ezüst",
+     "zh_CN": "银色",
+     "nl": "Zilver",
+     "es": "Plateado"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-40500",
+    "mode": 0,
+    "filament_color": [
+     "#00AE42"
+    ],
+    "color_name": {
+     "de": "Bambusgrün",
+     "sv": "Bambugrön",
+     "pt": "Verde-bambu",
+     "ko": "뱀부 그린",
+     "ja": "バンブー グリーン",
+     "en": "Bambu Green",
+     "it": "Verde bambù",
+     "fr": "Vert bambou",
+     "hu": "Bambu-zöld",
+     "zh_CN": "拓竹绿",
+     "nl": "Bamboegroen",
+     "es": "Verde bambú"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-40502",
+    "mode": 0,
+    "filament_color": [
+     "#789D4A"
+    ],
+    "color_name": {
+     "de": "Olive",
+     "sv": "Oliv",
+     "pt": "Olive",
+     "ko": "올리브",
+     "ja": "オリーブ",
+     "en": "Olive",
+     "it": "Oliva",
+     "fr": "Olive",
+     "hu": "Olivazöld",
+     "zh_CN": "橄榄绿",
+     "nl": "Olijf",
+     "es": "Oliva"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-40101",
+    "mode": 0,
+    "filament_color": [
+     "#000000"
+    ],
+    "color_name": {
+     "de": "Schwarz",
+     "sv": "Svart",
+     "pt": "Preto",
+     "ko": "블랙",
+     "ja": "ブラック",
+     "en": "Black",
+     "it": "Nero",
+     "fr": "Noir",
+     "hu": "Fekete",
+     "zh_CN": "黑色",
+     "nl": "Zwart",
+     "es": "Negro"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-40701",
+    "mode": 0,
+    "filament_color": [
+     "#7248BD"
+    ],
+    "color_name": {
+     "de": "Lavendel",
+     "sv": "Lavendel",
+     "pt": "Lavanda",
+     "ko": "라벤더",
+     "ja": "ラベンダー",
+     "en": "Lavender",
+     "it": "Lavanda",
+     "fr": "Lavande",
+     "hu": "Levendula",
+     "zh_CN": "薰衣草紫",
+     "nl": "Lavendel",
+     "es": "Lavanda"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-40700",
+    "mode": 0,
+    "filament_color": [
+     "#AF1685"
+    ],
+    "color_name": {
+     "de": "Lila",
+     "sv": "Lila",
+     "pt": "Roxo",
+     "ko": "퍼플",
+     "ja": "パープル",
+     "en": "Purple",
+     "it": "Viola",
+     "fr": "Violet",
+     "hu": "Lila",
+     "zh_CN": "紫色",
+     "nl": "Paars",
+     "es": "Púrpura"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-40200",
+    "mode": 0,
+    "filament_color": [
+     "#D32941"
+    ],
+    "color_name": {
+     "de": "Rot",
+     "sv": "Röd",
+     "pt": "Vermelho",
+     "ko": "레드",
+     "ja": "レッド",
+     "en": "Red",
+     "it": "Rosso",
+     "fr": "Rouge",
+     "hu": "Piros",
+     "zh_CN": "红色",
+     "nl": "Rood",
+     "es": "Rojo"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-40100",
+    "mode": 0,
+    "filament_color": [
+     "#FFFFFF"
+    ],
+    "color_name": {
+     "de": "Weiß",
+     "sv": "Vit",
+     "pt": "Branco",
+     "ko": "화이트",
+     "ja": "ホワイト",
+     "en": "White",
+     "it": "Bianco",
+     "fr": "Blanc",
+     "hu": "Fehér",
+     "zh_CN": "白色",
+     "nl": "Wit",
+     "es": "Blanco"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-40400",
+    "mode": 0,
+    "filament_color": [
+     "#FCE900"
+    ],
+    "color_name": {
+     "de": "Gelb",
+     "sv": "Gul",
+     "pt": "Amarelo",
+     "ko": "옐로우",
+     "ja": "イエロー",
+     "en": "Yellow",
+     "it": "Giallo",
+     "fr": "Jaune",
+     "hu": "Sárga",
+     "zh_CN": "黄色",
+     "nl": "Geel",
+     "es": "Amarillo"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-40402",
+    "mode": 0,
+    "filament_color": [
+     "#FFC72C"
+    ],
+    "color_name": {
+     "de": "Mandarinengelb",
+     "sv": "Mandaringul",
+     "pt": "Amarelo Tangerina",
+     "ko": "탠저린 옐로우",
+     "ja": "タンジェリン イエロー",
+     "en": "Tangerine Yellow",
+     "it": "Giallo tangerine",
+     "fr": "Jaune mandarine",
+     "hu": "Tangerin",
+     "zh_CN": "橘黄",
+     "nl": "Feloranjegeel",
+     "es": "Amarillo mandarina"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-40401",
+    "mode": 0,
+    "filament_color": [
+     "#DFD1A7"
+    ],
+    "color_name": {
+     "de": "Beige",
+     "sv": "Beige",
+     "pt": "Bege",
+     "ko": "베이지",
+     "ja": "ベージュ",
+     "en": "Beige",
+     "it": "Beige",
+     "fr": "Beige",
+     "hu": "Bézs",
+     "zh_CN": "卡其色",
+     "nl": "Beige",
+     "es": "Beis"
+    },
+    "enabled": true
+   }
+  ]
+ },
+ {
+  "filament_id": "GFB50",
+  "filament_name": "Bambu ABS-GF @U1",
+  "filament_type": "ABS-GF",
+  "enabled": true,
+  "filament_color": [
+   {
+    "sku": "BBL-41300",
+    "mode": 0,
+    "filament_color": [
+     "#F48438"
+    ],
+    "color_name": {
+     "de": "Orange",
+     "sv": "Orange",
+     "pt": "Laranja",
+     "ko": "오렌지",
+     "ja": "オレンジ",
+     "en": "Orange",
+     "it": "Arancione",
+     "fr": "Orange",
+     "hu": "Narancssárga",
+     "zh_CN": "橙色",
+     "nl": "Oranje",
+     "es": "Naranja"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-41600",
+    "mode": 0,
+    "filament_color": [
+     "#0C3B95"
+    ],
+    "color_name": {
+     "de": "Blau",
+     "sv": "Blå",
+     "pt": "Azul",
+     "ko": "블루",
+     "ja": "ブルー",
+     "en": "Blue",
+     "it": "Blu",
+     "fr": "Bleu",
+     "hu": "Kék",
+     "zh_CN": "蓝色",
+     "nl": "Blauw",
+     "es": "Azul"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-41102",
+    "mode": 0,
+    "filament_color": [
+     "#C6C6C6"
+    ],
+    "color_name": {
+     "de": "Grau",
+     "sv": "Grå",
+     "pt": "Cinza",
+     "ko": "그레이",
+     "ja": "グレー",
+     "en": "Gray",
+     "it": "Grigio",
+     "fr": "Gris",
+     "hu": "Szürke",
+     "zh_CN": "灰色",
+     "nl": "Grijs",
+     "es": "Gris"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-41500",
+    "mode": 0,
+    "filament_color": [
+     "#61BF36"
+    ],
+    "color_name": {
+     "de": "Grün",
+     "sv": "Grön",
+     "pt": "Verde",
+     "ko": "그린",
+     "ja": "グリーン",
+     "en": "Green",
+     "it": "Verde",
+     "fr": "Vert",
+     "hu": "Zöld",
+     "zh_CN": "绿色",
+     "nl": "Groen",
+     "es": "Verde"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-41101",
+    "mode": 0,
+    "filament_color": [
+     "#000000"
+    ],
+    "color_name": {
+     "de": "Schwarz",
+     "sv": "Svart",
+     "pt": "Preto",
+     "ko": "블랙",
+     "ja": "ブラック",
+     "en": "Black",
+     "it": "Nero",
+     "fr": "Noir",
+     "hu": "Fekete",
+     "zh_CN": "黑色",
+     "nl": "Zwart",
+     "es": "Negro"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-41200",
+    "mode": 0,
+    "filament_color": [
+     "#E83100"
+    ],
+    "color_name": {
+     "de": "Rot",
+     "sv": "Röd",
+     "pt": "Vermelho",
+     "ko": "레드",
+     "ja": "レッド",
+     "en": "Red",
+     "it": "Rosso",
+     "fr": "Rouge",
+     "hu": "Piros",
+     "zh_CN": "红色",
+     "nl": "Rood",
+     "es": "Rojo"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-41100",
+    "mode": 0,
+    "filament_color": [
+     "#FFFFFF"
+    ],
+    "color_name": {
+     "de": "Weiß",
+     "sv": "Vit",
+     "pt": "Branco",
+     "ko": "화이트",
+     "ja": "ホワイト",
+     "en": "White",
+     "it": "Bianco",
+     "fr": "Blanc",
+     "hu": "Fehér",
+     "zh_CN": "白色",
+     "nl": "Wit",
+     "es": "Blanco"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-41400",
+    "mode": 0,
+    "filament_color": [
+     "#FFE133"
+    ],
+    "color_name": {
+     "de": "Gelb",
+     "sv": "Gul",
+     "pt": "Amarelo",
+     "ko": "옐로우",
+     "ja": "イエロー",
+     "en": "Yellow",
+     "it": "Giallo",
+     "fr": "Jaune",
+     "hu": "Sárga",
+     "zh_CN": "黄色",
+     "nl": "Geel",
+     "es": "Amarillo"
+    },
+    "enabled": true
+   }
+  ]
+ },
+ {
+  "filament_id": "GFB01",
+  "filament_name": "Bambu ASA @U1",
+  "filament_type": "ASA",
+  "enabled": true,
+  "filament_color": [
+   {
+    "sku": "BBL-45600",
+    "mode": 0,
+    "filament_color": [
+     "#2140B4"
+    ],
+    "color_name": {
+     "de": "Blau",
+     "sv": "Blå",
+     "pt": "Azul",
+     "ko": "블루",
+     "ja": "ブルー",
+     "en": "Blue",
+     "it": "Blu",
+     "fr": "Bleu",
+     "hu": "Kék",
+     "zh_CN": "蓝色",
+     "nl": "Blauw",
+     "es": "Azul"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-45102",
+    "mode": 0,
+    "filament_color": [
+     "#8A949E"
+    ],
+    "color_name": {
+     "de": "Grau",
+     "sv": "Grå",
+     "pt": "Cinza",
+     "ko": "그레이",
+     "ja": "グレー",
+     "en": "Gray",
+     "it": "Grigio",
+     "fr": "Gris",
+     "hu": "Szürke",
+     "zh_CN": "灰色",
+     "nl": "Grijs",
+     "es": "Gris"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-45500",
+    "mode": 0,
+    "filament_color": [
+     "#00A6A0"
+    ],
+    "color_name": {
+     "de": "Grün",
+     "sv": "Grön",
+     "pt": "Verde",
+     "ko": "그린",
+     "ja": "グリーン",
+     "en": "Green",
+     "it": "Verde",
+     "fr": "Vert",
+     "hu": "Zöld",
+     "zh_CN": "绿色",
+     "nl": "Groen",
+     "es": "Verde"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-45101",
+    "mode": 0,
+    "filament_color": [
+     "#000000"
+    ],
+    "color_name": {
+     "de": "Schwarz",
+     "sv": "Svart",
+     "pt": "Preto",
+     "ko": "블랙",
+     "ja": "ブラック",
+     "en": "Black",
+     "it": "Nero",
+     "fr": "Noir",
+     "hu": "Fekete",
+     "zh_CN": "黑色",
+     "nl": "Zwart",
+     "es": "Negro"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-45200",
+    "mode": 0,
+    "filament_color": [
+     "#E02928"
+    ],
+    "color_name": {
+     "de": "Rot",
+     "sv": "Röd",
+     "pt": "Vermelho",
+     "ko": "레드",
+     "ja": "レッド",
+     "en": "Red",
+     "it": "Rosso",
+     "fr": "Rouge",
+     "hu": "Piros",
+     "zh_CN": "红色",
+     "nl": "Rood",
+     "es": "Rojo"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-45100",
+    "mode": 0,
+    "filament_color": [
+     "#FFFAF2"
+    ],
+    "color_name": {
+     "de": "Weiß",
+     "sv": "Vit",
+     "pt": "Branco",
+     "ko": "화이트",
+     "ja": "ホワイト",
+     "en": "White",
+     "it": "Bianco",
+     "fr": "Blanc",
+     "hu": "Fehér",
+     "zh_CN": "白色",
+     "nl": "Wit",
+     "es": "Blanco"
+    },
+    "enabled": true
+   }
+  ]
+ },
+ {
+  "filament_id": "GFB02",
+  "filament_name": "Bambu ASA-Aero @U1",
+  "filament_type": "ASA-Aero",
+  "enabled": true,
+  "filament_color": [
+   {
+    "sku": "BBL-46100",
+    "mode": 0,
+    "filament_color": [
+     "#F5F1DD"
+    ],
+    "color_name": {
+     "de": "Weiß",
+     "sv": "Vit",
+     "pt": "Branco",
+     "ko": "화이트",
+     "ja": "ホワイト",
+     "en": "White",
+     "it": "Bianco",
+     "fr": "Blanc",
+     "hu": "Fehér",
+     "zh_CN": "白色",
+     "nl": "Wit",
+     "es": "Blanco"
+    },
+    "enabled": true
+   }
+  ]
+ },
+ {
+  "filament_id": "GFB51",
+  "filament_name": "Bambu ASA-CF @U1",
+  "filament_type": "ASA-CF",
+  "enabled": true,
+  "filament_color": [
+   {
+    "sku": "BBL-46101",
+    "mode": 0,
+    "filament_color": [
+     "#000000"
+    ],
+    "color_name": {
+     "de": "Schwarz",
+     "sv": "Svart",
+     "pt": "Preto",
+     "ko": "블랙",
+     "ja": "ブラック",
+     "en": "Black",
+     "it": "Nero",
+     "fr": "Noir",
+     "hu": "Fekete",
+     "zh_CN": "黑色",
+     "nl": "Zwart",
+     "es": "Negro"
+    },
+    "enabled": true
+   }
+  ]
+ },
+ {
+  "filament_id": "GFC00",
+  "filament_name": "Bambu PC @U1",
+  "filament_type": "PC",
+  "enabled": true,
+  "filament_color": [
+   {
+    "sku": "BBL-60102",
+    "mode": 0,
+    "filament_color": [
+     "#686865"
+    ],
+    "color_name": {
+     "de": "Klares Schwarz",
+     "sv": "Klar svart",
+     "pt": "Preto-claro",
+     "ko": "클리어 블랙",
+     "ja": "クリア ブラック",
+     "en": "Clear Black",
+     "it": "Nero trasparente",
+     "fr": "Noir transparent",
+     "hu": "Tiszta fekete",
+     "zh_CN": "透明黑",
+     "nl": "Helder zwart",
+     "es": "Negro transparente"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-60103",
+    "mode": 0,
+    "filament_color": [
+     "#FFFFFF"
+    ],
+    "color_name": {
+     "de": "Durchsichtig",
+     "sv": "Genomskinlig",
+     "pt": "Transparente",
+     "ko": "투명",
+     "ja": "トランスペアレント",
+     "en": "Transparent",
+     "it": "Trasparente",
+     "fr": "Transparent",
+     "hu": "Áttetsző",
+     "zh_CN": "透明",
+     "nl": "Transparant",
+     "es": "Translúcido"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-60101",
+    "mode": 0,
+    "filament_color": [
+     "#000000"
+    ],
+    "color_name": {
+     "de": "Schwarz",
+     "sv": "Svart",
+     "pt": "Preto",
+     "ko": "블랙",
+     "ja": "ブラック",
+     "en": "Black",
+     "it": "Nero",
+     "fr": "Noir",
+     "hu": "Fekete",
+     "zh_CN": "黑色",
+     "nl": "Zwart",
+     "es": "Negro"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-60100",
+    "mode": 0,
+    "filament_color": [
+     "#FFFFFF"
+    ],
+    "color_name": {
+     "de": "Weiß",
+     "sv": "Vit",
+     "pt": "Branco",
+     "ko": "화이트",
+     "ja": "ホワイト",
+     "en": "White",
+     "it": "Bianco",
+     "fr": "Blanc",
+     "hu": "Fehér",
+     "zh_CN": "白色",
+     "nl": "Wit",
+     "es": "Blanco"
+    },
+    "enabled": true
+   }
+  ]
+ },
+ {
+  "filament_id": "GFC01",
+  "filament_name": "Bambu PC FR @U1",
+  "filament_type": "PC FR",
+  "enabled": true,
+  "filament_color": [
+   {
+    "sku": "BBL-63102",
+    "mode": 0,
+    "filament_color": [
+     "#A8A8AA"
+    ],
+    "color_name": {
+     "de": "Grau",
+     "sv": "Grå",
+     "pt": "Cinza",
+     "ko": "그레이",
+     "ja": "グレー",
+     "en": "Gray",
+     "it": "Grigio",
+     "fr": "Gris",
+     "hu": "Szürke",
+     "zh_CN": "灰色",
+     "nl": "Grijs",
+     "es": "Gris"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-63100",
+    "mode": 0,
+    "filament_color": [
+     "#000000"
+    ],
+    "color_name": {
+     "de": "Schwarz",
+     "sv": "Svart",
+     "pt": "Preto",
+     "ko": "블랙",
+     "ja": "ブラック",
+     "en": "Black",
+     "it": "Nero",
+     "fr": "Noir",
+     "hu": "Fekete",
+     "zh_CN": "黑色",
+     "nl": "Zwart",
+     "es": "Negro"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-63101",
+    "mode": 0,
+    "filament_color": [
+     "#FFFFFF"
+    ],
+    "color_name": {
+     "de": "Weiß",
+     "sv": "Vit",
+     "pt": "Branco",
+     "ko": "화이트",
+     "ja": "ホワイト",
+     "en": "White",
+     "it": "Bianco",
+     "fr": "Blanc",
+     "hu": "Fehér",
+     "zh_CN": "白色",
+     "nl": "Wit",
+     "es": "Blanco"
+    },
+    "enabled": true
+   }
+  ]
+ },
+ {
+  "filament_id": "GFU00",
+  "filament_name": "Bambu TPU 95A HF @U1",
+  "filament_type": "TPU 95A HF",
+  "enabled": true,
+  "filament_color": [
+   {
+    "sku": "BBL-51600",
+    "mode": 0,
+    "filament_color": [
+     "#0072CE"
+    ],
+    "color_name": {
+     "de": "Blau",
+     "sv": "Blå",
+     "pt": "Azul",
+     "ko": "블루",
+     "ja": "ブルー",
+     "en": "Blue",
+     "it": "Blu",
+     "fr": "Bleu",
+     "hu": "Kék",
+     "zh_CN": "蓝色",
+     "nl": "Blauw",
+     "es": "Azul"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-51101",
+    "mode": 0,
+    "filament_color": [
+     "#898D8D"
+    ],
+    "color_name": {
+     "de": "Grau",
+     "sv": "Grå",
+     "pt": "Cinza",
+     "ko": "그레이",
+     "ja": "グレー",
+     "en": "Gray",
+     "it": "Grigio",
+     "fr": "Gris",
+     "hu": "Szürke",
+     "zh_CN": "灰色",
+     "nl": "Grijs",
+     "es": "Gris"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-51100",
+    "mode": 0,
+    "filament_color": [
+     "#101820"
+    ],
+    "color_name": {
+     "de": "Schwarz",
+     "sv": "Svart",
+     "pt": "Preto",
+     "ko": "블랙",
+     "ja": "ブラック",
+     "en": "Black",
+     "it": "Nero",
+     "fr": "Noir",
+     "hu": "Fekete",
+     "zh_CN": "黑色",
+     "nl": "Zwart",
+     "es": "Negro"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-51200",
+    "mode": 0,
+    "filament_color": [
+     "#C8102E"
+    ],
+    "color_name": {
+     "de": "Rot",
+     "sv": "Röd",
+     "pt": "Vermelho",
+     "ko": "레드",
+     "ja": "レッド",
+     "en": "Red",
+     "it": "Rosso",
+     "fr": "Rouge",
+     "hu": "Piros",
+     "zh_CN": "红色",
+     "nl": "Rood",
+     "es": "Rojo"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-51102",
+    "mode": 0,
+    "filament_color": [
+     "#FFFFFF"
+    ],
+    "color_name": {
+     "de": "Weiß",
+     "sv": "Vit",
+     "pt": "Branco",
+     "ko": "화이트",
+     "ja": "ホワイト",
+     "en": "White",
+     "it": "Bianco",
+     "fr": "Blanc",
+     "hu": "Fehér",
+     "zh_CN": "白色",
+     "nl": "Wit",
+     "es": "Blanco"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-51400",
+    "mode": 0,
+    "filament_color": [
+     "#F3E600"
+    ],
+    "color_name": {
+     "de": "Gelb",
+     "sv": "Gul",
+     "pt": "Amarelo",
+     "ko": "옐로우",
+     "ja": "イエロー",
+     "en": "Yellow",
+     "it": "Giallo",
+     "fr": "Jaune",
+     "hu": "Sárga",
+     "zh_CN": "黄色",
+     "nl": "Geel",
+     "es": "Amarillo"
+    },
+    "enabled": true
+   }
+  ]
+ },
+ {
+  "filament_id": "GFU01",
+  "filament_name": "Bambu TPU 95A @U1",
+  "filament_type": "TPU 95A",
+  "enabled": true,
+  "filament_color": [
+   {
+    "sku": "BBL-50101",
+    "mode": 0,
+    "filament_color": [
+     "#000000"
+    ],
+    "color_name": {
+     "de": "Schwarz",
+     "sv": "Svart",
+     "pt": "Preto",
+     "ko": "블랙",
+     "ja": "ブラック",
+     "en": "Black",
+     "it": "Nero",
+     "fr": "Noir",
+     "hu": "Fekete",
+     "zh_CN": "黑色",
+     "nl": "Zwart",
+     "es": "Negro"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-50100",
+    "mode": 0,
+    "filament_color": [
+     "#FFFFFF"
+    ],
+    "color_name": {
+     "de": "Weiß",
+     "sv": "Vit",
+     "pt": "Branco",
+     "ko": "화이트",
+     "ja": "ホワイト",
+     "en": "White",
+     "it": "Bianco",
+     "fr": "Blanc",
+     "hu": "Fehér",
+     "zh_CN": "白色",
+     "nl": "Wit",
+     "es": "Blanco"
+    },
+    "enabled": true
+   }
+  ]
+ },
+ {
+  "filament_id": "GFU02",
+  "filament_name": "Bambu TPU for AMS @U1",
+  "filament_type": "TPU for AMS",
+  "enabled": true,
+  "filament_color": [
+   {
+    "sku": "BBL-53600",
+    "mode": 0,
+    "filament_color": [
+     "#5898DD"
+    ],
+    "color_name": {
+     "de": "Blau",
+     "sv": "Blå",
+     "pt": "Azul",
+     "ko": "블루",
+     "ja": "ブルー",
+     "en": "Blue",
+     "it": "Blu",
+     "fr": "Bleu",
+     "hu": "Kék",
+     "zh_CN": "蓝色",
+     "nl": "Blauw",
+     "es": "Azul"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-53102",
+    "mode": 0,
+    "filament_color": [
+     "#939393"
+    ],
+    "color_name": {
+     "de": "Grau",
+     "sv": "Grå",
+     "pt": "Cinza",
+     "ko": "그레이",
+     "ja": "グレー",
+     "en": "Gray",
+     "it": "Grigio",
+     "fr": "Gris",
+     "hu": "Szürke",
+     "zh_CN": "灰色",
+     "nl": "Grijs",
+     "es": "Gris"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-53500",
+    "mode": 0,
+    "filament_color": [
+     "#90FF1A"
+    ],
+    "color_name": {
+     "de": "Neongrün",
+     "sv": "Neongrön",
+     "pt": "Verde-neon",
+     "ko": "네온 그린",
+     "ja": "ネオン グリーン",
+     "en": "Neon Green",
+     "it": "Verde neon",
+     "fr": "Vert fluo",
+     "hu": "Neonzöld",
+     "zh_CN": "荧光绿",
+     "nl": "Neongroen",
+     "es": "Verde neón"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-53101",
+    "mode": 0,
+    "filament_color": [
+     "#000000"
+    ],
+    "color_name": {
+     "de": "Schwarz",
+     "sv": "Svart",
+     "pt": "Preto",
+     "ko": "블랙",
+     "ja": "ブラック",
+     "en": "Black",
+     "it": "Nero",
+     "fr": "Noir",
+     "hu": "Fekete",
+     "zh_CN": "黑色",
+     "nl": "Zwart",
+     "es": "Negro"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-53200",
+    "mode": 0,
+    "filament_color": [
+     "#ED0000"
+    ],
+    "color_name": {
+     "de": "Rot",
+     "sv": "Röd",
+     "pt": "Vermelho",
+     "ko": "레드",
+     "ja": "レッド",
+     "en": "Red",
+     "it": "Rosso",
+     "fr": "Rouge",
+     "hu": "Piros",
+     "zh_CN": "红色",
+     "nl": "Rood",
+     "es": "Rojo"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-53100",
+    "mode": 0,
+    "filament_color": [
+     "#FFFFFF"
+    ],
+    "color_name": {
+     "de": "Weiß",
+     "sv": "Vit",
+     "pt": "Branco",
+     "ko": "화이트",
+     "ja": "ホワイト",
+     "en": "White",
+     "it": "Bianco",
+     "fr": "Blanc",
+     "hu": "Fehér",
+     "zh_CN": "白色",
+     "nl": "Wit",
+     "es": "Blanco"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-53400",
+    "mode": 0,
+    "filament_color": [
+     "#F9EF41"
+    ],
+    "color_name": {
+     "de": "Gelb",
+     "sv": "Gul",
+     "pt": "Amarelo",
+     "ko": "옐로우",
+     "ja": "イエロー",
+     "en": "Yellow",
+     "it": "Giallo",
+     "fr": "Jaune",
+     "hu": "Sárga",
+     "zh_CN": "黄色",
+     "nl": "Geel",
+     "es": "Amarillo"
+    },
+    "enabled": true
+   }
+  ]
+ },
+ {
+  "filament_id": "GFU03",
+  "filament_name": "Bambu TPU 90A @U1",
+  "filament_type": "TPU 90A",
+  "enabled": true,
+  "filament_color": [
+   {
+    "sku": "BBL-51103",
+    "mode": 0,
+    "filament_color": [
+     "#000000"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Black",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "黑色",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-51105",
+    "mode": 0,
+    "filament_color": [
+     "#FFFFFF"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "White",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "白色",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-51900",
+    "mode": 1,
+    "filament_color": [
+     "#40B6E4",
+     "#FFFFFF"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Frozen",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "冰封蓝",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-51901",
+    "mode": 1,
+    "filament_color": [
+     "#D21B3C",
+     "#F1AAA8"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Blaze",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "西瓜红",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-51601",
+    "mode": 0,
+    "filament_color": [
+     "#7EB4E1"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Crystal Blue",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "水晶蓝",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-51106",
+    "mode": 0,
+    "filament_color": [
+     "#9EA2A2"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Quicksilver",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "水银色",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-51700",
+    "mode": 0,
+    "filament_color": [
+     "#D6ABFF"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Grape Jelly",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "果冻紫",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-51800",
+    "mode": 0,
+    "filament_color": [
+     "#5C4738"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Cocoa Brown",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "皮革棕",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   }
+  ]
+ },
+ {
+  "filament_id": "GFU04",
+  "filament_name": "Bambu TPU 85A @U1",
+  "filament_type": "TPU 85A",
+  "enabled": true,
+  "filament_color": [
+   {
+    "sku": "BBL-51305",
+    "mode": 0,
+    "filament_color": [
+     "#F68B1B"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Neon Orange",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "暖橙色",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-51500",
+    "mode": 0,
+    "filament_color": [
+     "#C3E2D6"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Light Cyan",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "苍青色",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-51201",
+    "mode": 0,
+    "filament_color": [
+     "#F3CFB2"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Rose Beige/Flesh",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "肤色",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-51107",
+    "mode": 0,
+    "filament_color": [
+     "#000000"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Black",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "黑色",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-51501",
+    "mode": 0,
+    "filament_color": [
+     "#CDEA80"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "Lime Green",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "苹果绿",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   }
+  ]
+ },
+ {
+  "filament_id": "GFN04",
+  "filament_name": "Bambu PAHT-CF @U1",
+  "filament_type": "PAHT-CF",
+  "enabled": true,
+  "filament_color": [
+   {
+    "sku": "BBL-70100",
+    "mode": 0,
+    "filament_color": [
+     "#000000"
+    ],
+    "color_name": {
+     "de": "Schwarz",
+     "sv": "Svart",
+     "pt": "Preto",
+     "ko": "블랙",
+     "ja": "ブラック",
+     "en": "Black",
+     "it": "Nero",
+     "fr": "Noir",
+     "hu": "Fekete",
+     "zh_CN": "黑色",
+     "nl": "Zwart",
+     "es": "Negro"
+    },
+    "enabled": true
+   }
+  ]
+ },
+ {
+  "filament_id": "GFN05",
+  "filament_name": "Bambu PA6-CF @U1",
+  "filament_type": "PA6-CF",
+  "enabled": true,
+  "filament_color": [
+   {
+    "sku": "BBL-72100",
+    "mode": 0,
+    "filament_color": [
+     "#000000"
+    ],
+    "color_name": {
+     "de": "Schwarz",
+     "sv": "Svart",
+     "pt": "Preto",
+     "ko": "블랙",
+     "ja": "ブラック",
+     "en": "Black",
+     "it": "Nero",
+     "fr": "Noir",
+     "hu": "Fekete",
+     "zh_CN": "黑色",
+     "nl": "Zwart",
+     "es": "Negro"
+    },
+    "enabled": true
+   }
+  ]
+ },
+ {
+  "filament_id": "GFN08",
+  "filament_name": "Bambu PA6-GF @U1",
+  "filament_type": "PA6-GF",
+  "enabled": true,
+  "filament_color": [
+   {
+    "sku": "BBL-72600",
+    "mode": 0,
+    "filament_color": [
+     "#75AED8"
+    ],
+    "color_name": {
+     "de": "Blau",
+     "sv": "Blå",
+     "pt": "Azul",
+     "ko": "블루",
+     "ja": "ブルー",
+     "en": "Blue",
+     "it": "Blu",
+     "fr": "Bleu",
+     "hu": "Kék",
+     "zh_CN": "蓝色",
+     "nl": "Blauw",
+     "es": "Azul"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-72102",
+    "mode": 0,
+    "filament_color": [
+     "#EAEAE4"
+    ],
+    "color_name": {
+     "de": "Weiß",
+     "sv": "Vit",
+     "pt": "Branco",
+     "ko": "화이트",
+     "ja": "ホワイト",
+     "en": "White",
+     "it": "Bianco",
+     "fr": "Blanc",
+     "hu": "Fehér",
+     "zh_CN": "白色",
+     "nl": "Wit",
+     "es": "Blanco"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-72103",
+    "mode": 0,
+    "filament_color": [
+     "#353533"
+    ],
+    "color_name": {
+     "de": "Grau",
+     "sv": "Grå",
+     "pt": "Cinza",
+     "ko": "그레이",
+     "ja": "グレー",
+     "en": "Gray",
+     "it": "Grigio",
+     "fr": "Gris",
+     "hu": "Szürke",
+     "zh_CN": "灰色",
+     "nl": "Grijs",
+     "es": "Gris"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-72500",
+    "mode": 0,
+    "filament_color": [
+     "#C5ED48"
+    ],
+    "color_name": {
+     "de": "Limette",
+     "sv": "Lime",
+     "pt": "Lima",
+     "ko": "라임",
+     "ja": "ライム",
+     "en": "Lime",
+     "it": "Lime",
+     "fr": "Citron vert",
+     "hu": "Lime",
+     "zh_CN": "柠檬绿",
+     "nl": "Limoen",
+     "es": "Lima"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-72104",
+    "mode": 0,
+    "filament_color": [
+     "#000000"
+    ],
+    "color_name": {
+     "de": "Schwarz",
+     "sv": "Svart",
+     "pt": "Preto",
+     "ko": "블랙",
+     "ja": "ブラック",
+     "en": "Black",
+     "it": "Nero",
+     "fr": "Noir",
+     "hu": "Fekete",
+     "zh_CN": "黑色",
+     "nl": "Zwart",
+     "es": "Negro"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-72800",
+    "mode": 0,
+    "filament_color": [
+     "#5B492F"
+    ],
+    "color_name": {
+     "de": "Braun",
+     "sv": "Brun",
+     "pt": "Marrom",
+     "ko": "브라운",
+     "ja": "ブラウン",
+     "en": "Brown",
+     "it": "Marrone",
+     "fr": "Marron",
+     "hu": "Barna",
+     "zh_CN": "棕色",
+     "nl": "Bruin",
+     "es": "Marrón"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-72200",
+    "mode": 0,
+    "filament_color": [
+     "#FF4800"
+    ],
+    "color_name": {
+     "de": "Orange",
+     "sv": "Orange",
+     "pt": "Laranja",
+     "ko": "오렌지",
+     "ja": "オレンジ",
+     "en": "Orange",
+     "it": "Arancione",
+     "fr": "Orange",
+     "hu": "Narancssárga",
+     "zh_CN": "橙色",
+     "nl": "Oranje",
+     "es": "Naranja"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-72400",
+    "mode": 0,
+    "filament_color": [
+     "#FFCE00"
+    ],
+    "color_name": {
+     "de": "Gelb",
+     "sv": "Gul",
+     "pt": "Amarelo",
+     "ko": "옐로우",
+     "ja": "イエロー",
+     "en": "Yellow",
+     "it": "Giallo",
+     "fr": "Jaune",
+     "hu": "Sárga",
+     "zh_CN": "黄色",
+     "nl": "Geel",
+     "es": "Amarillo"
+    },
+    "enabled": true
+   }
+  ]
+ },
+ {
+  "filament_id": "GFN06",
+  "filament_name": "Bambu PPA-CF @U1",
+  "filament_type": "PPA-CF",
+  "enabled": true,
+  "filament_color": [
+   {
+    "sku": "BBL-73100",
+    "mode": 0,
+    "filament_color": [
+     "#000000"
+    ],
+    "color_name": {
+     "de": "Schwarz",
+     "sv": "Svart",
+     "pt": "Preto",
+     "ko": "블랙",
+     "ja": "ブラック",
+     "en": "Black",
+     "it": "Nero",
+     "fr": "Noir",
+     "hu": "Fekete",
+     "zh_CN": "黑色",
+     "nl": "Zwart",
+     "es": "Negro"
+    },
+    "enabled": true
+   }
+  ]
+ },
+ {
+  "filament_id": "GFT01",
+  "filament_name": "Bambu PET-CF @U1",
+  "filament_type": "PET-CF",
+  "enabled": true,
+  "filament_color": [
+   {
+    "sku": "BBL-71100",
+    "mode": 0,
+    "filament_color": [
+     "#000000"
+    ],
+    "color_name": {
+     "de": "Schwarz",
+     "sv": "Svart",
+     "pt": "Preto",
+     "ko": "블랙",
+     "ja": "ブラック",
+     "en": "Black",
+     "it": "Nero",
+     "fr": "Noir",
+     "hu": "Fekete",
+     "zh_CN": "黑色",
+     "nl": "Zwart",
+     "es": "Negro"
+    },
+    "enabled": true
+   }
+  ]
+ },
+ {
+  "filament_id": "GFS02",
+  "filament_name": "Bambu Support For PLA @U1",
+  "filament_type": "Support For PLA",
+  "enabled": true,
+  "filament_color": [
+   {
+    "sku": "BBL-65104",
+    "mode": 0,
+    "filament_color": [
+     "#FFFFFF"
+    ],
+    "color_name": {
+     "de": "",
+     "sv": "",
+     "pt": "",
+     "ko": "",
+     "ja": "",
+     "en": "White",
+     "it": "",
+     "fr": "",
+     "hu": "",
+     "zh_CN": "白色",
+     "nl": "",
+     "es": ""
+    },
+    "enabled": true
+   }
+  ]
+ },
+ {
+  "filament_id": "GFS05",
+  "filament_name": "Bambu Support For PLA/PETG @U1",
+  "filament_type": "Support For PLA/PETG",
+  "enabled": true,
+  "filament_color": [
+   {
+    "sku": "BBL-65102",
+    "mode": 0,
+    "filament_color": [
+     "#FFFFFF"
+    ],
+    "color_name": {
+     "de": "Natur",
+     "sv": "Natur",
+     "pt": "Natureza",
+     "ko": "네이처",
+     "ja": "ネイチャー",
+     "en": "Nature",
+     "it": "Naturale",
+     "fr": "Nature",
+     "hu": "Natúr",
+     "zh_CN": "半透明",
+     "nl": "Natuurlijk",
+     "es": "Naturaleza"
+    },
+    "enabled": true
+   },
+   {
+    "sku": "BBL-65103",
+    "mode": 0,
+    "filament_color": [
+     "#000000"
+    ],
+    "color_name": {
+     "de": "Schwarz",
+     "sv": "Svart",
+     "pt": "Preto",
+     "ko": "블랙",
+     "ja": "ブラック",
+     "en": "Black",
+     "it": "Nero",
+     "fr": "Noir",
+     "hu": "Fekete",
+     "zh_CN": "黑色",
+     "nl": "Zwart",
+     "es": "Negro"
+    },
+    "enabled": true
+   }
+  ]
+ },
+ {
+  "filament_id": "GFS03",
+  "filament_name": "Bambu Support For PA/PET @U1",
+  "filament_type": "Support For PA/PET",
+  "enabled": true,
+  "filament_color": [
+   {
+    "sku": "BBL-65500",
+    "mode": 0,
+    "filament_color": [
+     "#C0DF16"
+    ],
+    "color_name": {
+     "de": "Grün",
+     "sv": "Grön",
+     "pt": "Verde",
+     "ko": "그린",
+     "ja": "グリーン",
+     "en": "Green",
+     "it": "Verde",
+     "fr": "Vert",
+     "hu": "Zöld",
+     "zh_CN": "绿色",
+     "nl": "Groen",
+     "es": "Verde"
+    },
+    "enabled": true
+   }
+  ]
+ },
+ {
+  "filament_id": "GFS06",
+  "filament_name": "Bambu Support for ABS @U1",
+  "filament_type": "Support for ABS",
+  "enabled": true,
+  "filament_color": [
+   {
+    "sku": "BBL-66100",
+    "mode": 0,
+    "filament_color": [
+     "#FFFFFF"
+    ],
+    "color_name": {
+     "de": "Weiß",
+     "sv": "Vit",
+     "pt": "Branco",
+     "ko": "화이트",
+     "ja": "ホワイト",
+     "en": "White",
+     "it": "Bianco",
+     "fr": "Blanc",
+     "hu": "Fehér",
+     "zh_CN": "白色",
+     "nl": "Wit",
+     "es": "Blanco"
+    },
+    "enabled": true
+   }
+  ]
+ },
+ {
+  "filament_id": "GFS04",
+  "filament_name": "Bambu PVA @U1",
+  "filament_type": "PVA",
+  "enabled": true,
+  "filament_color": [
+   {
+    "sku": "BBL-66400",
+    "mode": 0,
+    "filament_color": [
+     "#F0F1A8"
+    ],
+    "color_name": {
+     "de": "Klar",
+     "sv": "Klar",
+     "pt": "Claro",
+     "ko": "클리어",
+     "ja": "クリア",
+     "en": "Clear",
+     "it": "Trasparente",
+     "fr": "Transparent",
+     "hu": "Átlátszó",
+     "zh_CN": "透明浅黄色",
+     "nl": "Helder",
+     "es": "Transparente"
+    },
+    "enabled": true
+   }
+  ]
+ }
+]

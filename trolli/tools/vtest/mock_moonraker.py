@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Mock printer for the headless GUI test. Runs INSIDE the app sandbox (the sandbox has no network, only its own loopback),
-started by inner.sh before the slicer. Never talks to a real printer.
+started by inner3.sh before the slicer. Never talks to the real U1.
 
 API port  (default 7125): Moonraker-like
     GET  /server/info                                  -> {"result": {...}}
-    GET  /printer/objects/query?print_task_config      -> the 4-slot filament data in the shape a U1 answers
+    GET  /printer/objects/query?print_task_config      -> the 4-slot filament data captured from the owner's U1
     POST /server/files/upload                          -> stores the file, logs the form fields, answers like Moonraker
     GET  /releases/latest                              -> GitHub-style release JSON for the update checker (tag: $MOCK_RELEASE_TAG)
 Web port  (default 8081): GET / -> a small page that says MOCK DEVICE PAGE (what the Device tab should show)
@@ -33,7 +33,7 @@ def log(**kw):
         f.write(json.dumps(kw, ensure_ascii=False) + "\n")
 
 
-# Sample data in the shape a Snapmaker U1 answers.
+# Same shape and values the owner's U1 answered on 2026-12-23 (read-only probe).
 PRINT_TASK_CONFIG = {
     "filament_vendor": ["Snapmaker", "Snapmaker", "NONE", "Snapmaker"],
     "filament_type": ["PETG", "PLA", "NONE", "PLA"],
@@ -87,6 +87,16 @@ class ApiHandler(Base):
     def do_POST(self):
         path = self.path.partition("?")[0]
         length = int(self.headers.get("Content-Length", "0"))
+        # $MOCK_DIR/cut_once: close the connection after 40 %; $MOCK_DIR/stall_once: read 30 %, then nothing for 200 s
+        for mode, share in (("cut_once", .4), ("stall_once", .3)):
+            flag = os.path.join(MOCK_DIR, mode)
+            if length > 1000000 and os.path.exists(flag):
+                os.rename(flag, flag + ".used"); log(event=mode, path=path, bytes=length)
+                self.rfile.read(int(length * share))
+                if mode == "stall_once": time.sleep(200)
+                self.close_connection = True
+                self.connection.close()
+                return
         body = self.rfile.read(length) if length else b""
         if path != "/server/files/upload":
             log(port="api", method="POST", path=path, bytes=len(body))

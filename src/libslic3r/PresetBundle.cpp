@@ -1808,6 +1808,24 @@ void PresetBundle::load_installed_filaments(AppConfig &config)
             config.set(AppConfig::SECTION_FILAMENTS, filament->name, "true");
     //}
 
+    // Trolli Slicer: filaments that came with an update stay hidden until they are ticked in the filament list.
+    // Tick our Bambu Lab ones once for the printers in use; what the user unticks later stays that way.
+    static const char *bambu_shown_key = "trolli_bambu_filaments_shown";
+    if (config.get(bambu_shown_key) != "1") {
+        bool found = false;
+        for (const Preset &filament : filaments)
+            if (filament.is_system && filament.vendor && filament.vendor->id == SM_BUNDLE && boost::starts_with(filament.name, "Bambu "))
+                for (const Preset &printer : printers)
+                    if (printer.is_visible && printer.is_system && printer.vendor && printer.printer_technology() == ptFFF &&
+                        is_compatible_with_printer(PresetWithVendorProfile(filament, filament.vendor), PresetWithVendorProfile(printer, printer.vendor))) {
+                        config.set(AppConfig::SECTION_FILAMENTS, filament.name, "true");
+                        found = true;
+                        break;
+                    }
+        if (found)
+            config.set(bambu_shown_key, "1");
+    }
+
     for (auto &preset : filaments)
         preset.set_visible_from_appconfig(config);
 }

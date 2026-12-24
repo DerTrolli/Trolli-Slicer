@@ -54,6 +54,9 @@ private:
     // Addresses to try for an API path: the address as entered and, when it has no explicit port,
     // the same host on port 8080 (some Snapmaker firmwares serve Moonraker there).
     std::vector<std::string> candidate_urls(const std::string &path) const;
+    // The address for uploads: Moonraker's own port when it answers there (no web server in between that takes the
+    // whole file first), else the first of candidate_urls() that answers. Empty when none does.
+    std::string find_upload_url() const;
     void set_auth(Http &http) const;
 
     std::string m_host;

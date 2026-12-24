@@ -201,7 +201,9 @@ bool SystemFilamentSorter::less(const FilamentSortItem &left, const FilamentSort
     // carry the same vendor here and the Snapmaker gate is symmetric. Passing two different vendors to
     // one call would mix the configured rank with the name order and stop being a strict weak ordering,
     // which std::stable_sort requires.
-    if (is_snapmaker_vendor(left.vendor) && is_snapmaker_vendor(right.vendor))
+    // Trolli Slicer: Bambu Lab's filaments have a configured order too.
+    const auto has_order = [](const std::string &vendor) { return is_snapmaker_vendor(vendor) || wxString::FromUTF8(vendor.c_str()).CmpNoCase("Bambu") == 0; };
+    if (has_order(left.vendor) && has_order(right.vendor))
     {
         const size_t left_rank  = m_filament_order.rank(left.vendor, left.filament_product);
         const size_t right_rank = m_filament_order.rank(right.vendor, right.filament_product);

@@ -17,6 +17,21 @@ The internal compatibility version of the profiles and project files is still Sn
 
 **Installed versions (2026-12-24):** only 0.3.7 (branch `trolli`) is installed; the 0.3.6, 0.3.5, 0.3.4, 0.3.3, 0.3.2, 0.3.1, 0.3.0, 0.2.0 and 0.1.5 installer bundles are kept locally, so each can be put back.
 
+## 0.3.8 (Bambu Lab filaments, uploads that survive a weak Wi-Fi)
+
+New
+- Bambu Lab is a maker in the filament list of the U1, in place of Polymaker: 46 filaments (PLA Matte first, then PLA Basic, PETG HF, PLA Silk+ and the rest). What depends on the printer comes from Snapmaker's preset of a similar filament, temperature, flow, density, price and top speed from Bambu Lab's own presets in Bambu Studio. None of them was printed yet.
+- Bambu Lab's official colours: click the colour of a Bambu filament and pick from their list (331 colours with names), as with Snapmaker's.
+- The sync button recognises Bambu Lab spools that are set on the printer.
+
+Changed
+- Uploads to the printer: when the connection stands still for 45 seconds or breaks off, the slicer waits for the printer and sends the file again, up to 4 times. Before, it waited forever, or tried an address that does not exist on the U1.
+- Uploads go straight to Moonraker (port 7125) when it answers there, so the percentage is what has really arrived.
+- Pressing "send" again while the same file is still on its way no longer sends it twice; a message says so.
+
+Fixed
+- Narrow areas inside a model (Benchys) no longer break into very short pieces of different filaments: 5,410 -> 2,022 pieces below 0.5 mm in the Benchy test, as before 0.3.7.
+
 ## 0.3.7 (built, sliced, measured and installed 2026-12-24; the inside follows the gradient)
 
 Reported with photos of printed cubes: the bottoms had the wrong colours (orange, purple and dark instead of yellow, blue and green), and the infill was visible as darker spots on the walls.

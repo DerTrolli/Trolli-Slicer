@@ -1,5 +1,7 @@
 #include "PrintHost.hpp"
 
+#include <map>
+#include <mutex>
 #include <vector>
 #include <thread>
 #include <exception>
@@ -25,6 +27,8 @@
 #include "CrealityPrint.hpp"
 #include "../GUI/PrintHostDialogs.hpp"
 #include "../GUI/MainFrame.hpp"
+#include "../GUI/Plater.hpp"
+#include "../GUI/NotificationManager.hpp"
 #include "Obico.hpp"
 #include "Flashforge.hpp"
 #include "SimplyPrint.hpp"
@@ -110,6 +114,12 @@ struct PrintHostJobQueue::priv
     size_t job_id = 0;
     int prev_progress = -1;
     fs::path source_to_remove;
+
+    // Jobs that are waiting or running, by number (the order in which they were added): "host/file name" and the file on this computer.
+    std::mutex                                         active_mutex;
+    std::map<size_t, std::pair<std::string, fs::path>> active_jobs;
+    size_t                                             next_id = 0;
+    void job_ended(size_t id) { std::lock_guard<std::mutex> lock(active_mutex); active_jobs.erase(id); }
 
     std::thread bg_thread;
     bool bg_exit = false;
@@ -213,6 +223,7 @@ void PrintHostJobQueue::priv::bg_thread_main()
             }
 
             remove_source();
+            job_ended(job_id);
             job_id++;
         }
     } catch (const std::exception &e) {
@@ -342,6 +353,24 @@ void PrintHostJobQueue::priv::perform_job(PrintHostJob the_job)
 
 void PrintHostJobQueue::enqueue(PrintHostJob job)
 {
+    // Pressing "send" again while the same file is still on its way would only send it twice.
+    {
+        const std::string target = job.empty() ? std::string() : job.printhost->get_host() + "/" + job.upload_data.upload_path.string();
+        std::lock_guard<std::mutex> lock(p->active_mutex);
+        for (const auto &active : p->active_jobs)
+            if (!target.empty() && active.second.first == target) {
+                BOOST_LOG_TRIVIAL(warning) << "PrintHostJobQueue: already being sent, not added again: " << target;
+                if (active.second.second != job.upload_data.source_path)
+                    p->remove_source(job.upload_data.source_path);
+                GUI::wxGetApp().CallAfter([]() {
+                    if (GUI::wxGetApp().plater() != nullptr)
+                        GUI::wxGetApp().plater()->get_notification_manager()->push_notification(
+                            GUI::into_u8(_L("This file is already being sent to the printer. Cancel that upload first if you want to start over.")));
+                });
+                return;
+            }
+        p->active_jobs[p->next_id++] = {target, job.upload_data.source_path};
+    }
     p->start_bg_thread();
     p->queue_dialog->append_job(job);
     p->channel_jobs.push(std::move(job));
@@ -349,6 +378,7 @@ void PrintHostJobQueue::enqueue(PrintHostJob job)
 
 void PrintHostJobQueue::cancel(size_t id)
 {
+    p->job_ended(id);
     p->channel_cancels.push(id);
 }
 

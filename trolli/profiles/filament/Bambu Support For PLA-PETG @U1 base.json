@@ -1,0 +1,73 @@
+{
+    "type": "filament",
+    "from": "system",
+    "instantiation": "false",
+    "name": "Bambu Support For PLA/PETG @U1 base",
+    "inherits": "fdm_filament_support_pla_category",
+    "bed_type": [
+        "Hot Plate"
+    ],
+    "cool_plate_temp": [
+        "0"
+    ],
+    "cool_plate_temp_initial_layer": [
+        "0"
+    ],
+    "filament_end_gcode": [
+        ""
+    ],
+    "filament_load_time": [
+        "0"
+    ],
+    "filament_multitool_ramming_volume": [
+        "5"
+    ],
+    "filament_settings_id": [
+        ""
+    ],
+    "filament_unload_time": [
+        "0"
+    ],
+    "filament_vendor": [
+        "Bambu Lab"
+    ],
+    "is_custom_defined": "0",
+    "version": "2.1.1.0",
+    "filament_density": [
+        "1.19"
+    ],
+    "filament_cost": [
+        "63.98"
+    ],
+    "filament_flow_ratio": [
+        "1"
+    ],
+    "nozzle_temperature": [
+        "210"
+    ],
+    "nozzle_temperature_initial_layer": [
+        "210"
+    ],
+    "nozzle_temperature_range_low": [
+        "190"
+    ],
+    "nozzle_temperature_range_high": [
+        "240"
+    ],
+    "temperature_vitrification": [
+        "40"
+    ],
+    "required_nozzle_HRC": [
+        "3"
+    ],
+    "filament_soluble": [
+        "0"
+    ],
+    "filament_is_support": [
+        "1"
+    ],
+    "filament_max_volumetric_speed": [
+        "6"
+    ],
+    "filament_id": "GFS05"
+}

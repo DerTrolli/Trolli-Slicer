@@ -1,0 +1,53 @@
+{
+    "filament_type": [
+        "PETG"
+    ],
+    "filament_vendor": [
+        "Bambu Lab"
+    ],
+    "from": "System",
+    "instantiation": "false",
+    "type": "filament",
+    "filament_id": "GFG03",
+    "name": "Bambu PETG Matte @U1 base",
+    "inherits": "fdm_filament_petg_category",
+    "filament_density": [
+        "1.37"
+    ],
+    "filament_cost": [
+        "13.99"
+    ],
+    "filament_settings_id": [
+        ""
+    ],
+    "filament_flow_ratio": [
+        "0.95"
+    ],
+    "nozzle_temperature": [
+        "250"
+    ],
+    "nozzle_temperature_initial_layer": [
+        "250"
+    ],
+    "nozzle_temperature_range_low": [
+        "230"
+    ],
+    "nozzle_temperature_range_high": [
+        "270"
+    ],
+    "temperature_vitrification": [
+        "55"
+    ],
+    "required_nozzle_HRC": [
+        "3"
+    ],
+    "filament_soluble": [
+        "0"
+    ],
+    "filament_is_support": [
+        "0"
+    ],
+    "filament_max_volumetric_speed": [
+        "15"
+    ]
+}

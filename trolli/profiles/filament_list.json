@@ -1,0 +1,734 @@
+[
+  {
+    "name": "Bambu PLA Matte @U1 base",
+    "sub_path": "filament/Bambu PLA Matte @U1 base.json"
+  },
+  {
+    "name": "Bambu PLA Matte @U1 0.2 nozzle",
+    "sub_path": "filament/Bambu PLA Matte @U1 0.2 nozzle.json"
+  },
+  {
+    "name": "Bambu PLA Matte @U1 0.4 nozzle",
+    "sub_path": "filament/Bambu PLA Matte @U1 0.4 nozzle.json"
+  },
+  {
+    "name": "Bambu PLA Matte @U1 0.6 nozzle",
+    "sub_path": "filament/Bambu PLA Matte @U1 0.6 nozzle.json"
+  },
+  {
+    "name": "Bambu PLA Matte @U1 0.8 nozzle",
+    "sub_path": "filament/Bambu PLA Matte @U1 0.8 nozzle.json"
+  },
+  {
+    "name": "Bambu PLA Basic @U1 base",
+    "sub_path": "filament/Bambu PLA Basic @U1 base.json"
+  },
+  {
+    "name": "Bambu PLA Basic @U1 0.4 nozzle",
+    "sub_path": "filament/Bambu PLA Basic @U1 0.4 nozzle.json"
+  },
+  {
+    "name": "Bambu PETG HF @U1 base",
+    "sub_path": "filament/Bambu PETG HF @U1 base.json"
+  },
+  {
+    "name": "Bambu PETG HF @U1 0.2 nozzle",
+    "sub_path": "filament/Bambu PETG HF @U1 0.2 nozzle.json"
+  },
+  {
+    "name": "Bambu PETG HF @U1 0.4 nozzle",
+    "sub_path": "filament/Bambu PETG HF @U1 0.4 nozzle.json"
+  },
+  {
+    "name": "Bambu PETG HF @U1 0.6 nozzle",
+    "sub_path": "filament/Bambu PETG HF @U1 0.6 nozzle.json"
+  },
+  {
+    "name": "Bambu PETG HF @U1 0.8 nozzle",
+    "sub_path": "filament/Bambu PETG HF @U1 0.8 nozzle.json"
+  },
+  {
+    "name": "Bambu PLA Silk+ @U1 base",
+    "sub_path": "filament/Bambu PLA Silk+ @U1 base.json"
+  },
+  {
+    "name": "Bambu PLA Silk+ @U1 0.2 nozzle",
+    "sub_path": "filament/Bambu PLA Silk+ @U1 0.2 nozzle.json"
+  },
+  {
+    "name": "Bambu PLA Silk+ @U1 0.4 nozzle",
+    "sub_path": "filament/Bambu PLA Silk+ @U1 0.4 nozzle.json"
+  },
+  {
+    "name": "Bambu PLA Silk+ @U1 0.6 nozzle",
+    "sub_path": "filament/Bambu PLA Silk+ @U1 0.6 nozzle.json"
+  },
+  {
+    "name": "Bambu PLA Silk+ @U1 0.8 nozzle",
+    "sub_path": "filament/Bambu PLA Silk+ @U1 0.8 nozzle.json"
+  },
+  {
+    "name": "Bambu PLA Silk @U1 base",
+    "sub_path": "filament/Bambu PLA Silk @U1 base.json"
+  },
+  {
+    "name": "Bambu PLA Silk @U1 0.2 nozzle",
+    "sub_path": "filament/Bambu PLA Silk @U1 0.2 nozzle.json"
+  },
+  {
+    "name": "Bambu PLA Silk @U1 0.4 nozzle",
+    "sub_path": "filament/Bambu PLA Silk @U1 0.4 nozzle.json"
+  },
+  {
+    "name": "Bambu PLA Silk @U1 0.6 nozzle",
+    "sub_path": "filament/Bambu PLA Silk @U1 0.6 nozzle.json"
+  },
+  {
+    "name": "Bambu PLA Silk @U1 0.8 nozzle",
+    "sub_path": "filament/Bambu PLA Silk @U1 0.8 nozzle.json"
+  },
+  {
+    "name": "Bambu PLA Translucent @U1 base",
+    "sub_path": "filament/Bambu PLA Translucent @U1 base.json"
+  },
+  {
+    "name": "Bambu PLA Translucent @U1 0.2 nozzle",
+    "sub_path": "filament/Bambu PLA Translucent @U1 0.2 nozzle.json"
+  },
+  {
+    "name": "Bambu PLA Translucent @U1 0.4 nozzle",
+    "sub_path": "filament/Bambu PLA Translucent @U1 0.4 nozzle.json"
+  },
+  {
+    "name": "Bambu PLA Translucent @U1 0.6 nozzle",
+    "sub_path": "filament/Bambu PLA Translucent @U1 0.6 nozzle.json"
+  },
+  {
+    "name": "Bambu PLA Translucent @U1 0.8 nozzle",
+    "sub_path": "filament/Bambu PLA Translucent @U1 0.8 nozzle.json"
+  },
+  {
+    "name": "Bambu PLA Tough+ @U1 base",
+    "sub_path": "filament/Bambu PLA Tough+ @U1 base.json"
+  },
+  {
+    "name": "Bambu PLA Tough+ @U1 0.4 nozzle",
+    "sub_path": "filament/Bambu PLA Tough+ @U1 0.4 nozzle.json"
+  },
+  {
+    "name": "Bambu PLA Tough @U1 base",
+    "sub_path": "filament/Bambu PLA Tough @U1 base.json"
+  },
+  {
+    "name": "Bambu PLA Tough @U1 0.4 nozzle",
+    "sub_path": "filament/Bambu PLA Tough @U1 0.4 nozzle.json"
+  },
+  {
+    "name": "Bambu PLA Lite @U1 base",
+    "sub_path": "filament/Bambu PLA Lite @U1 base.json"
+  },
+  {
+    "name": "Bambu PLA Lite @U1 0.4 nozzle",
+    "sub_path": "filament/Bambu PLA Lite @U1 0.4 nozzle.json"
+  },
+  {
+    "name": "Bambu PLA Pure @U1 base",
+    "sub_path": "filament/Bambu PLA Pure @U1 base.json"
+  },
+  {
+    "name": "Bambu PLA Pure @U1 0.4 nozzle",
+    "sub_path": "filament/Bambu PLA Pure @U1 0.4 nozzle.json"
+  },
+  {
+    "name": "Bambu PLA Palette @U1 base",
+    "sub_path": "filament/Bambu PLA Palette @U1 base.json"
+  },
+  {
+    "name": "Bambu PLA Palette @U1 0.4 nozzle",
+    "sub_path": "filament/Bambu PLA Palette @U1 0.4 nozzle.json"
+  },
+  {
+    "name": "Bambu PLA Metal @U1 base",
+    "sub_path": "filament/Bambu PLA Metal @U1 base.json"
+  },
+  {
+    "name": "Bambu PLA Metal @U1 0.4 nozzle",
+    "sub_path": "filament/Bambu PLA Metal @U1 0.4 nozzle.json"
+  },
+  {
+    "name": "Bambu PLA Galaxy @U1 base",
+    "sub_path": "filament/Bambu PLA Galaxy @U1 base.json"
+  },
+  {
+    "name": "Bambu PLA Galaxy @U1 0.4 nozzle",
+    "sub_path": "filament/Bambu PLA Galaxy @U1 0.4 nozzle.json"
+  },
+  {
+    "name": "Bambu PLA Sparkle @U1 base",
+    "sub_path": "filament/Bambu PLA Sparkle @U1 base.json"
+  },
+  {
+    "name": "Bambu PLA Sparkle @U1 0.4 nozzle",
+    "sub_path": "filament/Bambu PLA Sparkle @U1 0.4 nozzle.json"
+  },
+  {
+    "name": "Bambu PLA Sparkle @U1 0.6 nozzle",
+    "sub_path": "filament/Bambu PLA Sparkle @U1 0.6 nozzle.json"
+  },
+  {
+    "name": "Bambu PLA Sparkle @U1 0.8 nozzle",
+    "sub_path": "filament/Bambu PLA Sparkle @U1 0.8 nozzle.json"
+  },
+  {
+    "name": "Bambu PLA Marble @U1 base",
+    "sub_path": "filament/Bambu PLA Marble @U1 base.json"
+  },
+  {
+    "name": "Bambu PLA Marble @U1 0.4 nozzle",
+    "sub_path": "filament/Bambu PLA Marble @U1 0.4 nozzle.json"
+  },
+  {
+    "name": "Bambu PLA Marble @U1 0.6 nozzle",
+    "sub_path": "filament/Bambu PLA Marble @U1 0.6 nozzle.json"
+  },
+  {
+    "name": "Bambu PLA Marble @U1 0.8 nozzle",
+    "sub_path": "filament/Bambu PLA Marble @U1 0.8 nozzle.json"
+  },
+  {
+    "name": "Bambu PLA Glow @U1 base",
+    "sub_path": "filament/Bambu PLA Glow @U1 base.json"
+  },
+  {
+    "name": "Bambu PLA Glow @U1 0.4 nozzle",
+    "sub_path": "filament/Bambu PLA Glow @U1 0.4 nozzle.json"
+  },
+  {
+    "name": "Bambu PLA Glow @U1 0.6 nozzle",
+    "sub_path": "filament/Bambu PLA Glow @U1 0.6 nozzle.json"
+  },
+  {
+    "name": "Bambu PLA Glow @U1 0.8 nozzle",
+    "sub_path": "filament/Bambu PLA Glow @U1 0.8 nozzle.json"
+  },
+  {
+    "name": "Bambu PLA Wood @U1 base",
+    "sub_path": "filament/Bambu PLA Wood @U1 base.json"
+  },
+  {
+    "name": "Bambu PLA Wood @U1 0.4 nozzle",
+    "sub_path": "filament/Bambu PLA Wood @U1 0.4 nozzle.json"
+  },
+  {
+    "name": "Bambu PLA Wood @U1 0.6 nozzle",
+    "sub_path": "filament/Bambu PLA Wood @U1 0.6 nozzle.json"
+  },
+  {
+    "name": "Bambu PLA Wood @U1 0.8 nozzle",
+    "sub_path": "filament/Bambu PLA Wood @U1 0.8 nozzle.json"
+  },
+  {
+    "name": "Bambu PLA Dynamic @U1 base",
+    "sub_path": "filament/Bambu PLA Dynamic @U1 base.json"
+  },
+  {
+    "name": "Bambu PLA Dynamic @U1 0.4 nozzle",
+    "sub_path": "filament/Bambu PLA Dynamic @U1 0.4 nozzle.json"
+  },
+  {
+    "name": "Bambu PLA Aero @U1 base",
+    "sub_path": "filament/Bambu PLA Aero @U1 base.json"
+  },
+  {
+    "name": "Bambu PLA Aero @U1 0.2 nozzle",
+    "sub_path": "filament/Bambu PLA Aero @U1 0.2 nozzle.json"
+  },
+  {
+    "name": "Bambu PLA Aero @U1 0.4 nozzle",
+    "sub_path": "filament/Bambu PLA Aero @U1 0.4 nozzle.json"
+  },
+  {
+    "name": "Bambu PLA Aero @U1 0.6 nozzle",
+    "sub_path": "filament/Bambu PLA Aero @U1 0.6 nozzle.json"
+  },
+  {
+    "name": "Bambu PLA Aero @U1 0.8 nozzle",
+    "sub_path": "filament/Bambu PLA Aero @U1 0.8 nozzle.json"
+  },
+  {
+    "name": "Bambu PLA-CF @U1 base",
+    "sub_path": "filament/Bambu PLA-CF @U1 base.json"
+  },
+  {
+    "name": "Bambu PLA-CF @U1 0.4 nozzle",
+    "sub_path": "filament/Bambu PLA-CF @U1 0.4 nozzle.json"
+  },
+  {
+    "name": "Bambu PLA-CF @U1 0.6 nozzle",
+    "sub_path": "filament/Bambu PLA-CF @U1 0.6 nozzle.json"
+  },
+  {
+    "name": "Bambu PLA-CF @U1 0.8 nozzle",
+    "sub_path": "filament/Bambu PLA-CF @U1 0.8 nozzle.json"
+  },
+  {
+    "name": "Bambu PETG Basic @U1 base",
+    "sub_path": "filament/Bambu PETG Basic @U1 base.json"
+  },
+  {
+    "name": "Bambu PETG Basic @U1 0.2 nozzle",
+    "sub_path": "filament/Bambu PETG Basic @U1 0.2 nozzle.json"
+  },
+  {
+    "name": "Bambu PETG Basic @U1 0.4 nozzle",
+    "sub_path": "filament/Bambu PETG Basic @U1 0.4 nozzle.json"
+  },
+  {
+    "name": "Bambu PETG Basic @U1 0.6 nozzle",
+    "sub_path": "filament/Bambu PETG Basic @U1 0.6 nozzle.json"
+  },
+  {
+    "name": "Bambu PETG Basic @U1 0.8 nozzle",
+    "sub_path": "filament/Bambu PETG Basic @U1 0.8 nozzle.json"
+  },
+  {
+    "name": "Bambu PETG Matte @U1 base",
+    "sub_path": "filament/Bambu PETG Matte @U1 base.json"
+  },
+  {
+    "name": "Bambu PETG Matte @U1 0.2 nozzle",
+    "sub_path": "filament/Bambu PETG Matte @U1 0.2 nozzle.json"
+  },
+  {
+    "name": "Bambu PETG Matte @U1 0.4 nozzle",
+    "sub_path": "filament/Bambu PETG Matte @U1 0.4 nozzle.json"
+  },
+  {
+    "name": "Bambu PETG Matte @U1 0.6 nozzle",
+    "sub_path": "filament/Bambu PETG Matte @U1 0.6 nozzle.json"
+  },
+  {
+    "name": "Bambu PETG Matte @U1 0.8 nozzle",
+    "sub_path": "filament/Bambu PETG Matte @U1 0.8 nozzle.json"
+  },
+  {
+    "name": "Bambu PETG Translucent @U1 base",
+    "sub_path": "filament/Bambu PETG Translucent @U1 base.json"
+  },
+  {
+    "name": "Bambu PETG Translucent @U1 0.2 nozzle",
+    "sub_path": "filament/Bambu PETG Translucent @U1 0.2 nozzle.json"
+  },
+  {
+    "name": "Bambu PETG Translucent @U1 0.4 nozzle",
+    "sub_path": "filament/Bambu PETG Translucent @U1 0.4 nozzle.json"
+  },
+  {
+    "name": "Bambu PETG Translucent @U1 0.6 nozzle",
+    "sub_path": "filament/Bambu PETG Translucent @U1 0.6 nozzle.json"
+  },
+  {
+    "name": "Bambu PETG Translucent @U1 0.8 nozzle",
+    "sub_path": "filament/Bambu PETG Translucent @U1 0.8 nozzle.json"
+  },
+  {
+    "name": "Bambu PETG-CF @U1 base",
+    "sub_path": "filament/Bambu PETG-CF @U1 base.json"
+  },
+  {
+    "name": "Bambu PETG-CF @U1 0.4 nozzle",
+    "sub_path": "filament/Bambu PETG-CF @U1 0.4 nozzle.json"
+  },
+  {
+    "name": "Bambu PETG-CF @U1 0.6 nozzle",
+    "sub_path": "filament/Bambu PETG-CF @U1 0.6 nozzle.json"
+  },
+  {
+    "name": "Bambu PETG-CF @U1 0.8 nozzle",
+    "sub_path": "filament/Bambu PETG-CF @U1 0.8 nozzle.json"
+  },
+  {
+    "name": "Bambu ABS @U1 base",
+    "sub_path": "filament/Bambu ABS @U1 base.json"
+  },
+  {
+    "name": "Bambu ABS @U1 0.2 nozzle",
+    "sub_path": "filament/Bambu ABS @U1 0.2 nozzle.json"
+  },
+  {
+    "name": "Bambu ABS @U1 0.4 nozzle",
+    "sub_path": "filament/Bambu ABS @U1 0.4 nozzle.json"
+  },
+  {
+    "name": "Bambu ABS @U1 0.6 nozzle",
+    "sub_path": "filament/Bambu ABS @U1 0.6 nozzle.json"
+  },
+  {
+    "name": "Bambu ABS @U1 0.8 nozzle",
+    "sub_path": "filament/Bambu ABS @U1 0.8 nozzle.json"
+  },
+  {
+    "name": "Bambu ABS-GF @U1 base",
+    "sub_path": "filament/Bambu ABS-GF @U1 base.json"
+  },
+  {
+    "name": "Bambu ABS-GF @U1 0.2 nozzle",
+    "sub_path": "filament/Bambu ABS-GF @U1 0.2 nozzle.json"
+  },
+  {
+    "name": "Bambu ABS-GF @U1 0.4 nozzle",
+    "sub_path": "filament/Bambu ABS-GF @U1 0.4 nozzle.json"
+  },
+  {
+    "name": "Bambu ABS-GF @U1 0.6 nozzle",
+    "sub_path": "filament/Bambu ABS-GF @U1 0.6 nozzle.json"
+  },
+  {
+    "name": "Bambu ABS-GF @U1 0.8 nozzle",
+    "sub_path": "filament/Bambu ABS-GF @U1 0.8 nozzle.json"
+  },
+  {
+    "name": "Bambu ASA @U1 base",
+    "sub_path": "filament/Bambu ASA @U1 base.json"
+  },
+  {
+    "name": "Bambu ASA @U1 0.2 nozzle",
+    "sub_path": "filament/Bambu ASA @U1 0.2 nozzle.json"
+  },
+  {
+    "name": "Bambu ASA @U1 0.4 nozzle",
+    "sub_path": "filament/Bambu ASA @U1 0.4 nozzle.json"
+  },
+  {
+    "name": "Bambu ASA @U1 0.6 nozzle",
+    "sub_path": "filament/Bambu ASA @U1 0.6 nozzle.json"
+  },
+  {
+    "name": "Bambu ASA @U1 0.8 nozzle",
+    "sub_path": "filament/Bambu ASA @U1 0.8 nozzle.json"
+  },
+  {
+    "name": "Bambu ASA-Aero @U1 base",
+    "sub_path": "filament/Bambu ASA-Aero @U1 base.json"
+  },
+  {
+    "name": "Bambu ASA-Aero @U1 0.2 nozzle",
+    "sub_path": "filament/Bambu ASA-Aero @U1 0.2 nozzle.json"
+  },
+  {
+    "name": "Bambu ASA-Aero @U1 0.4 nozzle",
+    "sub_path": "filament/Bambu ASA-Aero @U1 0.4 nozzle.json"
+  },
+  {
+    "name": "Bambu ASA-Aero @U1 0.6 nozzle",
+    "sub_path": "filament/Bambu ASA-Aero @U1 0.6 nozzle.json"
+  },
+  {
+    "name": "Bambu ASA-Aero @U1 0.8 nozzle",
+    "sub_path": "filament/Bambu ASA-Aero @U1 0.8 nozzle.json"
+  },
+  {
+    "name": "Bambu ASA-CF @U1 base",
+    "sub_path": "filament/Bambu ASA-CF @U1 base.json"
+  },
+  {
+    "name": "Bambu ASA-CF @U1 0.2 nozzle",
+    "sub_path": "filament/Bambu ASA-CF @U1 0.2 nozzle.json"
+  },
+  {
+    "name": "Bambu ASA-CF @U1 0.4 nozzle",
+    "sub_path": "filament/Bambu ASA-CF @U1 0.4 nozzle.json"
+  },
+  {
+    "name": "Bambu ASA-CF @U1 0.6 nozzle",
+    "sub_path": "filament/Bambu ASA-CF @U1 0.6 nozzle.json"
+  },
+  {
+    "name": "Bambu ASA-CF @U1 0.8 nozzle",
+    "sub_path": "filament/Bambu ASA-CF @U1 0.8 nozzle.json"
+  },
+  {
+    "name": "Bambu PC @U1 base",
+    "sub_path": "filament/Bambu PC @U1 base.json"
+  },
+  {
+    "name": "Bambu PC @U1 0.4 nozzle",
+    "sub_path": "filament/Bambu PC @U1 0.4 nozzle.json"
+  },
+  {
+    "name": "Bambu PC @U1 0.6 nozzle",
+    "sub_path": "filament/Bambu PC @U1 0.6 nozzle.json"
+  },
+  {
+    "name": "Bambu PC @U1 0.8 nozzle",
+    "sub_path": "filament/Bambu PC @U1 0.8 nozzle.json"
+  },
+  {
+    "name": "Bambu PC FR @U1 base",
+    "sub_path": "filament/Bambu PC FR @U1 base.json"
+  },
+  {
+    "name": "Bambu PC FR @U1 0.4 nozzle",
+    "sub_path": "filament/Bambu PC FR @U1 0.4 nozzle.json"
+  },
+  {
+    "name": "Bambu PC FR @U1 0.6 nozzle",
+    "sub_path": "filament/Bambu PC FR @U1 0.6 nozzle.json"
+  },
+  {
+    "name": "Bambu PC FR @U1 0.8 nozzle",
+    "sub_path": "filament/Bambu PC FR @U1 0.8 nozzle.json"
+  },
+  {
+    "name": "Bambu TPU 95A HF @U1 base",
+    "sub_path": "filament/Bambu TPU 95A HF @U1 base.json"
+  },
+  {
+    "name": "Bambu TPU 95A HF @U1 0.4 nozzle",
+    "sub_path": "filament/Bambu TPU 95A HF @U1 0.4 nozzle.json"
+  },
+  {
+    "name": "Bambu TPU 95A HF @U1 0.6 nozzle",
+    "sub_path": "filament/Bambu TPU 95A HF @U1 0.6 nozzle.json"
+  },
+  {
+    "name": "Bambu TPU 95A HF @U1 0.8 nozzle",
+    "sub_path": "filament/Bambu TPU 95A HF @U1 0.8 nozzle.json"
+  },
+  {
+    "name": "Bambu TPU 95A @U1 base",
+    "sub_path": "filament/Bambu TPU 95A @U1 base.json"
+  },
+  {
+    "name": "Bambu TPU 95A @U1 0.4 nozzle",
+    "sub_path": "filament/Bambu TPU 95A @U1 0.4 nozzle.json"
+  },
+  {
+    "name": "Bambu TPU 95A @U1 0.6 nozzle",
+    "sub_path": "filament/Bambu TPU 95A @U1 0.6 nozzle.json"
+  },
+  {
+    "name": "Bambu TPU 95A @U1 0.8 nozzle",
+    "sub_path": "filament/Bambu TPU 95A @U1 0.8 nozzle.json"
+  },
+  {
+    "name": "Bambu TPU for AMS @U1 base",
+    "sub_path": "filament/Bambu TPU for AMS @U1 base.json"
+  },
+  {
+    "name": "Bambu TPU for AMS @U1 0.4 nozzle",
+    "sub_path": "filament/Bambu TPU for AMS @U1 0.4 nozzle.json"
+  },
+  {
+    "name": "Bambu TPU for AMS @U1 0.6 nozzle",
+    "sub_path": "filament/Bambu TPU for AMS @U1 0.6 nozzle.json"
+  },
+  {
+    "name": "Bambu TPU for AMS @U1 0.8 nozzle",
+    "sub_path": "filament/Bambu TPU for AMS @U1 0.8 nozzle.json"
+  },
+  {
+    "name": "Bambu TPU 90A @U1 base",
+    "sub_path": "filament/Bambu TPU 90A @U1 base.json"
+  },
+  {
+    "name": "Bambu TPU 90A @U1 0.4 nozzle",
+    "sub_path": "filament/Bambu TPU 90A @U1 0.4 nozzle.json"
+  },
+  {
+    "name": "Bambu TPU 90A @U1 0.6 nozzle",
+    "sub_path": "filament/Bambu TPU 90A @U1 0.6 nozzle.json"
+  },
+  {
+    "name": "Bambu TPU 90A @U1 0.8 nozzle",
+    "sub_path": "filament/Bambu TPU 90A @U1 0.8 nozzle.json"
+  },
+  {
+    "name": "Bambu TPU 85A @U1 base",
+    "sub_path": "filament/Bambu TPU 85A @U1 base.json"
+  },
+  {
+    "name": "Bambu TPU 85A @U1 0.4 nozzle",
+    "sub_path": "filament/Bambu TPU 85A @U1 0.4 nozzle.json"
+  },
+  {
+    "name": "Bambu TPU 85A @U1 0.6 nozzle",
+    "sub_path": "filament/Bambu TPU 85A @U1 0.6 nozzle.json"
+  },
+  {
+    "name": "Bambu TPU 85A @U1 0.8 nozzle",
+    "sub_path": "filament/Bambu TPU 85A @U1 0.8 nozzle.json"
+  },
+  {
+    "name": "Bambu PAHT-CF @U1 base",
+    "sub_path": "filament/Bambu PAHT-CF @U1 base.json"
+  },
+  {
+    "name": "Bambu PAHT-CF @U1 0.4 nozzle",
+    "sub_path": "filament/Bambu PAHT-CF @U1 0.4 nozzle.json"
+  },
+  {
+    "name": "Bambu PAHT-CF @U1 0.6 nozzle",
+    "sub_path": "filament/Bambu PAHT-CF @U1 0.6 nozzle.json"
+  },
+  {
+    "name": "Bambu PAHT-CF @U1 0.8 nozzle",
+    "sub_path": "filament/Bambu PAHT-CF @U1 0.8 nozzle.json"
+  },
+  {
+    "name": "Bambu PA6-CF @U1 base",
+    "sub_path": "filament/Bambu PA6-CF @U1 base.json"
+  },
+  {
+    "name": "Bambu PA6-CF @U1 0.4 nozzle",
+    "sub_path": "filament/Bambu PA6-CF @U1 0.4 nozzle.json"
+  },
+  {
+    "name": "Bambu PA6-CF @U1 0.6 nozzle",
+    "sub_path": "filament/Bambu PA6-CF @U1 0.6 nozzle.json"
+  },
+  {
+    "name": "Bambu PA6-CF @U1 0.8 nozzle",
+    "sub_path": "filament/Bambu PA6-CF @U1 0.8 nozzle.json"
+  },
+  {
+    "name": "Bambu PA6-GF @U1 base",
+    "sub_path": "filament/Bambu PA6-GF @U1 base.json"
+  },
+  {
+    "name": "Bambu PA6-GF @U1 0.4 nozzle",
+    "sub_path": "filament/Bambu PA6-GF @U1 0.4 nozzle.json"
+  },
+  {
+    "name": "Bambu PA6-GF @U1 0.6 nozzle",
+    "sub_path": "filament/Bambu PA6-GF @U1 0.6 nozzle.json"
+  },
+  {
+    "name": "Bambu PA6-GF @U1 0.8 nozzle",
+    "sub_path": "filament/Bambu PA6-GF @U1 0.8 nozzle.json"
+  },
+  {
+    "name": "Bambu PPA-CF @U1 base",
+    "sub_path": "filament/Bambu PPA-CF @U1 base.json"
+  },
+  {
+    "name": "Bambu PPA-CF @U1 0.4 nozzle",
+    "sub_path": "filament/Bambu PPA-CF @U1 0.4 nozzle.json"
+  },
+  {
+    "name": "Bambu PPA-CF @U1 0.6 nozzle",
+    "sub_path": "filament/Bambu PPA-CF @U1 0.6 nozzle.json"
+  },
+  {
+    "name": "Bambu PPA-CF @U1 0.8 nozzle",
+    "sub_path": "filament/Bambu PPA-CF @U1 0.8 nozzle.json"
+  },
+  {
+    "name": "Bambu PET-CF @U1 base",
+    "sub_path": "filament/Bambu PET-CF @U1 base.json"
+  },
+  {
+    "name": "Bambu PET-CF @U1 0.4 nozzle",
+    "sub_path": "filament/Bambu PET-CF @U1 0.4 nozzle.json"
+  },
+  {
+    "name": "Bambu PET-CF @U1 0.6 nozzle",
+    "sub_path": "filament/Bambu PET-CF @U1 0.6 nozzle.json"
+  },
+  {
+    "name": "Bambu PET-CF @U1 0.8 nozzle",
+    "sub_path": "filament/Bambu PET-CF @U1 0.8 nozzle.json"
+  },
+  {
+    "name": "Bambu Support For PLA @U1 base",
+    "sub_path": "filament/Bambu Support For PLA @U1 base.json"
+  },
+  {
+    "name": "Bambu Support For PLA @U1 0.2 nozzle",
+    "sub_path": "filament/Bambu Support For PLA @U1 0.2 nozzle.json"
+  },
+  {
+    "name": "Bambu Support For PLA @U1 0.4 nozzle",
+    "sub_path": "filament/Bambu Support For PLA @U1 0.4 nozzle.json"
+  },
+  {
+    "name": "Bambu Support For PLA @U1 0.6 nozzle",
+    "sub_path": "filament/Bambu Support For PLA @U1 0.6 nozzle.json"
+  },
+  {
+    "name": "Bambu Support For PLA @U1 0.8 nozzle",
+    "sub_path": "filament/Bambu Support For PLA @U1 0.8 nozzle.json"
+  },
+  {
+    "name": "Bambu Support For PLA/PETG @U1 base",
+    "sub_path": "filament/Bambu Support For PLA-PETG @U1 base.json"
+  },
+  {
+    "name": "Bambu Support For PLA/PETG @U1 0.2 nozzle",
+    "sub_path": "filament/Bambu Support For PLA-PETG @U1 0.2 nozzle.json"
+  },
+  {
+    "name": "Bambu Support For PLA/PETG @U1 0.4 nozzle",
+    "sub_path": "filament/Bambu Support For PLA-PETG @U1 0.4 nozzle.json"
+  },
+  {
+    "name": "Bambu Support For PLA/PETG @U1 0.6 nozzle",
+    "sub_path": "filament/Bambu Support For PLA-PETG @U1 0.6 nozzle.json"
+  },
+  {
+    "name": "Bambu Support For PLA/PETG @U1 0.8 nozzle",
+    "sub_path": "filament/Bambu Support For PLA-PETG @U1 0.8 nozzle.json"
+  },
+  {
+    "name": "Bambu Support For PA/PET @U1 base",
+    "sub_path": "filament/Bambu Support For PA-PET @U1 base.json"
+  },
+  {
+    "name": "Bambu Support For PA/PET @U1 0.4 nozzle",
+    "sub_path": "filament/Bambu Support For PA-PET @U1 0.4 nozzle.json"
+  },
+  {
+    "name": "Bambu Support For PA/PET @U1 0.6 nozzle",
+    "sub_path": "filament/Bambu Support For PA-PET @U1 0.6 nozzle.json"
+  },
+  {
+    "name": "Bambu Support For PA/PET @U1 0.8 nozzle",
+    "sub_path": "filament/Bambu Support For PA-PET @U1 0.8 nozzle.json"
+  },
+  {
+    "name": "Bambu Support for ABS @U1 base",
+    "sub_path": "filament/Bambu Support for ABS @U1 base.json"
+  },
+  {
+    "name": "Bambu Support for ABS @U1 0.2 nozzle",
+    "sub_path": "filament/Bambu Support for ABS @U1 0.2 nozzle.json"
+  },
+  {
+    "name": "Bambu Support for ABS @U1 0.4 nozzle",
+    "sub_path": "filament/Bambu Support for ABS @U1 0.4 nozzle.json"
+  },
+  {
+    "name": "Bambu Support for ABS @U1 0.6 nozzle",
+    "sub_path": "filament/Bambu Support for ABS @U1 0.6 nozzle.json"
+  },
+  {
+    "name": "Bambu Support for ABS @U1 0.8 nozzle",
+    "sub_path": "filament/Bambu Support for ABS @U1 0.8 nozzle.json"
+  },
+  {
+    "name": "Bambu PVA @U1 base",
+    "sub_path": "filament/Bambu PVA @U1 base.json"
+  },
+  {
+    "name": "Bambu PVA @U1 0.4 nozzle",
+    "sub_path": "filament/Bambu PVA @U1 0.4 nozzle.json"
+  },
+  {
+    "name": "Bambu PVA @U1 0.6 nozzle",
+    "sub_path": "filament/Bambu PVA @U1 0.6 nozzle.json"
+  },
+  {
+    "name": "Bambu PVA @U1 0.8 nozzle",
+    "sub_path": "filament/Bambu PVA @U1 0.8 nozzle.json"
+  }
+]

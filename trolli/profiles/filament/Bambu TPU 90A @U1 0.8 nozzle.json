@@ -1,0 +1,74 @@
+{
+    "type": "filament",
+    "from": "system",
+    "instantiation": "true",
+    "name": "Bambu TPU 90A @U1 0.8 nozzle",
+    "setting_id": "TROLLIU034",
+    "inherits": "Bambu TPU 90A @U1 base",
+    "filament_max_volumetric_speed": [
+        "2.8"
+    ],
+    "compatible_printers": [
+        "Snapmaker U1 (0.8 nozzle)"
+    ],
+    "additional_cooling_fan_speed": [
+        "70"
+    ],
+    "filament_flow_ratio": [
+        "1.029"
+    ],
+    "filament_multitool_ramming_flow": [
+        "5"
+    ],
+    "filament_retraction_length": [
+        "1.2"
+    ],
+    "filament_flow_support": [
+        "standard"
+    ],
+    "filament_wipe": [
+        "nil"
+    ],
+    "filament_wipe_distance": [
+        "nil"
+    ],
+    "pellet_flow_coefficient": [
+        "0.4157"
+    ],
+    "filament_vendor": [
+        "Bambu Lab"
+    ],
+    "filament_density": [
+        "1.24"
+    ],
+    "filament_cost": [
+        "38.99"
+    ],
+    "filament_settings_id": [
+        ""
+    ],
+    "nozzle_temperature": [
+        "225"
+    ],
+    "nozzle_temperature_initial_layer": [
+        "225"
+    ],
+    "nozzle_temperature_range_low": [
+        "200"
+    ],
+    "nozzle_temperature_range_high": [
+        "240"
+    ],
+    "temperature_vitrification": [
+        "40"
+    ],
+    "required_nozzle_HRC": [
+        "3"
+    ],
+    "filament_soluble": [
+        "0"
+    ],
+    "filament_is_support": [
+        "0"
+    ]
+}

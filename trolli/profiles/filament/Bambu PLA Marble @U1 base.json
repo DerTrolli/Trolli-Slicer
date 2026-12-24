@@ -1,0 +1,53 @@
+{
+    "filament_type": [
+        "PLA"
+    ],
+    "filament_vendor": [
+        "Bambu Lab"
+    ],
+    "from": "System",
+    "instantiation": "false",
+    "type": "filament",
+    "filament_id": "GFA07",
+    "name": "Bambu PLA Marble @U1 base",
+    "inherits": "fdm_filament_pla_category",
+    "filament_density": [
+        "1.22"
+    ],
+    "filament_cost": [
+        "21.99"
+    ],
+    "filament_settings_id": [
+        ""
+    ],
+    "filament_flow_ratio": [
+        "0.98"
+    ],
+    "nozzle_temperature": [
+        "220"
+    ],
+    "nozzle_temperature_initial_layer": [
+        "220"
+    ],
+    "nozzle_temperature_range_low": [
+        "190"
+    ],
+    "nozzle_temperature_range_high": [
+        "240"
+    ],
+    "temperature_vitrification": [
+        "45"
+    ],
+    "required_nozzle_HRC": [
+        "3"
+    ],
+    "filament_soluble": [
+        "0"
+    ],
+    "filament_is_support": [
+        "0"
+    ],
+    "filament_max_volumetric_speed": [
+        "12"
+    ]
+}

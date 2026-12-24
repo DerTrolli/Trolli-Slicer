@@ -1,0 +1,100 @@
+{
+    "type": "filament",
+    "from": "system",
+    "instantiation": "true",
+    "name": "Bambu PLA Wood @U1 0.4 nozzle",
+    "setting_id": "TROLLIA162",
+    "inherits": "Bambu PLA Wood @U1 base",
+    "compatible_printers": [
+        "Snapmaker U1 (0.4 nozzle)"
+    ],
+    "enable_pressure_advance": [
+        "1"
+    ],
+    "filament_flow_ratio": [
+        "0.98"
+    ],
+    "filament_max_volumetric_speed": [
+        "18",
+        "18"
+    ],
+    "filament_multitool_ramming_flow": [
+        "40"
+    ],
+    "filament_retraction_length": [
+        "0.6"
+    ],
+    "pressure_advance": [
+        "0.025",
+        "0.024"
+    ],
+    "graphic_effect_plate_temp": [
+        "70"
+    ],
+    "graphic_effect_plate_temp_initial_layer": [
+        "70"
+    ],
+    "supertack_plate_temp": [
+        "40"
+    ],
+    "supertack_plate_temp_initial_layer": [
+        "40"
+    ],
+    "additional_cooling_fan_speed": [
+        "70"
+    ],
+    "filament_flow_support": [
+        "standard",
+        "high_flow"
+    ],
+    "filament_z_hop_types": [
+        "nil",
+        "Auto Lift"
+    ],
+    "pellet_flow_coefficient": [
+        "0.4157"
+    ],
+    "filament_retract_length_toolchange": [
+        "5",
+        "6"
+    ],
+    "slow_down_layer_time": [
+        "12"
+    ],
+    "filament_vendor": [
+        "Bambu Lab"
+    ],
+    "filament_density": [
+        "1.21"
+    ],
+    "filament_cost": [
+        "21.99"
+    ],
+    "filament_settings_id": [
+        ""
+    ],
+    "nozzle_temperature": [
+        "220"
+    ],
+    "nozzle_temperature_initial_layer": [
+        "220"
+    ],
+    "nozzle_temperature_range_low": [
+        "190"
+    ],
+    "nozzle_temperature_range_high": [
+        "240"
+    ],
+    "temperature_vitrification": [
+        "45"
+    ],
+    "required_nozzle_HRC": [
+        "3"
+    ],
+    "filament_soluble": [
+        "0"
+    ],
+    "filament_is_support": [
+        "0"
+    ]
+}

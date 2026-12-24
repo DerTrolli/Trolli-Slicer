@@ -9340,8 +9340,10 @@ void Sidebar::show_sync_filament_dialog()
                 info.index = slot.index;
                 if (slot.exists) {
                     const bool has_sub = !slot.sub_type.empty() && slot.sub_type != "NONE";
-                    info.filament_info = slot.sub_type == "Support" ? slot.vendor + " Support For " + slot.type :
-                                                                      slot.vendor + " " + slot.type + (has_sub ? " " + slot.sub_type : std::string());
+                    // our presets are called "Bambu PLA Matte", the maker is "Bambu Lab"
+                    const std::string vendor = boost::istarts_with(slot.vendor, "Bambu") ? "Bambu" : slot.vendor;
+                    info.filament_info = slot.sub_type == "Support" ? vendor + " Support For " + slot.type :
+                                                                      vendor + " " + slot.type + (has_sub ? " " + slot.sub_type : std::string());
                     info.filament_type = slot.type;
                 } else {
                     info.filament_info = "NONE";

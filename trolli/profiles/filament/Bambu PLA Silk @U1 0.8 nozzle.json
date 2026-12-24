@@ -1,0 +1,83 @@
+{
+    "type": "filament",
+    "from": "system",
+    "instantiation": "true",
+    "name": "Bambu PLA Silk @U1 0.8 nozzle",
+    "setting_id": "TROLLIA054",
+    "inherits": "Bambu PLA Silk @U1 base",
+    "compatible_printers": [
+        "Snapmaker U1 (0.8 nozzle)"
+    ],
+    "filament_flow_ratio": [
+        "0.98"
+    ],
+    "filament_multitool_ramming_flow": [
+        "40"
+    ],
+    "filament_multitool_ramming_volume": [
+        "10"
+    ],
+    "filament_wipe_distance": [
+        "1"
+    ],
+    "pellet_flow_coefficient": [
+        "0.4157"
+    ],
+    "slow_down_layer_time": [
+        "15"
+    ],
+    "dont_slow_down_outer_wall": [
+        "0"
+    ],
+    "filament_max_volumetric_speed": [
+        "10"
+    ],
+    "filament_retract_length_toolchange": [
+        "10"
+    ],
+    "filament_flow_support": [
+        "standard"
+    ],
+    "supertack_plate_temp": [
+        "35"
+    ],
+    "supertack_plate_temp_initial_layer": [
+        "35"
+    ],
+    "filament_vendor": [
+        "Bambu Lab"
+    ],
+    "filament_density": [
+        "1.32"
+    ],
+    "filament_cost": [
+        "21.99"
+    ],
+    "filament_settings_id": [
+        ""
+    ],
+    "nozzle_temperature": [
+        "230"
+    ],
+    "nozzle_temperature_initial_layer": [
+        "230"
+    ],
+    "nozzle_temperature_range_low": [
+        "190"
+    ],
+    "nozzle_temperature_range_high": [
+        "240"
+    ],
+    "temperature_vitrification": [
+        "45"
+    ],
+    "required_nozzle_HRC": [
+        "3"
+    ],
+    "filament_soluble": [
+        "0"
+    ],
+    "filament_is_support": [
+        "0"
+    ]
+}

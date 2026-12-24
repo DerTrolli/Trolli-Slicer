@@ -115,9 +115,10 @@ std::string FilamentBaseName(std::string name)
     return FilamentColorUtils::GetFilamentMatchName(name);
 }
 
-bool IsSnapmakerFilamentName(const std::string& name)
+// Filaments with a list of named colours in filaments_colours.json (Trolli Slicer adds Bambu Lab's).
+bool HasNamedColours(const std::string& name)
 {
-    return boost::algorithm::istarts_with(name, "Snapmaker");
+    return boost::algorithm::istarts_with(name, "Snapmaker") || boost::algorithm::istarts_with(name, "Bambu ");
 }
 
 bool FilamentMatchesPresetName(const FilamentColorInfo& filament, const std::string& presetName)
@@ -1026,7 +1027,7 @@ void PlaterPresetComboBox::ChangeExtruderColor()
     }
 
     const std::string filamentBaseName = FilamentBaseName(filamentPresetName);
-    if (!IsSnapmakerFilamentName(filamentBaseName))
+    if (!HasNamedColours(filamentBaseName))
     {
         SelectLegacyFilamentColor();
         return;

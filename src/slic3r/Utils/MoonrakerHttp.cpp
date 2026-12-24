@@ -1,6 +1,8 @@
 #include "MoonrakerHttp.hpp"
 
+#include <chrono>
 #include <string>
+#include <thread>
 #include <vector>
 #include <exception>
 #include <cctype>
@@ -230,24 +232,74 @@ bool MoonrakerHttp::query_loaded_filaments(std::vector<MoonrakerFilamentSlot> &s
     return false;
 }
 
+std::string MoonrakerHttp::find_upload_url() const
+{
+    const std::string info = "server/info", target = "server/files/upload";
+    std::vector<std::string> bases = candidate_urls("");
+    const HostParts p = parse_host(m_host);
+    if (p.scheme == "http" && p.path_prefix.empty() && !p.authority.empty() && !authority_has_port(p.authority))
+        bases.insert(bases.begin(), build_url(p, p.authority + ":7125", ""));
+    for (const std::string &base : bases) {
+        bool ok = false;
+        auto http = Http::get(base + info);
+        set_auth(http);
+        http.timeout_connect(4)
+            .timeout_max(8)
+            .on_complete([&](std::string body, unsigned) {
+                const auto json = nlohmann::json::parse(body, nullptr, false);
+                ok = json.is_object() && json.contains("result");
+            })
+#ifdef WIN32
+            .ssl_revoke_best_effort(m_ssl_revoke_best_effort)
+#endif
+            .perform_sync();
+        if (ok)
+            return base + target;
+    }
+    return {};
+}
+
 bool MoonrakerHttp::upload(PrintHostUpload upload_data, ProgressFn progress_fn, ErrorFn error_fn, InfoFn /*info_fn*/) const
 {
     const char *name                = get_name();
     const auto  upload_filename     = upload_data.upload_path.filename();
     const auto  upload_parent_path  = upload_data.upload_path.parent_path();
     const bool  start_print         = upload_data.post_action == PrintHostPostUploadAction::StartPrint;
-    const std::vector<std::string> urls = candidate_urls("server/files/upload");
 
-    wxString reported_error;
-    bool     reported_has_status = false;
+    // A printer on a weak Wi-Fi can be gone for a minute. Notice a transfer that stands still, wait for the printer
+    // and send the file again, instead of waiting forever.
+    constexpr int  attempts      = 4;
+    constexpr long stall_seconds = 45;
+    constexpr int  pause_seconds = 5;
 
-    for (const std::string &url : urls) {
-        bool     ok = false;
-        bool     cancelled = false;
-        bool     can_retry = false; // nothing proper answered at this address, so another port may
-        bool     error_has_status = false;
-        wxString error_text;
+    // Asks the queue whether the user has cancelled; tells it when that is the case.
+    auto user_cancelled = [&progress_fn]() {
+        bool cancel = false;
+        progress_fn(Http::Progress(0, 0, 0, 0, std::string()), cancel);
+        if (cancel)
+            progress_fn(Http::Progress(0, 0, 0, 0, std::string()), cancel);
+        return cancel;
+    };
 
+    wxString error_text;
+    for (int attempt = 1; attempt <= attempts; ++attempt) {
+        if (attempt > 1) {
+            BOOST_LOG_TRIVIAL(warning) << name << ": upload attempt " << attempt << " of " << attempts << " in " << pause_seconds << " s";
+            for (int i = 0; i < pause_seconds * 5; ++i) {
+                if (user_cancelled())
+                    return false;
+                std::this_thread::sleep_for(std::chrono::milliseconds(200));
+            }
+        }
+        const std::string url = find_upload_url();
+        if (user_cancelled())
+            return false;
+        if (url.empty()) {
+            error_text = _L("The printer does not answer. Please check that it is switched on and connected to your network.");
+            continue;
+        }
+
+        bool ok = false, cancelled = false, answered = false, all_sent = false;
         BOOST_LOG_TRIVIAL(info) << boost::format("%1%: uploading %2% to %3%, filename: %4%, path: %5%, print: %6%") % name %
                                        upload_data.source_path % url % upload_filename.string() % upload_parent_path.string() %
                                        (start_print ? "true" : "false");
@@ -255,7 +307,8 @@ bool MoonrakerHttp::upload(PrintHostUpload upload_data, ProgressFn progress_fn, 
         auto http = Http::post(std::string(url));
         set_auth(http);
         // Moonraker's multipart parser expects the file part last.
-        http.form_add("print", start_print ? "true" : "false")
+        http.timeout_stall(stall_seconds)
+            .form_add("print", start_print ? "true" : "false")
             .form_add("path", upload_parent_path.generic_string())
             .form_add_file("file", upload_data.source_path.string(), upload_filename.string())
             .on_complete([&](std::string body, unsigned status) {
@@ -264,11 +317,12 @@ bool MoonrakerHttp::upload(PrintHostUpload upload_data, ProgressFn progress_fn, 
             })
             .on_error([&](std::string body, std::string error, unsigned status) {
                 BOOST_LOG_TRIVIAL(error) << boost::format("%1%: upload to %2% failed: %3%, HTTP %4%, body: `%5%`") % name % url % error % status % body;
-                error_text       = format_error(body, error, status);
-                error_has_status = status != 0;
-                can_retry        = status == 0 || status == 404 || status == 502 || status == 503;
+                answered   = status != 0;
+                error_text = answered ? format_error(body, error, status) :
+                                        _L("The connection to the printer broke off during the upload. If the printer is on Wi-Fi, its signal may be too weak.");
             })
             .on_progress([&](Http::Progress progress, bool &cancel) {
+                all_sent = progress.ultotal > 0 && progress.ulnow >= progress.ultotal;
                 progress_fn(std::move(progress), cancel);
                 if (cancel) {
                     cancelled = true;
@@ -284,16 +338,12 @@ bool MoonrakerHttp::upload(PrintHostUpload upload_data, ProgressFn progress_fn, 
             return true;
         if (cancelled)
             return false;
-
-        if (reported_error.IsEmpty() || (error_has_status && !reported_has_status)) {
-            reported_error      = error_text;
-            reported_has_status = error_has_status;
-        }
-        if (!can_retry)
+        // An answer from the printer is final. And never send twice what may already have started a print.
+        if (answered || (start_print && all_sent))
             break;
     }
 
-    error_fn(reported_error);
+    error_fn(error_text);
     return false;
 }
 
