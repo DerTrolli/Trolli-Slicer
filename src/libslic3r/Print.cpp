@@ -1642,6 +1642,14 @@ StringObjectException Print::validate(StringObjectException *warning, Polygons* 
         if (total_copies_count > 1 && m_config.print_sequence != PrintSequence::ByObject)
             return {L("Please select \"By object\" print sequence to print multiple objects in spiral vase mode."), nullptr, "spiral_mode"};
         assert(m_objects.size() == 1);
+        // Trolli Slicer: a gradient prints every layer in two passes with tool changes, a spiral cannot do that.
+        const size_t num_physical = m_config.filament_colour.size();
+        for (const PrintObject* object : m_objects)
+            for (const PrintRegion& region : object->all_regions()) {
+                const MixedFilament* row = m_mixed_filament_mgr.mixed_filament_from_id(unsigned(std::max(0, region.config().wall_filament.value)), num_physical);
+                if (row != nullptr && gradient_stop_ids(*row, num_physical).size() > 1)
+                    return {L("Spiral vase mode does not work with a color gradient, because a gradient changes the filament within every layer."), object, "spiral_mode"};
+            }
         const auto all_regions = m_objects.front()->all_regions();
         if (all_regions.size() > 1) {
             // Orca: make sure regions are not compatible

@@ -9,6 +9,7 @@ add_executable(trolli_gradient_tests
     ${CMAKE_SOURCE_DIR}/tests/libslic3r/test_gradient_bake.cpp
     ${CMAKE_SOURCE_DIR}/tests/libslic3r/test_filament_renumber_log.cpp
     ${CMAKE_SOURCE_DIR}/tests/libslic3r/test_mixed_gradient.cpp
+    ${CMAKE_SOURCE_DIR}/tests/libslic3r/test_show_through.cpp
     ${CMAKE_SOURCE_DIR}/tests/libslic3r/test_gradient_field.cpp
     ${CMAKE_SOURCE_DIR}/tests/libslic3r/test_local_z_order_optimizer.cpp
     ${CMAKE_SOURCE_DIR}/tests/nanosvg_impl.cpp)

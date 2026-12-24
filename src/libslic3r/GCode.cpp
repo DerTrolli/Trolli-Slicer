@@ -5553,7 +5553,8 @@ LayerResult GCode::process_layer(const Print& print,
     // Just a reminder: A spiral vase mode is allowed for a single object, single material print only.
     m_enable_loop_clipping = true;
     if (m_spiral_vase && layers.size() == 1 && support_layer == nullptr) {
-        bool enable = (layer.id() > 0 || !print.has_brim()) &&
+        // Trolli Slicer: not with a gradient, its layers are printed in two passes with tool changes. See Print::validate().
+        bool enable = !layer.object()->has_gradient_filaments() && (layer.id() > 0 || !print.has_brim()) &&
                       (layer.id() >= (size_t) print.config().skirt_height.value && !print.has_infinite_skirt());
         if (enable) {
             for (const LayerRegion* layer_region : layer.regions())
@@ -6816,11 +6817,19 @@ LayerResult GCode::process_layer(const Print& print,
                                      << " pass_print_z=" << pass_plan.print_z
                                      << " pass_flow_height=" << pass_plan.flow_height
                                      << " extruder=" << local_extruder_id;
-            if (std::abs(m_writer.get_position().z() - pass_z) > EPSILON) {
+            // Trolli Slicer: never go down where the nozzle stands. After a tool change that is on the prime tower, which is as high as
+            // the whole layer: the nozzle dipped up to 0.16 mm into the fresh tower and took plastic along. The first travel lifts
+            // the nozzle from where it is now and goes down at its end.
+            const bool descend = m_writer.get_position().z() > pass_z + EPSILON;
+            if (descend) {
+                gcode += m_writer.unlift(); // so that the lift below starts at the height of the last line
+                gcode += this->retract(false, false, LiftType::NormalLift);
+                m_need_change_layer_lift_z = true; // a travel even if the pass starts right here
+            } else if (std::abs(m_writer.get_position().z() - pass_z) > EPSILON) {
                 gcode += this->retract(false, false, LiftType::NormalLift);
                 m_writer.travel_to_z(gcode, pass_z, "Local-Z path pass");
             }
-            if (std::abs(m_writer.get_position().z() - pass_z) > EPSILON) {
+            if (!descend && std::abs(m_writer.get_position().z() - pass_z) > EPSILON) {
                 BOOST_LOG_TRIVIAL(warning) << "Local-Z pass z restore"
                                            << " print_z=" << print_z
                                            << " layer_id=" << pass_plan.layer_id
@@ -6928,6 +6937,8 @@ LayerResult GCode::process_layer(const Print& print,
 
                 for (unsigned int local_extruder_id : ordered_group_extruders) {
                     emit_local_z_toolchange(local_extruder_id, local_z_pass_refs[pass_ref_idx].bucket->plan->print_z);
+                    if (first_layer)
+                        emit_brims(local_extruder_id); // before the walls it holds
                     for (const LocalZPassTaskRef& task_ref : pass_group_tasks) {
                         if (task_ref.extruder_id != local_extruder_id || task_ref.pass_ref == nullptr)
                             continue;
@@ -7130,6 +7141,8 @@ LayerResult GCode::process_layer(const Print& print,
                 for (const ScheduledPhase& scheduled_phase : scheduled_phases) {
                     emit_local_z_toolchange(scheduled_phase.extruder_id,
                                             pass_states[scheduled_phase.pass_state_indices.front()].pass_ref->bucket->plan->print_z);
+                    if (first_layer)
+                        emit_brims(scheduled_phase.extruder_id); // before the walls it holds
                     for (size_t pass_state_idx : scheduled_phase.pass_state_indices)
                         emit_local_z_pass_for_extruder(*pass_states[pass_state_idx].pass_ref, scheduled_phase.extruder_id);
                 }

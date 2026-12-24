@@ -1,4 +1,5 @@
 #include "FilamentColorLibrary.hpp"
+#include "ShowThrough.hpp"
 #include "Utils.hpp"
 
 #include <boost/filesystem.hpp>
@@ -521,10 +522,29 @@ double FilamentColorLibrary::TransmissionDistance(const std::string& filamentNam
     const auto it = _filamentIndexByNameMap.find(GetFilamentMatchName(filamentName));
     if (it == _filamentIndexByNameMap.end() || wanted.empty())
         return 0.;
-    for (const FilamentColorItem& item : _filamentInfoVec[it->second].colors)
-        if (item.tdValue > 0. && item.colorData.colors.size() == 1 && NormalizeFilamentHexColor(item.colorData.colors.front(), "") == wanted)
+    // The printer reads other codes from the spools than this list has (cyan #08ABFB instead of #00C3FF). So the nearest color of
+    // this filament counts too, if it is close and no other one comes near it.
+    ShowThrough::Rgb rgb;
+    const bool       readable = ShowThrough::parse_colour(wanted, rgb);
+    double           nearest  = 1000., second = 1000., td = 0.;
+    for (const FilamentColorItem& item : _filamentInfoVec[it->second].colors) {
+        if (item.colorData.colors.size() != 1)
+            continue;
+        const std::string hex = NormalizeFilamentHexColor(item.colorData.colors.front(), "");
+        if (hex == wanted && item.tdValue > 0.)
             return item.tdValue;
-    return 0.;
+        ShowThrough::Rgb other;
+        if (!readable || !ShowThrough::parse_colour(hex, other))
+            continue;
+        const double distance = ShowThrough::delta_e(ShowThrough::to_lab(rgb), ShowThrough::to_lab(other));
+        if (distance < nearest) {
+            second  = nearest;
+            nearest = distance;
+            td      = std::max(0., item.tdValue);
+        } else
+            second = std::min(second, distance);
+    }
+    return nearest <= 10. && second >= 2. * nearest ? td : 0.;
 }
 
 bool FilamentColorLibrary::FindFilamentByIndex(size_t index, FilamentColorInfo& outFilament) const

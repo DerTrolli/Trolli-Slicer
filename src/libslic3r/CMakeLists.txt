@@ -137,6 +137,8 @@ set(lisbslic3r_sources
     AllowlistManager.hpp
     FilamentColorLibrary.cpp
     FilamentColorLibrary.hpp
+    FilamentTd.cpp
+    FilamentTd.hpp
     FilamentHotBedNozzleRules.cpp
     FilamentHotBedNozzleRules.hpp
     Fill/Fill3DHoneycomb.cpp
@@ -298,6 +300,9 @@ set(lisbslic3r_sources
     GradientField.cpp
     GradientField.hpp
     MixedGradient.hpp
+    ShowThrough.hpp
+    ShowThroughScan.cpp
+    ShowThroughScan.hpp
     MixedFilament.cpp
     MixedFilament.hpp
     filament_mixer.cpp
