@@ -115,3 +115,14 @@ Decided by the owner on 2026-12-24, from the GPU slicing research. In this order
 4. **Faster tree supports** (OrcaSlicer PRs 17250 and 17248, then 17249). Wanted: the owner prints with tree supports almost all the time. Measured upstream on a Clipper2 base, so after 3. Check first which tree style is used: these are for the non-organic styles.
 
 GPU slicing: dropped. No existing code makes slicing faster.
+
+## See-through values (TD) for a later colour calculation
+
+From Snapmaker's data sheets (given by the owner on 2026-12-24; "for reference only"). The owner's cubes use the White Edition set.
+
+| Set | Cyan | Magenta | Yellow | Fourth |
+|---|---|---|---|---|
+| PLA Full Spectrum (4 kg) | #08ABFB, 5.5 | #D93B90, 5.5 | #F9ED3D, 9.5 | gray #9199A4, 6.5 |
+| PLA Full Spectrum White Edition (4 kg) | #00C3FF, 6.8 +-2 | #F54399, 8 +-2 | #FAE727, 13.5 +-2 | white #F5F4F2, 9.7 +-2 |
+
+- [ ] A painted gradient on a flat top or bottom face should run across the face. Today it always runs along the height, and a flat face has none, so it gets one colour (`gradient_lines()` in GradientField.cpp: less than 1 mm is a speck). Needs a direction per painted line in the slicer and in the preview shader.
