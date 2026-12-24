@@ -194,6 +194,12 @@ inline Cut cut_at(const GradientCourse &course, double s, double layer_height, c
     return cut;
 }
 
+// Up to this share, and from 1 minus this share on, a layer that can be split is pure.
+inline double pure_share(double layer_height, const PassLimits &limits, double threshold)
+{
+    return std::max(PURE_SHARE, limits.smallest / layer_height * threshold);
+}
+
 // A stretch of a layer, in s, that prints in one way.
 struct Strip
 {
@@ -210,7 +216,7 @@ inline std::vector<Strip> cut_layer(const GradientCourse &course, double lo, dou
     if (!course.valid() || !(hi > lo) || !std::isfinite(lo) || !std::isfinite(hi))
         return strips;
     // up to this share, and from 1 minus this share on, a layer is pure; without two passes there is only one border
-    const double least  = limits.split ? std::max(PURE_SHARE, limits.smallest / layer_height * threshold) : 0.;
+    const double least  = limits.split ? pure_share(layer_height, limits, threshold) : 0.;
     const double single = std::clamp(threshold, PURE_SHARE, 1. - PURE_SHARE);
     const double range  = course.share_last - course.share_first;
     const auto   place  = [&course, range](double share) {
@@ -243,6 +249,16 @@ inline std::vector<Strip> cut_layer(const GradientCourse &course, double lo, dou
         add(b, end);
     }
     return strips;
+}
+
+// The two passes of a layer turn the filaments around in every second segment, see cut_at(). So the filament of a pure strip
+// is either the lower one or the upper one of the split strips on both of its sides.
+inline bool pure_strip_is_lower(const GradientCourse &course, const Strip &strip)
+{
+    long stop = std::lround(0.5 * (strip.from + strip.to));
+    if (!course.repeating)
+        stop = std::clamp(stop, 0L, course.segments());
+    return floor_mod(stop, 2) == 1;
 }
 
 // ---- Top and bottom faces ------------------------------------------------------------------------------------------
@@ -336,6 +352,10 @@ inline std::string format_anchors(const Anchors &anchors)
 // The two passes of a layer the gradient runs across at an angle. The lower pass is bottom_height(x, y) thick and prints
 // that high above z0, the upper pass fills up to z0 + height. Because every second segment turns the two filaments around
 // (see cut_at()), the height changes without steps over all segments and repeats: one surface serves the whole layer.
+//
+// Where a filament is pure it must not stop and start again, that would leave a mark on the wall. So it goes on in the pass it
+// prints next door. If that is the lower pass, both passes print this filament there and nothing changes for the heights. If it
+// is the upper pass, there is no lower one and the upper pass fills the whole layer, see upper_floor().
 struct PassSurface
 {
     double gx = 0., gy = 0., c = 0.;         // s = gx * x + gy * y + c
@@ -343,12 +363,13 @@ struct PassSurface
     double share_first = 0., share_last = 1.; // see GradientCourse
     double z0 = 0., height = 0.;             // the layer
     double smallest = 0.;                    // see PassLimits
+    double pure     = 0.;                    // see pure_share(); 0 if the upper pass has a lower one below it everywhere
 
     PassSurface() = default;
     // The layer from bottom_z to bottom_z + height, whose colours are those at middle_z.
-    PassSurface(const GradientCourse &course, double middle_z, double bottom_z, double layer_height, const PassLimits &limits)
+    PassSurface(const GradientCourse &course, double middle_z, double bottom_z, double layer_height, const PassLimits &limits, double pure_share = 0.)
         : segments(course.repeating ? 0 : course.segments()), share_first(course.share_first), share_last(course.share_last)
-        , z0(bottom_z), height(layer_height), smallest(limits.smallest)
+        , z0(bottom_z), height(layer_height), smallest(limits.smallest), pure(pure_share)
     {
         const double per_mm = double(course.segments()) / course.length_mm;
         gx = course.dir[0] * per_mm;
@@ -359,20 +380,49 @@ struct PassSurface
     bool operator==(const PassSurface &o) const
     {
         return gx == o.gx && gy == o.gy && c == o.c && segments == o.segments && share_first == o.share_first &&
-               share_last == o.share_last && z0 == o.z0 && height == o.height && smallest == o.smallest;
+               share_last == o.share_last && z0 == o.z0 && height == o.height && smallest == o.smallest && pure == o.pure;
     }
 
-    double bottom_height(double x, double y) const
+    double bottom_height(double x, double y) const { return std::clamp(this->lower_share(x, y) * height, smallest, height - smallest); }
+    // Where the upper pass starts, above z0. Steps down to 0 where the upper pass fills the whole layer.
+    double upper_floor(double x, double y) const
     {
-        const double s     = gx * x + gy * y + c;
-        long         k     = long(std::floor(s));
-        if (segments > 0)
-            k = std::clamp(k, 0L, segments - 1);
-        const double share = share_first + (share_last - share_first) * std::clamp(s - double(k), 0., 1.);
-        return std::clamp((floor_mod(k, 2) == 0 ? share : 1. - share) * height, smallest, height - smallest);
+        const double share = this->lower_share(x, y);
+        return share < pure ? 0. : std::clamp(share * height, smallest, height - smallest);
+    }
+    // Where upper_floor() steps on the straight line from (x0, y0) to (x1, y1), as parts of the line, in no order.
+    void append_upper_steps(double x0, double y0, double x1, double y1, std::vector<double> &out) const
+    {
+        const double range = share_last - share_first;
+        const double s0 = gx * x0 + gy * y0 + c, s1 = gx * x1 + gy * y1 + c;
+        if (pure <= 0. || std::abs(range) < 1e-9 || std::abs(s1 - s0) < 1e-9 || !std::isfinite(s0) || !std::isfinite(s1))
+            return;
+        long first = long(std::floor(std::min(s0, s1))), last = long(std::floor(std::max(s0, s1)));
+        if (segments > 0) {
+            first = std::clamp(first, 0L, segments - 1);
+            last  = std::clamp(last, 0L, segments - 1);
+        }
+        for (long k = first; k <= last; ++k) {
+            const double place = ((floor_mod(k, 2) == 0 ? pure : 1. - pure) - share_first) / range;
+            const double t     = (double(k) + place - s0) / (s1 - s0);
+            if (place > 0. && place < 1. && t > 0. && t < 1.)
+                out.push_back(t);
+        }
     }
     // highest change of the pass height per mm
     double steepness() const { return std::hypot(gx, gy) * height * std::abs(share_last - share_first); }
+
+private:
+    // the wanted share of the lower pass, before the limits of a pass
+    double lower_share(double x, double y) const
+    {
+        const double s = gx * x + gy * y + c;
+        long         k = long(std::floor(s));
+        if (segments > 0)
+            k = std::clamp(k, 0L, segments - 1);
+        const double share = share_first + (share_last - share_first) * std::clamp(s - double(k), 0., 1.);
+        return floor_mod(k, 2) == 0 ? share : 1. - share;
+    }
 };
 
 } // namespace MixedGradient

@@ -339,6 +339,77 @@ TEST_CASE("Tilted layers: the strips are what each place would print alone", "[M
     REQUIRE(MixedGradient::cut_layer(course, 1., 1., 0.2, MixedGradient::PassLimits(0.2, 0.04, 0.16), 0.5).empty());
 }
 
+TEST_CASE("Tilted passes: a filament goes on in one pass where it is pure", "[MixedGradient]")
+{
+    size_t lower_strips = 0, upper_strips = 0;
+    for (int colours = 2; colours <= 4; ++colours)
+        for (const bool circular : {false, true})
+            for (const double height : {0.12, 0.2, 0.28})
+                for (size_t layer = 0; layer < 12; ++layer) {
+                    MixedGradient::GradientCourse course = make_course(colours, 20., circular, circular);
+                    course.dir = {1., 0., 0.};
+                    const MixedGradient::PassLimits limits(height, 0.04, 0.16);
+                    REQUIRE(limits.split);
+                    const double threshold = MixedGradient::layer_threshold(layer);
+                    const double pure      = MixedGradient::pure_share(height, limits, threshold);
+                    const MixedGradient::PassSurface surface(course, 0.1, 0., height, limits, pure);
+                    const double lo = -1.3, hi = double(course.segments()) + 2.7;
+                    const auto   strips = MixedGradient::cut_layer(course, lo, hi, height, limits, threshold);
+                    const auto   x_at   = [&](double s) { return (s - surface.c) / surface.gx; };
+                    std::vector<double> steps;
+                    surface.append_upper_steps(x_at(lo), 5., x_at(hi), 5., steps);
+                    std::sort(steps.begin(), steps.end());
+                    std::vector<double> wanted_steps;
+                    for (size_t i = 0; i < strips.size(); ++i) {
+                        const bool lower = strips[i].cut.whole && MixedGradient::pure_strip_is_lower(course, strips[i]);
+                        const bool upper = strips[i].cut.whole && !lower;
+                        lower_strips += lower;
+                        upper_strips += upper;
+                        for (const size_t j : {i - 1, i + 1})
+                            if (strips[i].cut.whole && j < strips.size()) {
+                                // the pass this filament prints in next door
+                                REQUIRE_FALSE(strips[j].cut.whole);
+                                REQUIRE((lower ? strips[j].cut.lower : strips[j].cut.upper) == strips[i].cut.upper);
+                            }
+                        if (upper && i > 0)
+                            wanted_steps.push_back((strips[i].from - lo) / (hi - lo));
+                        if (upper && i + 1 < strips.size())
+                            wanted_steps.push_back((strips[i].to - lo) / (hi - lo));
+                        for (const double t : {0.001, 0.3, 0.7, 0.999}) {
+                            const double x     = x_at(strips[i].from + t * (strips[i].to - strips[i].from));
+                            const double floor = surface.upper_floor(x, 5.);
+                            // the lower pass never notices anything of this, it must not dive to the bed
+                            REQUIRE(surface.bottom_height(x, 5.) >= limits.smallest - 1e-9);
+                            REQUIRE(floor == (upper ? 0. : surface.bottom_height(x, 5.)));
+                        }
+                    }
+                    REQUIRE(steps.size() == wanted_steps.size());
+                    for (size_t i = 0; i < steps.size(); ++i)
+                        REQUIRE(std::abs(steps[i] - wanted_steps[i]) < 1e-9);
+                    // backwards it finds the same places
+                    std::vector<double> back;
+                    surface.append_upper_steps(x_at(hi), 5., x_at(lo), 5., back);
+                    std::sort(back.begin(), back.end());
+                    REQUIRE(back.size() == steps.size());
+                    for (size_t i = 0; i < back.size(); ++i)
+                        REQUIRE(std::abs(1. - back[back.size() - 1 - i] - steps[i]) < 1e-9);
+                    // along the stripes nothing changes
+                    std::vector<double> none;
+                    surface.append_upper_steps(1., 0., 1., 50., none);
+                    REQUIRE(none.empty());
+                }
+    REQUIRE(lower_strips > 100);
+    REQUIRE(upper_strips > 100);
+    // without that share it is the surface it was before
+    const MixedGradient::GradientCourse course = make_course(2, 20.);
+    const MixedGradient::PassLimits     limits(0.2, 0.04, 0.16);
+    MixedGradient::GradientCourse       lying = course;
+    lying.dir = {1., 0., 0.};
+    const MixedGradient::PassSurface old(lying, 0.1, 0., 0.2, limits);
+    for (double x = -5.; x < 25.; x += 0.1)
+        REQUIRE(old.upper_floor(x, 0.) == old.bottom_height(x, 0.));
+}
+
 TEST_CASE("Top and bottom faces: as many lines have a filament as its share is", "[MixedGradient]")
 {
     for (int colours = 2; colours <= 4; ++colours)

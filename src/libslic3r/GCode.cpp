@@ -4271,7 +4271,7 @@ static inline void apply_local_z_flow_height_override(ExtrusionPath& path, const
 
 // Trolli Slicer: one of the two passes of a layer whose gradient is tilted against the bed. The lower pass is
 // MixedGradient::PassSurface::bottom_height() thick and prints that high above the bottom of the layer, the upper pass
-// fills up to the flat top of the layer. All points are slice coordinates of the object, as in the extrusion paths.
+// fills up to the flat top of the layer, or fills the whole layer where one filament is pure. All points are slice coordinates of the object, as in the extrusion paths.
 // A plan without gradient_regions prints at its own flat height; it is wrapped as well when it follows a tilted pass, whose
 // peaks its travels have to clear.
 struct GCode::LocalZGradient
@@ -4310,6 +4310,8 @@ struct GCode::LocalZGradient
             bbox.offset(scale_(MASK_OVERLAP));
             m_bboxes.emplace_back(bbox);
             append(covered, region.area);
+            if (std::none_of(m_surfaces.begin(), m_surfaces.end(), [&s](const MixedGradient::PassSurface* other) { return *other == s; }))
+                m_surfaces.emplace_back(&s);
         }
         for (const ExPolygons& by_extruder : plan.painted_masks_by_extruder)
             append(masks, by_extruder);
@@ -4340,15 +4342,44 @@ struct GCode::LocalZGradient
         // Where different gradients meet, short pieces keep the step between them short.
         const double wanted = std::max(std::ceil(length * m_steepness / MAX_HEIGHT_STEP), m_uniform ? 1. : std::floor(length / MIXED_PIECE));
         const int    count  = std::max(1, int(std::min(wanted, std::floor(length / MIN_PIECE))));
-        for (int i = 0; i < count; ++i) {
-            const double t0 = double(i) / count, t1 = double(i + 1) / count, tm = 0.5 * (t0 + t1);
+        // The flow of the upper pass steps where a filament begins to fill the whole layer: a piece has to end exactly there.
+        std::vector<double> ends;
+        if (!m_lower) {
+            for (const MixedGradient::PassSurface* surface : m_surfaces) {
+                const size_t first = ends.size();
+                surface->append_upper_steps(from.x(), from.y(), from.x() + along.x(), from.y() + along.y(), ends);
+                if (!m_uniform)
+                    ends.erase(std::remove_if(ends.begin() + first, ends.end(), [&](double t) {
+                        const Vec2d p     = from + t * along;
+                        const auto* there = this->surface_at(Point::new_scale(p.x(), p.y()));
+                        return there == nullptr || !(*there == *surface);
+                    }), ends.end());
+            }
+            std::sort(ends.begin(), ends.end());
+        }
+        const std::vector<double> steps = ends;
+        for (int i = 1; i <= count; ++i) {
+            const double t = double(i) / count;
+            // no crumbs beside a step
+            if (i == count || std::none_of(steps.begin(), steps.end(), [&](double step) { return std::abs(step - t) * length < 0.5 * MIN_PIECE; }))
+                ends.emplace_back(t);
+        }
+        if (!steps.empty())
+            std::sort(ends.begin(), ends.end());
+        double t0 = 0.;
+        for (const double t1 : ends) {
+            if (t1 <= t0)
+                continue;
+            const double tm = 0.5 * (t0 + t1);
             const Vec2d  middle  = from + tm * along;
             const auto*  surface = this->surface_at(Point::new_scale(middle.x(), middle.y()));
             Piece        piece;
             piece.t           = t1;
             piece.z           = this->nozzle_z(surface, from + t1 * along);
-            piece.flow_height = (this->flow_height(surface, from + t0 * along) + 4. * this->flow_height(surface, middle) +
-                                 this->flow_height(surface, from + t1 * along)) / 6.;
+            // The mean of two points inside (Gauss) is exact for a slope and does not look at the ends, where a step may be.
+            const double off  = 0.288675134594813 * (t1 - t0);
+            piece.flow_height = 0.5 * (this->flow_height(surface, from + (tm - off) * along) + this->flow_height(surface, from + (tm + off) * along));
+            t0                = t1;
             // the gradient is flat at its ends: no need to split there
             if (!pieces.empty() && std::abs(pieces.back().z - piece.z) < 1e-5 && std::abs(pieces.back().flow_height - piece.flow_height) < 1e-5)
                 pieces.back().t = t1;
@@ -4397,6 +4428,14 @@ struct GCode::LocalZGradient
         return info;
     }
 
+    // Highest nozzle Z on the first `distance` mm of a path.
+    double highest_z(Polyline path, double distance) const
+    {
+        if (const double excess = path.length() - scale_(distance); excess > 0.)
+            path.clip_end(excess);
+        return this->measure(path, 0., std::numeric_limits<double>::max()).wipe_z;
+    }
+
 private:
     const MixedGradient::PassSurface* surface_at(const Point& point) const
     {
@@ -4430,8 +4469,7 @@ private:
     {
         if (surface == nullptr)
             return m_plan.flow_height;
-        const double bottom = surface->bottom_height(p.x(), p.y());
-        return m_lower ? bottom : surface->height - bottom;
+        return m_lower ? surface->bottom_height(p.x(), p.y()) : surface->height - surface->upper_floor(p.x(), p.y());
     }
 
     const SubLayerPlan&      m_plan;
@@ -4441,6 +4479,7 @@ private:
     double                   m_steepness = 0.; // highest change of the pass height per mm
     bool                     m_uniform   = false; // one surface everywhere
     std::vector<BoundingBox> m_bboxes;
+    std::vector<const MixedGradient::PassSurface*> m_surfaces; // of all regions, each one once
 };
 
 static inline void append_clipped_path(const ExtrusionPath& src_path,

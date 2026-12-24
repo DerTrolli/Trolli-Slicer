@@ -4312,13 +4312,23 @@ static void add_gradient_passes(PrintObject                                     
         // Both passes of all gradients that lean against the bed. The height of the lower one follows the gradients from place
         // to place, around the middle of the layer.
         SubLayerPlan tilted_lower, tilted_upper;
+        // `area` is in one piece: then every pure strip has a split one next to it, or there is none at all.
         const auto add_tilted = [&](const MixedGradient::GradientCourse &course, const MixedGradient::PassLimits &tilted_limits, const ExPolygons &area) {
-            const MixedGradient::PassSurface surface(course, layer.slice_z, z_lo, layer.height, tilted_limits);
+            const double                     threshold = MixedGradient::layer_threshold(layer_id);
+            const MixedGradient::PassSurface surface(course, layer.slice_z, z_lo, layer.height, tilted_limits,
+                                                     tilted_limits.split ? MixedGradient::pure_share(layer.height, tilted_limits, threshold) : 0.);
             const auto [lo, hi] = gradient_range_of(area, surface.gx, surface.gy, surface.c);
+            std::vector<MixedGradient::Strip> strips = MixedGradient::cut_layer(course, lo - 0.01, hi + 0.01, layer.height, tilted_limits, threshold);
+            const bool any_split = std::any_of(strips.begin(), strips.end(), [](const MixedGradient::Strip &strip) { return !strip.cut.whole; });
             // everything that prints in the same way at once: with short repeats there are hundreds of strips
             std::vector<std::pair<MixedGradient::Cut, std::vector<std::pair<double, double>>>> cuts;
-            for (const MixedGradient::Strip &strip : MixedGradient::cut_layer(course, lo - 0.01, hi + 0.01, layer.height, tilted_limits,
-                                                                              MixedGradient::layer_threshold(layer_id))) {
+            for (MixedGradient::Strip &strip : strips) {
+                // The wall must not stop where its filament does not change. A pure strip whose filament is the lower one
+                // next door prints in two passes as well, both in this filament.
+                if (any_split && strip.cut.whole && MixedGradient::pure_strip_is_lower(course, strip)) {
+                    strip.cut.whole = false;
+                    strip.cut.lower = strip.cut.upper;
+                }
                 auto it = std::find_if(cuts.begin(), cuts.end(), [&strip](const auto &entry) {
                     return entry.first.whole == strip.cut.whole && entry.first.lower == strip.cut.lower && entry.first.upper == strip.cut.upper;
                 });
@@ -4327,12 +4337,13 @@ static void add_gradient_passes(PrintObject                                     
                 it->second.emplace_back(strip.from, strip.to);
             }
             ExPolygons split_area;
+            std::vector<std::pair<unsigned int, ExPolygons>> whole_parts;
             for (const auto &[cut, bands] : cuts) {
                 const ExPolygons part = clip_to_gradient_bands(area, surface.gx, surface.gy, surface.c, bands);
                 if (part.empty())
                     continue;
                 if (cut.whole) {
-                    add_pass(z_lo, layer.print_z, cut.upper, part);
+                    whole_parts.emplace_back(cut.upper, part);
                     continue;
                 }
                 for (SubLayerPlan *plan : {&tilted_lower, &tilted_upper})
@@ -4342,11 +4353,21 @@ static void add_gradient_passes(PrintObject                                     
                 append(tilted_upper.painted_masks_by_extruder[cut.upper - 1], part);
                 append(split_area, part);
             }
-            if (!split_area.empty()) {
-                split_area = union_ex(split_area);
-                tilted_lower.gradient_regions.push_back({split_area, surface});
-                tilted_upper.gradient_regions.push_back({std::move(split_area), surface});
+            if (split_area.empty()) {
+                for (const auto &[filament, part] : whole_parts)
+                    add_pass(z_lo, layer.print_z, filament, part);
+                return;
             }
+            split_area = union_ex(split_area);
+            tilted_lower.gradient_regions.push_back({split_area, surface});
+            // The other pure strips go on in the upper pass, which fills the whole layer there: PassSurface::upper_floor().
+            for (const auto &[filament, part] : whole_parts) {
+                append(tilted_upper.painted_masks_by_extruder[filament - 1], part);
+                append(split_area, part);
+            }
+            if (!whole_parts.empty())
+                split_area = union_ex(split_area);
+            tilted_upper.gradient_regions.push_back({std::move(split_area), surface});
         };
 
         // What is not split prints in one filament: the one of the line that has the largest area in this layer.
@@ -4377,7 +4398,8 @@ static void add_gradient_passes(PrintObject                                     
                 MixedGradient::PassLimits tilted_limits = limits;
                 if (MixedGradient::PassSurface(course, layer.slice_z, z_lo, layer.height, limits).steepness() > MixedGradient::MAX_PASS_SLOPE)
                     tilted_limits.split = false;
-                add_tilted(course, tilted_limits, area);
+                for (const ExPolygon &piece : area)
+                    add_tilted(course, tilted_limits, {piece});
                 ++tilted_layers;
                 continue;
             }
