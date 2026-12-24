@@ -4,7 +4,7 @@ Last updated 2026-12-24. The source now lives in this private repository.
 
 ## 1. Current state
 
-Installed: 0.3.3 (steps 1 to 4 of the gradient plan), sliced and measured, not printed; see `CHANGELOG.md`. The gradient brush of 0.2.0 is gone. Section 2 below is history: the plan that counts has five steps.
+Installed: 0.3.4 (steps 1 to 5 of the gradient plan), sliced and measured, not printed; see `CHANGELOG.md`. The gradient brush of 0.2.0 is gone. Section 2 below is history: the plan that counts has five steps.
 
 ### Gradient plan
 
@@ -12,7 +12,9 @@ Installed: 0.3.3 (steps 1 to 4 of the gradient plan), sliced and measured, not p
 - [ ] Step 2: circular gradients and a repeat length in mm (0.3.1: built, sliced and measured; look at the mixing window and the plate logo, then a print)
 - [ ] Step 3: the gradient turns with the model (checkbox) (0.3.2: built, sliced and measured; waits for a print)
 - [ ] Step 4: top and bottom faces, first tilted print (0.3.3: built, sliced and measured; waits for a print)
-- [ ] Step 5: every painted line with its own start and end
+- [ ] Step 5: every painted line with its own start and end (0.3.4: built, sliced and measured; waits for a print)
+- [ ] First print of a gradient. Then judge bottom faces with short repeats (up to 45 points off on the first layer, because a piece of line there is at least 3 mm long)
+- [ ] Wording in the paint tool: "turned with the model. It turns with the model."
 
 ### 0.2.0: still open
 

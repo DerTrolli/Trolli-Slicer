@@ -259,17 +259,26 @@ def check(args):
 
 
 def stripes(expect, moves):
-    """every painted stripe on the front runs through all colours between its own ends; standing models only"""
+    """every painted stripe on the front runs through all colours between its own ends; standing models, tilted ones and models on their side"""
     x0, x1, y0, _, _ = expect["boxes"]["painted"]
     ok, scale = True, expect["zscale"]
-    left, front = (x0 + x1) / 2 - HALF, y0 + 2
+    axis, front = expect.get("axes", {}).get("painted"), y0 + 2
+    placed = []  # tool, millimetres across the front of the model, millimetres along the axis of the model, extruded
+    for tool, x, y, z, e in moves:
+        if y >= front + 0.4 or z <= expect["first_layer"]:
+            continue
+        if axis:  # (direction x, direction z, middle x, middle z, half the length); the model is turned around Y
+            dx, dz = x - axis[2], z - axis[3]
+            placed.append((tool, HALF + dx * axis[1] - dz * axis[0], dx * axis[0] + dz * axis[1] + axis[4], e))
+        else:
+            placed.append((tool, x - (x0 + x1) / 2 + HALF, z, e))
     for number, (c0, c1, r0, r1) in enumerate(STRIPES, 1):
         low, high = r0 * scale, r1 * scale
         if expect["stripes"] == "joined" and number == 2:
             low, high = STRIPES[0][2] * scale, STRIPES[0][3] * scale
         steps, target = defaultdict(lambda: defaultdict(float)), defaultdict(lambda: defaultdict(float))
-        for tool, x, y, z, e in moves:
-            if left + c0 + 1 <= x <= left + c1 - 1 and y < front + 0.4 and r0 * scale + 0.3 < z < r1 * scale - 0.3 and z > expect["first_layer"]:
+        for tool, across, z, e in placed:
+            if c0 + 1 <= across <= c1 - 1 and r0 * scale + 0.3 < z < r1 * scale - 0.3:
                 step = int((z - r0 * scale) // 2)
                 steps[step][tool + 1] += e
                 for filament, share in wanted(expect, z - low, high - low).items():
