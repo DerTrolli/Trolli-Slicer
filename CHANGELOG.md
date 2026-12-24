@@ -45,6 +45,16 @@ Security (four agents tried to break the program, others checked their findings;
 - Damaged project files with huge or false mix lists are cut to what the program itself can create.
 - No more contact with Bambu Lab at the start (error texts, printer list, plug-in, device number) and no log upload to Snapmaker.
 
+Tested (2026-12-24, build 4; built and tested, not printed yet)
+- 46 automatic tests. Eight projects sliced and replayed with a new G-code checker (`trolli/tools/tests/gcode/gcheck.cpp`), which compares every move with the plastic printed before it: no dips, no move through printed plastic, no cold or pulled-back printing. The six cubes: 182 dips with the original Snapmaker Orca 2.4.3, 97 with 0.3.7, 0 now. A model without gradients gives the same G-code as 0.3.8.
+- Ten upload cases against a simulated printer (broken, stalled, switched off, refused, cancelled, lost answer).
+- The whole program on a virtual screen with a copy of the owner's settings: hints for infill and for a bottom face, command question (refused: does not run, allowed: runs), adding, removing and deleting filaments and mixes, second starts, Home page, preferences, sending, Device tab.
+- Not tested: the real printer page in the Device tab, merging filaments with manual changes, "send all" twice in a row, an address that redirects.
+
+Known
+- About 9 % of the printed length in the gradient cubes is only 0.04 mm high (the limit of the original for mixed layers; the U1 profile says 0.08 mm at least). Whether thicker passes make cleaner walls needs a test print.
+- See-through values: Snapmaker's list says 8.8 for gray, its PDF 6.5. The list is used.
+
 ## 0.3.8 (Bambu Lab filaments, uploads that survive a weak Wi-Fi)
 
 New
