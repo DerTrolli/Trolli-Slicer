@@ -6,6 +6,13 @@ Last updated 2026-12-24. The source now lives in this private repository.
 
 Installed: 0.3.6 (fewer stops on visible walls, larger mixing window), sliced and measured, first print with it on 2026-12-24; see `CHANGELOG.md`. The gradient brush of 0.2.0 is gone. Section 2 below is history: the plan that counts has five steps.
 
+### 0.4.0 (branch `color-core`)
+
+- [ ] Solid color core (experimental), an idea of the owner: inside in one filament, faces keep as many colored layers as their TD needs. Then a test print: 1, 2, 3 walls and several top depths over white
+- [ ] Straight move over the tower after a tool change; two small fixes from OrcaSlicer (16056, 16113)
+- [ ] Mixing at top and bottom faces by stacking layers after their TD (transition depth). Start: Kromacut `autoPaintModel.ts` `calculateTransitionThickness` (AGPL-3.0)
+- [ ] Next from [the feature list](FEATURE-LIST-2026-12-24.md): retract after every outer wall, hidden seams in multi-color models, slower thin support branches
+
 ### Gradient plan
 
 - [ ] Step 1: one smooth gradient, bottom to top (built as 0.3.0; waits for the owner's test of the two cubes, then a first small print)
