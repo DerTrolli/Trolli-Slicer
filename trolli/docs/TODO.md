@@ -23,6 +23,17 @@ Installed: 0.3.6 (fewer stops on visible walls, larger mixing window), sliced an
   3. Then "Replace with STL", which today copies paint by triangle number even onto a different mesh
   - Tests: painted area per color before and after, thin painted lines, gradient lines keep their start and end, file size and time with 750,000 triangles
 
+### 1.0: other printers (wish of the owner, 2026-12-24; researched the same day, sources AGPL-3.0 except where noted)
+
+What is in here now are old OrcaSlicer profiles; "a profile exists" does not mean that it prints. The Vyper could not be sliced, and its start G-code pushed filament without waiting for the heat (fixed for 0.4.0, not printed yet).
+
+- [ ] Check of every profile: slice a test cube, look for extrusion before a temperature wait, unknown keys (they are dropped without a word today), missing `G92 E0`, presets hotter than the printer allows (Vyper: 260 C, manual). OrcaSlicer 2.5.4 has `orca_profile_tool.py` (`check`, `gcode-diff`) and a better validator to port
+- [ ] Show only what a printer can do: no gradients and mixing with one nozzle and `M600`, no U1 fans and tower rules elsewhere. Mark printers "tested" only after a real print
+- [ ] Refresh the single nozzle printers from OrcaSlicer 2.5.4 (Creality, Elegoo, Qidi, Prusa, Sovol, Flashforge, Anycubic). Best together with the move to Snapmaker Orca 2.5.0
+- [ ] Bambu Lab X1, P1, A1: new profiles keep their G-code in `include` templates, which this program does not know and drops silently. Then P2S, H2S, A2L. Two or more nozzles (H2D, H2C, X2D, H3C, P3C): code from OrcaSlicer 2.5.4 needed (nozzle grouping, extruder variants, 3mf data). There is no "X3" in either list. Printing over SD card or USB, no cloud, no network plug-in (not free, legal dispute in 2026)
+- [ ] Weekly read-only check of the original profiles: compare versions, import into a branch, validate, slice, compare start and end G-code; the owner approves every change
+- [ ] Before anything goes public: snapmaker-profiles has no licence file. Cura is LGPL-3.0, its definitions have another format and only serve for comparison
+
 ### Comparison with the original slicers (wish of the owner, 2026-12-24)
 
 Everything in the original slicers had a reason. Before one of our changes stays, know that reason and measure that it is not worse for it.
