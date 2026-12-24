@@ -219,6 +219,9 @@ struct SurfaceFillParams
 {
 	// Zero based extruder ID.
     unsigned int 	extruder = 0;
+    // Trolli Slicer: for top and bottom faces of a colour gradient its filament id, else 0. Such a face mixes its lines, so it
+    // must not become one with a face beside it that happens to print in the same filament.
+    unsigned int 	gradient = 0;
 	// Infill pattern, adjusted for the density etc.
     InfillPattern  	pattern = InfillPattern(0);
 
@@ -282,6 +285,7 @@ struct SurfaceFillParams
 		if (this->bridge_angle < rhs.bridge_angle) return false;
 
 		RETURN_COMPARE_NON_EQUAL(extruder);
+		RETURN_COMPARE_NON_EQUAL(gradient);
 		RETURN_COMPARE_NON_EQUAL_TYPED(unsigned, pattern);
 		RETURN_COMPARE_NON_EQUAL(spacing);
 		RETURN_COMPARE_NON_EQUAL(overlap);
@@ -311,6 +315,7 @@ struct SurfaceFillParams
 
 	bool operator==(const SurfaceFillParams &rhs) const {
 		return  this->extruder 			== rhs.extruder 		&&
+				this->gradient 			== rhs.gradient 		&&
 				this->pattern 			== rhs.pattern 			&&
 				this->spacing 			== rhs.spacing 			&&
 				this->overlap 			== rhs.overlap 			&&
@@ -847,6 +852,9 @@ std::vector<SurfaceFill> group_fills(const Layer &layer, LockRegionParam &lock_p
 		        bool     is_bridge 	    = layer.id() > 0 && surface.is_bridge();
                 const unsigned int effective_extruder = layerm.extruder(extrusion_role);
 		        params.extruder 	 = effective_extruder;
+                const PrintObject::GradientCourses &gradient_courses = layer.object()->gradient_courses();
+                const unsigned int own_filament = (unsigned int) std::max(0, region_config.solid_infill_filament.value);
+                params.gradient = surface.is_solid() && surface.is_external() && !is_bridge && gradient_courses.count(own_filament) > 0 ? own_filament : 0;
 		        params.pattern 		 = region_config.sparse_infill_pattern.value;
 		        params.density       = float(region_config.sparse_infill_density);
                 params.lateral_lattice_angle_1 = region_config.lateral_lattice_angle_1;
@@ -1216,6 +1224,8 @@ static ExtrusionEntitiesPtr split_gradient_face(const ExtrusionEntityCollection 
             return std::lround((d.x() * a.y() - d.y() * a.x()) / spacing);
         };
         unsigned int filament = 0;
+        double       since    = 0.; // mm of short stretches since the filament was chosen: curves are nothing else
+        long         choices  = 0;
         Polyline     line;
         const auto   flush = [&]() {
             if (line.points.size() > 1)
@@ -1226,11 +1236,15 @@ static ExtrusionEntitiesPtr split_gradient_face(const ExtrusionEntityCollection 
             const Vec2d a = unscale(points[i - 1]), b = unscale(points[i]);
             const std::optional<long> number = line_of(a, b);
             std::vector<MixedGradient::LinePiece> pieces;
-            if (!number && filament > 0 && points.size() > 2)
+            since = number ? 0. : since + (b - a).norm();
+            const bool choose = !number && since > 3.;
+            if (choose)
+                since = 0.;
+            if (!number && !choose && filament > 0 && points.size() > 2)
                 pieces.push_back({1., filament});
             else
                 pieces = MixedGradient::cut_line(course, s_at(a), s_at(b), (b - a).norm(),
-                                                 number ? MixedGradient::line_threshold(*number) : threshold, shortest);
+                                                 number ? MixedGradient::line_threshold(*number) : choose ? MixedGradient::line_threshold(++choices) : threshold, shortest);
             for (const MixedGradient::LinePiece &piece : pieces) {
                 if (piece.filament != filament) {
                     const Point here = line.points.empty() ? points[i - 1] : line.points.back();

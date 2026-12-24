@@ -4371,7 +4371,7 @@ static void add_gradient_passes(PrintObject                                     
             const MixedGradient::Cut cut = MixedGradient::cut_at(course, course.s_at(0., 0., layer.slice_z), layer.height, limits,
                                                                  MixedGradient::layer_threshold(layer_id));
             const unsigned int       main_filament = cut.main_filament();
-            if (main_filament == 0 || main_filament > num_physical)
+            if (std::any_of(course.stops.begin(), course.stops.end(), [num_physical](unsigned int id) { return id == 0 || id > num_physical; }))
                 continue;
             whole_layer_filaments[filament_ids[i]].emplace_back(layer.print_z, main_filament);
             printed_courses.emplace(filament_ids[i], course);
