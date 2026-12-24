@@ -415,17 +415,21 @@ static void merge_solid_parts_inside_object(ModelObjectPtrs& objects)
 {
     for (ModelObject* mo : objects) {
         TriangleMesh mesh;
+        std::string  gradient_anchors; // Trolli Slicer: the merged part keeps the gradient direction of the first one that has any
         // Merge all SolidPart but not Connectors
         for (const ModelVolume* mv : mo->volumes) {
             if (mv->is_model_part() && !mv->is_cut_connector()) {
                 TriangleMesh m = mv->mesh();
                 m.transform(mv->get_matrix());
                 mesh.merge(m);
+                if (gradient_anchors.empty())
+                    gradient_anchors = transformed_gradient_anchors(mv->mmu_segmentation_facets.gradient_anchors(), mv->get_matrix().linear());
             }
         }
         if (!mesh.empty()) {
             ModelVolume* new_volume = mo->add_volume(mesh);
             new_volume->name = mo->name;
+            new_volume->mmu_segmentation_facets.set_gradient_anchors(gradient_anchors);
             // Delete all merged SolidPart but not Connectors
             for (int i = int(mo->volumes.size()) - 2; i >= 0; --i) {
                 const ModelVolume* mv = mo->volumes[i];

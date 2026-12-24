@@ -239,6 +239,8 @@ static std::vector<LocalZWipeTowerToolchange> collect_local_z_wipe_tower_toolcha
                 if (!mixed_raw_masks.empty()) {
                     ExPolygons compensated_mixed =
                         local_z_compensate_masks_for_wipe_tower(mixed_raw_masks, local_z_perimeter_mask_expand, true);
+                    if (extruder_id < plan.neighbours_by_extruder.size() && !plan.neighbours_by_extruder[extruder_id].empty())
+                        compensated_mixed = diff_ex(compensated_mixed, plan.neighbours_by_extruder[extruder_id]);
                     if (local_z_whole_objects_enabled && !fixed_compensated_guard.empty())
                         compensated_mixed = diff_ex(compensated_mixed, fixed_compensated_guard);
                     if (!compensated_mixed.empty())

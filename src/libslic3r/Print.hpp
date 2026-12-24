@@ -96,6 +96,9 @@ struct SubLayerPlan
     std::vector<ExPolygons> painted_masks_by_extruder;
     std::vector<ExPolygons> fixed_painted_masks_by_extruder;
     ExPolygons              base_masks;
+    // Trolli Slicer: by filament, the other gradient colours of this layer. Masks are grown a little before the paths are
+    // cut to them, but not into these: that strip would be printed twice. Empty if there is only one area.
+    std::vector<ExPolygons> neighbours_by_extruder;
     std::vector<LocalZGradientRegion> gradient_regions; // empty unless the pass height varies
     bool                              gradient_lower { false }; // then: the pass that prints first, up to the changing height
 };
