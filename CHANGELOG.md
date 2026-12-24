@@ -4,7 +4,7 @@ Trolli Slicer is a personal fork of Snapmaker Orca 2.4.3 (AGPL-3.0), which is a 
 
 ## How versions work
 
-`MAJOR.MINOR.PATCH`, shown on the splash screen, in the About box and in the update check (`TROLLI_VERSION` in `src/common_func/common_func.hpp` and `version.inc`).
+`MAJOR.MINOR.PATCH`, shown on the splash screen, in the About box and in the update check (`TROLLI_VERSION` in `src/slic3r/GUI/TrolliVersion.hpp` and `version.inc`).
 
 - **PATCH** goes up with every build we make (bug fixes, small changes). Every build gets an entry below, even a tiny one.
 - **MINOR** goes up when a bigger set of features lands (for example the gradient rework).
@@ -24,6 +24,7 @@ Reported with photos of printed cubes: the bottoms had the wrong colours (orange
 - The solid layers behind a top or bottom face now mix their lines like the face itself. Before, each of them was printed in one filament, and it shone through the thin, see-through face. The layers of a stack do not repeat each other's lines.
 - The infill follows the gradient along its lines, and changes from layer to layer in the share of the mix. Before, it printed in the one filament that dominated at that height, up to a third of a cube in one colour.
 - A filament with a share below 12 % is left out inside, so that no single line of it shows behind a nearly pure face.
+- The splash screen, the About box and the update check show the right version again (they said 0.3.4 since 0.3.5).
 - Bridges inside stay in one filament. The walls of the first layer do too, so a bottom face keeps a rim in one colour.
 
 ## 0.3.6 (built, sliced, measured and installed 2026-12-24; fewer bulges at colour changes, larger mixing window)

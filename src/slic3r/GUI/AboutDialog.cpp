@@ -11,6 +11,8 @@
 
 #include <wx/clipbrd.h>
 
+#include "TrolliVersion.hpp" // after all others
+
 namespace Slic3r {
 namespace GUI {
 

@@ -188,6 +188,8 @@ typedef BOOL (WINAPI *LPFN_ISWOW64PROCESS2)(
 #define RELEASE_TYPE_ALPHA "alpha"
 
 
+#include "TrolliVersion.hpp" // after all others
+
 using namespace std::literals;
 namespace pt = boost::property_tree;
 
