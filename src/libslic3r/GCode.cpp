@@ -6905,6 +6905,8 @@ LayerResult GCode::process_layer(const Print& print,
             m_last_obj_copy = this_object_copy;
             this->set_origin(unscale(offset));
 
+            // the speed on overhangs looks at the layer below of this object, not of the one that printed last
+            m_extrusion_quality_estimator.set_current_object(&instance_to_print.print_object);
             set_object_start_label(instance_to_print);
             for (ObjectByExtruder::Island& island : instance_to_print.object_by_extruder.islands) {
                 this->extrude_perimeters(gcode, print, island.by_region, first_layer, false);
@@ -9837,6 +9839,8 @@ std::string GCode::set_extruder(unsigned int extruder_id, double print_z, bool b
     // BBS: insert skip object label before change filament while by object
     if (by_object)
         m_writer.add_object_change_labels(gcode);
+    else // Trolli Slicer: the printer must not skip parts of the tool change because the last object was cancelled
+        m_writer.add_object_end_labels(gcode);
 
     if (m_writer.extruder() != nullptr) {
         // Process the custom filament_end_gcode. set_extruder() is only called if there is no wipe tower

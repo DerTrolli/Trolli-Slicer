@@ -584,6 +584,9 @@ std::vector<unsigned int> ToolOrdering::generate_first_layer_tool_order(const Pr
 
         for (auto layerm : target_layer->regions()) {
             int extruder_id = layerm->region().config().option("wall_filament")->getInt();
+            // Trolli Slicer: a mix or a gradient prints this layer in one of its filaments. A raft below takes its filament from here.
+            extruder_id = int(resolve_mixed(unsigned(extruder_id), int(std::find((*object).layers().begin(), (*object).layers().end(), target_layer) - (*object).layers().begin()),
+                                            float(target_layer->print_z), float(target_layer->height), object));
             
             for (auto expoly : layerm->raw_slices) {
                 const double nozzle_diameter = print.config().nozzle_diameter.get_at(0);
@@ -648,6 +651,9 @@ std::vector<unsigned int> ToolOrdering::generate_first_layer_tool_order(const Pr
 
     for (auto layerm : target_layer->regions()) {
         int extruder_id = layerm->region().config().option("wall_filament")->getInt();
+        // Trolli Slicer: a mix or a gradient prints this layer in one of its filaments. A raft below takes its filament from here.
+        extruder_id = int(resolve_mixed(unsigned(extruder_id), int(std::find(object.layers().begin(), object.layers().end(), target_layer) - object.layers().begin()),
+                                        float(target_layer->print_z), float(target_layer->height), &object));
         for (auto expoly : layerm->raw_slices) {
             const double nozzle_diameter = object.print()->config().nozzle_diameter.get_at(0);
             const coordf_t line_width = object.config().get_abs_value("line_width", nozzle_diameter);

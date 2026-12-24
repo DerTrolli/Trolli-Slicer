@@ -28,6 +28,7 @@ New
 Fixed
 - After a change on the prime tower the nozzle went straight down to the height of a thin gradient pass, up to 0.16 mm into the fresh tower, and could take plastic along to the model (89 of 806 changes in the six cubes). It now lifts, travels and goes down at the start of the line.
 - Fewer color changes in gradients: each filament was primed twice per layer more than needed, for the lower walls, the upper walls and the infill. The upper walls now print together with the infill of the same filament.
+- A raft under an object in a mixed color or a gradient no longer crashes the slicer (the original has the same fault).
 - Cancelling a single object at the printer also stops the walls of its gradients. They had no object mark before.
 - Strings in the infill of gradients: since 0.3.7 the infill is made of short pieces of the different filaments, and the nozzle jumped between them without pulling the filament back (about 6,300 times over more than 3 mm in the six cubes, 240 in the original slicer). It now pulls back for every jump over 3 mm.
 - The see-through values are also found for the colour codes the printer reads from the spools (cyan #08ABFB, magenta #D93B90, yellow #F9ED3D), which differ a little from Snapmaker's list.
