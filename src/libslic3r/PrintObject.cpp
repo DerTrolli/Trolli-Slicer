@@ -1,5 +1,6 @@
 #include "Exception.hpp"
 #include "AABBTreeLines.hpp"
+#include "ColorCore.hpp"
 #include "Print.hpp"
 #include "BoundingBox.hpp"
 #include "ClipperUtils.hpp"
@@ -464,6 +465,9 @@ void PrintObject::prepare_infill()
     this->discover_horizontal_shells();
     m_print->throw_if_canceled();
 
+    // Trolli Slicer: close the bodies inside at the top and bottom.
+    ColorCore::close(*this, [this]() { m_print->throw_if_canceled(); });
+
 #ifdef SLIC3R_DEBUG_SLICE_PROCESSING
     for (size_t region_id = 0; region_id < this->num_printing_regions(); ++ region_id) {
         for (const Layer *layer : m_layers) {
@@ -898,8 +902,20 @@ bool PrintObject::invalidate_state_by_config_options(
 
     std::vector<PrintObjectStep> steps;
     bool invalidated = false;
+    // Trolli Slicer: a body inside takes its place from the slices. That depends on its own settings and on the walls around it.
+    for (const t_config_option_key &opt_key : opt_keys)
+        if (boost::starts_with(opt_key, "color_core") ||
+            ((opt_key == "wall_loops" || opt_key == "line_width" || opt_key == "inner_wall_line_width" || opt_key == "outer_wall_line_width" ||
+              opt_key == "wall_filament" || opt_key == "solid_infill_filament") && m_shared_regions != nullptr &&
+             std::any_of(m_shared_regions->all_regions.begin(), m_shared_regions->all_regions.end(),
+                         [](const std::unique_ptr<PrintRegion> &region) { return region->config().color_core.value; }))) {
+            steps.emplace_back(posSlice);
+            break;
+        }
     for (const t_config_option_key &opt_key : opt_keys) {
-        if (   opt_key == "brim_width"
+        if (boost::starts_with(opt_key, "color_core")) {
+            // see above
+        } else if (   opt_key == "brim_width"
             || opt_key == "brim_object_gap"
             || opt_key == "brim_type"
             || opt_key == "brim_ears_max_angle"
@@ -1118,9 +1134,6 @@ bool PrintObject::invalidate_state_by_config_options(
             || opt_key == "bottom_shell_thickness"
             || opt_key == "top_shell_thickness"
             || opt_key == "minimum_sparse_infill_area"
-            || opt_key == "color_core"
-            || opt_key == "color_core_filament"
-            || opt_key == "color_core_layers"
             || opt_key == "sparse_infill_filament"
             || opt_key == "solid_infill_filament"
             || opt_key == "sparse_infill_line_width"

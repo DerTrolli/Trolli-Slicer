@@ -1622,7 +1622,7 @@ StringObjectException Print::validate(StringObjectException *warning, Polygons* 
         for (size_t i = 0; i < object->num_printing_regions(); ++i)
             if (const PrintRegionConfig &config = object->printing_region(i).config();
                 config.color_core.value && (config.color_core_filament.value < 1 || config.color_core_filament.value > int(m_config.filament_diameter.size())))
-                return { L("The core needs a real filament, not a mixed one."), object, "color_core_filament" };
+                return { L("The body inside needs a real filament, not a mixed one."), object, "color_core_filament" };
 
     if (m_config.print_sequence == PrintSequence::ByObject) {
         if (m_config.timelapse_type == TimelapseType::tlSmooth)

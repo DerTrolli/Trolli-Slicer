@@ -1,6 +1,7 @@
 #include "FilamentTd.hpp"
 #include "MixedFilament.hpp"
 #include "Model.hpp"
+#include "ColorCore.hpp"
 #include "Print.hpp"
 
 #include <boost/log/trivial.hpp>
@@ -742,6 +743,13 @@ void print_region_ref_inc(PrintRegion &r) { ++ r.m_ref_cnt; }
 void print_region_ref_reset(PrintRegion &r) { r.m_ref_cnt = 0; }
 int  print_region_ref_cnt(const PrintRegion &r) { return r.m_ref_cnt; }
 
+// Trolli Slicer: is there a closed body in this part? Modifiers have a region of their own for each part they change.
+static bool has_core_region(const PrintObjectRegions::VolumeRegion &region)
+{
+    return region.region != nullptr && (region.model_volume->is_model_part() || region.model_volume->is_modifier()) &&
+           region.region->config().color_core.value;
+}
+
 // Verify whether the PrintRegions of a PrintObject are still valid, possibly after updating the region configs.
 // Before region configs are updated, callback_invalidate() is called to possibly stop background processing.
 // Returns false if this object needs to be resliced because regions were merged or split.
@@ -871,6 +879,31 @@ bool verify_update_print_object_regions(
         }
     }
 
+    // Trolli Slicer: verify and / or update the closed bodies inside.
+    for (const PrintObjectRegions::LayerRangeRegions &layer_range : print_object_regions.layer_ranges) {
+        auto it_core = layer_range.core_regions.begin();
+        for (int parent_region_id = 0; parent_region_id < int(layer_range.volume_regions.size()); ++ parent_region_id) {
+            const PrintObjectRegions::VolumeRegion &parent_region = layer_range.volume_regions[parent_region_id];
+            if (! has_core_region(parent_region))
+                continue;
+            if (it_core == layer_range.core_regions.end() || it_core->parent != parent_region_id)
+                return false;
+            PrintRegion       &region = *(it_core ++)->region;
+            PrintRegionConfig  cfg    = ColorCore::body_config(parent_region.region->config());
+            if (cfg != region.config()) {
+                if (print_region_ref_cnt(region) != 0)
+                    // Region is referenced multiple times, thus the region is being split. We need to reslice.
+                    return false;
+                t_config_option_keys diff = region.config().diff(cfg);
+                callback_invalidate(region.config(), cfg, diff);
+                region.config_apply_only(cfg, diff, false);
+            }
+            print_region_ref_inc(region);
+        }
+        if (it_core != layer_range.core_regions.end())
+            return false;
+    }
+
     // Lastly verify, whether some regions were not merged.
     {
         std::vector<const PrintRegion*> regions;
@@ -998,6 +1031,7 @@ static PrintObjectRegions* generate_print_object_regions(
             r.volume_regions.clear();
             r.painted_regions.clear();
             r.fuzzy_skin_painted_regions.clear();
+            r.core_regions.clear();
         }
     } else {
         out->trafo_bboxes = trafo;
@@ -1129,6 +1163,12 @@ static PrintObjectRegions* generate_print_object_regions(
             });
         }
     }
+
+    // Trolli Slicer: the closed bodies inside
+    for (PrintObjectRegions::LayerRangeRegions &layer_range : layer_ranges_regions)
+        for (int parent_region_id = 0; parent_region_id < int(layer_range.volume_regions.size()); ++ parent_region_id)
+            if (const PrintObjectRegions::VolumeRegion &parent_region = layer_range.volume_regions[parent_region_id]; has_core_region(parent_region))
+                layer_range.core_regions.push_back({ parent_region_id, get_create_region(ColorCore::body_config(parent_region.region->config())) });
 
     return out.release();
 }
@@ -1481,7 +1521,7 @@ Print::ApplyStatus Print::apply(const Model &model, DynamicPrintConfig new_full_
         for (PrintObject *object : m_objects)
             for (size_t i = 0; i < object->num_printing_regions(); ++i)
                 if (object->printing_region(i).config().color_core.value) {
-                    update_apply_status(object->invalidate_step(posInfill));
+                    update_apply_status(object->invalidate_step(posSlice));
                     break;
                 }
         m_transmission_distances = std::move(all_distances);

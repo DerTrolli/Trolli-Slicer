@@ -4,6 +4,7 @@
 #include "PrintConfig.hpp"
 #include "libslic3r.h"
 #include "I18N.hpp"
+#include "ColorCore.hpp"
 #include "GCode.hpp"
 #include "LocalZOrderOptimizer.hpp"
 #include "Exception.hpp"
@@ -6383,11 +6384,12 @@ LayerResult GCode::process_layer(const Print& print,
                             continue;
 
                         const ExtrusionEntityCollection* filtered_extrusions = extrusions;
-                        const bool local_z_entity_enabled =
+                        // Trolli Slicer: the thin passes of the colors around it do not cut the body inside.
+                        const bool local_z_entity_enabled = !ColorCore::is_body(region.config()) && (
                             entity_type == ObjectByExtruder::Island::Region::PERIMETERS ||
                             (local_z_infill_enabled && entity_type == ObjectByExtruder::Island::Region::INFILL &&
                              extrusions->filament_override == 0 &&
-                             (local_z_ctx == nullptr || !local_z_ctx->has_gradient || !local_z_ctx->infill_masks_union_for_base_exclude.empty()));
+                             (local_z_ctx == nullptr || !local_z_ctx->has_gradient || !local_z_ctx->infill_masks_union_for_base_exclude.empty())));
                         const bool local_z_infill_beside_gradient =
                             entity_type == ObjectByExtruder::Island::Region::INFILL && local_z_ctx != nullptr && local_z_ctx->has_gradient;
                         if (local_z_entity_enabled && local_z_ctx != nullptr && !local_z_ctx->mixed_masks_union.empty()) {

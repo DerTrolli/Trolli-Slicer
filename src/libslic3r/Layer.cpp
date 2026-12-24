@@ -1,3 +1,4 @@
+#include "ColorCore.hpp"
 #include "Layer.hpp"
 #include "ClipperUtils.hpp"
 #include "Print.hpp"
@@ -46,6 +47,40 @@ SliceMergeKey slice_merge_key(const Surface &surface)
         surface.bridge_angle,
         surface.extra_perimeters
     };
+}
+
+// Trolli Slicer: the bodies (see ColorCore.hpp) that lie entirely in these slices. The walls around such a body are made as if the
+// body was not there: loops from the outside, without another outer wall on the body.
+ExPolygons bodies_inside(const LayerRegionPtrs &regions, const Surfaces &slices, float line)
+{
+    ExPolygons out;
+    for (const LayerRegion *region : regions)
+        if (ColorCore::is_body(region->region().config()))
+            for (const Surface &body : region->slices.surfaces) {
+                const ExPolygons rim = diff_ex(offset_ex(body.expolygon, 0.5f * line), to_expolygons(Surfaces{body}));
+                if (area(diff_ex(rim, slices)) < 0.01 * area(rim))
+                    out.emplace_back(body.expolygon);
+            }
+    return out;
+}
+
+// Trolli Slicer: nobody sees the walls of a body.
+void make_inner_walls(ExtrusionEntityCollection &walls)
+{
+    const auto change = [](ExtrusionPaths &paths) {
+        for (ExtrusionPath &path : paths)
+            if (path.role() == erExternalPerimeter)
+                path.set_extrusion_role(erPerimeter);
+    };
+    for (ExtrusionEntity *entity : walls.entities)
+        if (auto *collection = dynamic_cast<ExtrusionEntityCollection*>(entity))
+            make_inner_walls(*collection);
+        else if (auto *loop = dynamic_cast<ExtrusionLoop*>(entity))
+            change(loop->paths);
+        else if (auto *multi = dynamic_cast<ExtrusionMultiPath*>(entity))
+            change(multi->paths);
+        else if (auto *path = dynamic_cast<ExtrusionPath*>(entity); path != nullptr && path->role() == erExternalPerimeter)
+            path->set_extrusion_role(erPerimeter);
 }
 
 } // namespace
@@ -245,7 +280,8 @@ void Layer::make_perimeters()
 	            if (! (*it)->slices.empty()) {
 		            LayerRegion* other_layerm = *it;
 		            const PrintRegion &other_region = other_layerm->region();
-                    if (is_perimeter_compatible(this_region, other_region))
+                    if (ColorCore::is_body(this_region.config()) == ColorCore::is_body(other_region.config()) &&
+                        is_perimeter_compatible(this_region, other_region))
 		            {
 			 			other_layerm->perimeters.clear();
 			 			other_layerm->fills.clear();
@@ -255,7 +291,15 @@ void Layer::make_perimeters()
 		            }
 		        }
 	        
-	        if (layerms.size() == 1) {  // optimization
+	        ExPolygons bodies;
+	        if (this_region.config().color_core.value) {
+	            Surfaces slices;
+	            for (const LayerRegion *l : layerms)
+	                append(slices, l->slices.surfaces);
+	            bodies = bodies_inside(m_regions, slices, float((*layerm)->flow(frPerimeter).scaled_width()));
+	        }
+
+	        if (layerms.size() == 1 && bodies.empty()) {  // optimization
 	            (*layerm)->fill_surfaces.surfaces.clear();
                 (*layerm)->make_perimeters((*layerm)->slices, {*layerm}, &(*layerm)->fill_surfaces, &(*layerm)->fill_no_overlap_expolygons);
 	            (*layerm)->fill_expolygons = to_expolygons((*layerm)->fill_surfaces.surfaces);
@@ -271,6 +315,18 @@ void Layer::make_perimeters()
 	                        slices[slice_merge_key(surface)].emplace_back(surface);
 	                    if (layerm->region().config().sparse_infill_density > layerm_config->region().config().sparse_infill_density)
 	                    	layerm_config = layerm;
+	                }
+	                if (!bodies.empty()) {
+	                    Surface surface = slices.begin()->second.front();
+	                    for (ExPolygon &body : bodies) {
+	                        surface.expolygon = std::move(body);
+	                        slices.begin()->second.emplace_back(surface);
+	                    }
+	                    for (LayerRegion *layerm : layerms) {
+	                        layerm->fill_surfaces.clear();
+	                        layerm->fill_expolygons.clear();
+	                        layerm->fill_no_overlap_expolygons.clear();
+	                    }
 	                }
 	                // merge the surfaces assigned to each group
 	                for (auto &entry : slices)
@@ -288,6 +344,14 @@ void Layer::make_perimeters()
 	                for (LayerRegionPtrs::iterator l = layerms.begin(); l != layerms.end(); ++l) {
 	                    // Separate the fill surfaces.
                         SurfaceCollection split_fill_surfaces = split_fill_surfaces_by_region(fill_surfaces, (*l)->slices);
+	                    if (!bodies.empty()) {
+	                        // The infill reaches a little into the walls. Beside a body only that rim of it is left.
+	                        const float narrow = 0.25f * float((*l)->flow(frPerimeter).scaled_width());
+	                        Surfaces    wide;
+	                        for (const Surface &surface : split_fill_surfaces.surfaces)
+	                            surfaces_append(wide, opening_ex(ExPolygons{surface.expolygon}, narrow), surface);
+	                        split_fill_surfaces.surfaces = std::move(wide);
+	                    }
 	                    (*l)->fill_expolygons = to_expolygons(split_fill_surfaces.surfaces);
 	                    (*l)->fill_surfaces = std::move(split_fill_surfaces);
                         //BBS: Separate fill_no_overlap
@@ -295,6 +359,9 @@ void Layer::make_perimeters()
 	                }
 	            }
 	        }
+	        if (ColorCore::is_body(this_region.config()))
+	            for (LayerRegion *l : layerms)
+	                make_inner_walls(l->perimeters);
 	    }
     BOOST_LOG_TRIVIAL(trace) << "Generating perimeters for layer " << this->id() << " - Done";
 }

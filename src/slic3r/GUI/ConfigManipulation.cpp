@@ -830,7 +830,7 @@ void ConfigManipulation::toggle_print_fff_options(DynamicPrintConfig *config, co
 
     for (auto el : {"wall_filament", "sparse_infill_filament", "solid_infill_filament", "wipe_tower_filament"})
         toggle_line(el, !bSEMM);
-    for (auto el : {"color_core_filament", "color_core_layers"})
+    for (auto el : {"color_core_filament", "color_core_walls", "color_core_shell_layers", "color_core_layers", "color_core_infill"})
         toggle_line(el, config->opt_bool("color_core"));
 
     std::string printer_model = wxGetApp().preset_bundle->printers.get_edited_preset().config.opt_string("printer_model");

@@ -4,6 +4,7 @@
 #include "Layer.hpp"
 #include "MixedFilament.hpp"
 #include "Model.hpp"
+#include "ColorCore.hpp"
 #include "Print.hpp"
 
 #include <limits>
@@ -84,6 +85,8 @@ std::vector<Look> show_through_hints(const Print &print, const std::vector<Plast
         for (size_t region_id = 0; region_id < object->num_printing_regions(); ++region_id) {
             const PrintRegion       &region = object->printing_region(region_id);
             const PrintRegionConfig &config = region.config();
+            if (ColorCore::is_body(config))
+                continue; // the colors of the model lie around it
 
             // infill behind the walls
             const std::vector<unsigned int> walls = filaments_of(config.wall_filament.value);

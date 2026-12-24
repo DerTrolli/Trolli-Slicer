@@ -1127,10 +1127,13 @@ PRINT_CONFIG_CLASS_DEFINE(
     ((ConfigOptionBool, alternate_extra_wall))
     ((ConfigOptionFloat, minimum_sparse_infill_area))
     ((ConfigOptionInt, solid_infill_filament))
-    // Trolli Slicer: the inside in one filament of its own, see active_color_core()
+    // Trolli Slicer: a closed body in one filament inside, see ColorCore.hpp
     ((ConfigOptionBool, color_core))
     ((ConfigOptionInt, color_core_filament))
     ((ConfigOptionInt, color_core_layers))
+    ((ConfigOptionInt, color_core_walls))
+    ((ConfigOptionInt, color_core_shell_layers))
+    ((ConfigOptionBool, color_core_infill))
     ((ConfigOptionFloatOrPercent, internal_solid_infill_line_width))
     ((ConfigOptionFloats, internal_solid_infill_speed))
     // Detect thin walls.

@@ -8,9 +8,7 @@
 #include "../ClipperUtils.hpp"
 #include "../Geometry.hpp"
 #include "../Layer.hpp"
-#include "../MixedFilament.hpp"
 #include "../Print.hpp"
-#include "../ShowThrough.hpp"
 #include "../PrintConfig.hpp"
 #include "../Surface.hpp"
 
@@ -225,59 +223,6 @@ static unsigned int infill_filament_of(const PrintRegionConfig &config, Extrusio
     return (unsigned int) std::max(0, sparse ? config.sparse_infill_filament.value : config.solid_infill_filament.value);
 }
 
-// Trolli Slicer: the filament of the color core (1 based), 0 without one.
-static unsigned int core_filament_of(const Layer &layer, const PrintRegionConfig &config)
-{
-    const int core = config.color_core.value ? config.color_core_filament.value : 0;
-    return core >= 1 && core <= int(layer.object()->print()->config().filament_diameter.size()) ? unsigned(core) : 0;
-}
-
-// Trolli Slicer: the part of a layer that lies so close under a top face, or over a bottom face, of the same region that its color
-// still counts. Everything else inside may be the core. The model's solid layers have to be thick enough for it.
-static ExPolygons colored_under_faces(const Layer &layer, size_t region_id)
-{
-    const PrintObject       &object = *layer.object();
-    const PrintRegionConfig &config = layer.regions()[region_id]->region().config();
-    const int                wanted = config.color_core_layers.value;
-    // The core is hidden when a tenth of it is left. Seen from the front that is about a tenth of the transmission distance.
-    double depth = 0.;
-    if (wanted == 0) {
-        const std::vector<double> &tds          = object.print()->transmission_distances();
-        const size_t               num_physical = tds.size();
-        const int                  id           = config.solid_infill_filament.value;
-        std::vector<unsigned int>  filaments;
-        if (id >= 1 && size_t(id) <= num_physical)
-            filaments = {unsigned(id)};
-        else if (const MixedFilament *row = object.print()->mixed_filament_manager().mixed_filament_from_id(unsigned(std::max(0, id)), num_physical)) {
-            filaments = gradient_stop_ids(*row, num_physical);
-            if (filaments.empty())
-                filaments = {row->component_a, row->component_b};
-        }
-        for (const unsigned int filament : filaments)
-            if (filament >= 1 && filament <= num_physical)
-                depth = std::max(depth, ShowThrough::FRONT_SCALE * tds[filament - 1]);
-        depth = depth > 0. ? std::clamp(depth, 0.2, 1.2) : 0.6;
-    }
-    ExPolygons out;
-    // The layers of the object, which leave out a raft. Empty layers in between do not matter.
-    const auto  &layers = object.layers();
-    const size_t here   = size_t(std::lower_bound(layers.begin(), layers.end(), &layer, [](const Layer *a, const Layer *b) { return a->print_z < b->print_z; }) - layers.begin());
-    for (const bool up : {true, false}) {
-        double above = 0.; // mm of color between this layer and the outside
-        for (size_t k = 1; up ? here + k < layers.size() : k <= here; ++k) {
-            const Layer *other = layers[up ? here + k : here - k];
-            above += other->height;
-            // `k` layers of color lie over this one. Is that enough?
-            if (wanted > 0 ? int(k) >= wanted : above > depth - EPSILON)
-                break;
-            const SurfaceCollection &slices = other->regions()[region_id]->slices;
-            append(out, to_expolygons(up ? slices.filter_by_type(stTop) : slices.filter_by_types({stBottom, stBottomBridge})));
-        }
-    }
-    // without the narrow rims of slopes, which lie on the walls
-    return out.empty() ? out : opening_ex(union_ex(out), float(scale_(0.4)));
-}
-
 struct SurfaceFillParams
 {
 	// Zero based extruder ID.
@@ -285,8 +230,6 @@ struct SurfaceFillParams
     // Trolli Slicer: for the infill of a colour gradient, except bridges, its filament id, else 0. Such an infill mixes its lines,
     // so it must not become one with an infill beside it that happens to print in the same filament.
     unsigned int 	gradient = 0;
-    // Trolli Slicer: the filament id of the color core if this is a part of it, else 0
-    unsigned int 	core = 0;
 	// Infill pattern, adjusted for the density etc.
     InfillPattern  	pattern = InfillPattern(0);
 
@@ -351,7 +294,6 @@ struct SurfaceFillParams
 
 		RETURN_COMPARE_NON_EQUAL(extruder);
 		RETURN_COMPARE_NON_EQUAL(gradient);
-		RETURN_COMPARE_NON_EQUAL(core);
 		RETURN_COMPARE_NON_EQUAL_TYPED(unsigned, pattern);
 		RETURN_COMPARE_NON_EQUAL(spacing);
 		RETURN_COMPARE_NON_EQUAL(overlap);
@@ -382,7 +324,6 @@ struct SurfaceFillParams
 	bool operator==(const SurfaceFillParams &rhs) const {
 		return  this->extruder 			== rhs.extruder 		&&
 				this->gradient 			== rhs.gradient 		&&
-				this->core 				== rhs.core 			&&
 				this->pattern 			== rhs.pattern 			&&
 				this->spacing 			== rhs.spacing 			&&
 				this->overlap 			== rhs.overlap 			&&
@@ -917,13 +858,11 @@ std::vector<SurfaceFill> group_fills(const Layer &layer, LockRegionParam &lock_p
 		        const PrintRegionConfig &region_config = layerm.region().config();
 		        FlowRole extrusion_role = surface.is_top() ? frTopSolidInfill : (surface.is_solid() ? frSolidInfill : frInfill);
 		        bool     is_bridge 	    = layer.id() > 0 && surface.is_bridge();
-                // Solid infill inside becomes a part of the core further down, away from the faces.
-                params.core = surface.surface_type == stInternal ? core_filament_of(layer, region_config) : 0;
-                const unsigned int effective_extruder = params.core > 0 ? params.core : layerm.extruder(extrusion_role);
+                const unsigned int effective_extruder = layerm.extruder(extrusion_role);
 		        params.extruder 	 = effective_extruder;
                 const PrintObject::GradientCourses &gradient_courses = layer.object()->gradient_courses();
                 const unsigned int own_filament = infill_filament_of(region_config, surface.is_external() ? erBottomSurface : surface.is_solid() ? erSolidInfill : erInternalInfill);
-                params.gradient = params.core == 0 && !is_bridge && gradient_courses.count(own_filament) > 0 ? own_filament : 0;
+                params.gradient = !is_bridge && gradient_courses.count(own_filament) > 0 ? own_filament : 0;
 		        params.pattern 		 = region_config.sparse_infill_pattern.value;
 		        params.density       = float(region_config.sparse_infill_density);
                 params.lateral_lattice_angle_1 = region_config.lateral_lattice_angle_1;
@@ -1166,7 +1105,6 @@ std::vector<SurfaceFill> group_fills(const Layer &layer, LockRegionParam &lock_p
 	        if (internal_solid_fill == nullptr) {
 	        	// Produce another solid fill.
 		        params.extruder 	 = layerm.extruder(frSolidInfill);
-		        params.core 		 = 0;
                 const auto top_pattern = layerm.region().config().top_surface_pattern;
                 if(top_pattern == ipMonotonic || top_pattern == ipMonotonicLine)
                     params.pattern = top_pattern;
@@ -1185,7 +1123,6 @@ std::vector<SurfaceFill> group_fills(const Layer &layer, LockRegionParam &lock_p
 				params.flow = layerm.flow(frSolidInfill);
 		        params.spacing = params.flow.spacing();
 				surface_fills.emplace_back(params);
-				surface_fills.back().region_id = region_id;
 				surface_fills.back().surface.surface_type = stInternalSolid;
 				surface_fills.back().surface.thickness = layer.height;
 				surface_fills.back().expolygons = std::move(extensions);
@@ -1194,49 +1131,6 @@ std::vector<SurfaceFill> group_fills(const Layer &layer, LockRegionParam &lock_p
 	        	internal_solid_fill->expolygons = union_ex(extensions);
 	        }
 		}
-    }
-
-    // Trolli Slicer: solid infill inside that lies away from the faces belongs to the color core
-    for (size_t i = 0, count = surface_fills.size(); i < count; ++i) {
-        const SurfaceType type = surface_fills[i].surface.surface_type;
-        if ((type != stInternalSolid && type != stInternalBridge) || surface_fills[i].expolygons.empty() || surface_fills[i].region_id >= layer.regions().size())
-            continue;
-        const PrintRegionConfig &config = layer.regions()[surface_fills[i].region_id]->region().config();
-        const unsigned int       core   = core_filament_of(layer, config);
-        if (core == 0)
-            continue;
-        std::vector<size_t> group = surface_fills[i].region_id_group;
-        if (group.empty())
-            group.push_back(surface_fills[i].region_id);
-        ExPolygons colored;
-        for (const size_t region_id : group)
-            append(colored, colored_under_faces(layer, region_id));
-        const auto make_core = [&layer, &config, core](SurfaceFillParams &p) {
-            p.extruder           = core;
-            p.core               = core;
-            p.gradient           = 0;
-            if (!p.bridge)
-                p.solid_infill_speed = get_value_at(layer.object()->print()->config(), config.internal_solid_infill_speed, ConfigFlowDomain::Process, core - 1);
-        };
-        if (!colored.empty())
-            colored = union_ex(colored);
-        // no slivers: they stay with the color
-        const float narrow = float(scale_(surface_fills[i].params.spacing));
-        ExPolygons  inside = colored.empty() ? surface_fills[i].expolygons : opening_ex(diff_ex(surface_fills[i].expolygons, colored), narrow);
-        if (inside.empty())
-            continue;
-        ExPolygons outside;
-        if (!colored.empty())
-            outside = opening_ex(diff_ex(surface_fills[i].expolygons, inside), float(scale_(0.05)));
-        if (outside.empty()) {
-            make_core(surface_fills[i].params);
-            continue;
-        }
-        SurfaceFill part = surface_fills[i];
-        make_core(part.params);
-        part.expolygons             = std::move(inside);
-        surface_fills[i].expolygons = std::move(outside);
-        surface_fills.emplace_back(std::move(part));
     }
 
 	// BBS: detect narrow internal solid infill area and use ipConcentricInternal pattern instead
@@ -1466,7 +1360,7 @@ static void mix_gradient_infill(const Layer &layer, LayerRegion &region)
         const ExtrusionRole role  = face == nullptr || face->empty() ? erNone : face->entities.front()->role();
         const bool          outer = role == erTopSolidInfill || role == erBottomSurface;
         const auto          it    = outer || role == erSolidInfill || role == erInternalInfill ? courses.find(infill_filament_of(config, role)) : courses.end();
-        if (it == courses.end() || face->filament_override != 0) { // the color core has its filament already
+        if (it == courses.end()) {
             entities.emplace_back(entity);
             continue;
         }
@@ -1620,15 +1514,9 @@ void Layer::make_fills(FillAdaptive::Octree* adaptive_fill_octree, FillAdaptive:
                 params.dont_adjust = true;
             }
 			// BBS: make fill
-            ExtrusionEntitiesPtr &fills = m_regions[surface_fill.region_id]->fills.entities;
-            const size_t          first = fills.size();
 			f->fill_surface_extrusion(&surface_fill.surface,
 				params,
-				fills);
-            if (surface_fill.params.core > 0)
-                for (size_t i = first; i < fills.size(); ++i)
-                    if (auto *collection = dynamic_cast<ExtrusionEntityCollection*>(fills[i]))
-                        collection->filament_override = surface_fill.params.core;
+				m_regions[surface_fill.region_id]->fills.entities);
 		}
     }
 

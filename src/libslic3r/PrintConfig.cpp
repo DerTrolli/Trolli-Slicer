@@ -5209,35 +5209,63 @@ void PrintConfigDef::init_fff_params()
 
     // Trolli Slicer
     def = this->add("color_core", coBool);
-    def->label = L("Solid color core (experimental)");
+    def->label = L("Solid body inside (experimental)");
     def->category = L("Extruders");
-    def->tooltip = L("Print the inside of the model in one filament, for example an opaque white. Then no other color shines through the walls. "
-                     "The walls and the faces at the top and bottom keep their colors.\n\n"
-                     "White keeps the colors bright, black makes them darker. The core needs one more filament change on most layers.");
+    def->tooltip = L("Print a closed body in one filament inside of the model, for example in an opaque white. "
+                     "It has walls, a top and a bottom of its own, and the colors of the model lie around it on all sides. "
+                     "Then neither the infill nor the color of another side shines through.\n\n"
+                     "White keeps the colors bright, black makes them darker. Behind a transparent filament the body itself is what you see. "
+                     "It needs one more filament change on most layers.");
     def->mode = comSimple;
     def->set_default_value(new ConfigOptionBool(false));
 
     def = this->add("color_core_filament", coInt);
     def->gui_type = ConfigOptionDef::GUIType::i_enum_open;
-    def->label = L("Core filament");
+    def->label = L("Filament of the body");
     def->category = L("Extruders");
-    def->tooltip = L("The filament of the core. It should let as little light through as possible (low transmission distance).");
+    def->tooltip = L("The filament of the body inside. It should let as little light through as possible (low transmission distance).");
     def->min = 1;
     def->mode = comSimple;
     def->set_default_value(new ConfigOptionInt(1));
 
-    def = this->add("color_core_layers", coInt);
-    def->label = L("Colored layers above the core");
+    def = this->add("color_core_walls", coInt);
+    def->label = L("Walls of the body");
+    def->category = L("Extruders");
+    def->tooltip = L("How many walls the body inside has. They lie behind the colored walls of the model.");
+    def->min = 1;
+    def->max = 5;
+    def->mode = comSimple;
+    def->set_default_value(new ConfigOptionInt(1));
+
+    def = this->add("color_core_shell_layers", coInt);
+    def->label = L("Top and bottom layers of the body");
     def->category = L("Extruders");
     def->sidetext = L("layers");
-    def->tooltip = L("How many layers of a top or bottom face keep the color of the model before the core begins. "
-                     "0 = automatic: as many as the color needs to hide the core, from the transmission distance of the filament. "
-                     "The core never replaces a face itself. It only takes the place of solid layers and infill, "
-                     "so for more colored layers the model also needs enough solid top and bottom layers.");
+    def->tooltip = L("How many solid layers the body inside has at least at its top and bottom. They hide the pattern of the infill.");
+    def->min = 1;
+    def->max = 10;
+    def->mode = comSimple;
+    def->set_default_value(new ConfigOptionInt(2));
+
+    def = this->add("color_core_layers", coInt);
+    def->label = L("Colored layers over the body");
+    def->category = L("Extruders");
+    def->sidetext = L("layers");
+    def->tooltip = L("How many layers in the colors of the model lie over the body at the top and under it at the bottom. "
+                     "0 = automatic: as many as the colors need to hide the body, from the transmission distance of the filaments. "
+                     "On the sides it is the number of walls of the model.");
     def->min = 0;
     def->max = 50;
-    def->mode = comAdvanced;
+    def->mode = comSimple;
     def->set_default_value(new ConfigOptionInt(0));
+
+    def = this->add("color_core_infill", coBool);
+    def->label = L("Fill the body with its own filament");
+    def->category = L("Extruders");
+    def->tooltip = L("Print the sparse infill in the body with the filament of the body. "
+                     "Otherwise it keeps the infill filament of the model. The body hides it.");
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionBool(false));
 
     def = this->add("internal_solid_infill_line_width", coFloatOrPercent);
     def->label = L("Internal solid infill");

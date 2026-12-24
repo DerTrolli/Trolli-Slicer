@@ -316,6 +316,15 @@ public:
         int          parent_print_object_region_id(const LayerRangeRegions &layer_range) const;
     };
 
+    // Trolli Slicer: the closed body inside of a volume region, see ColorCore.hpp
+    struct CoreRegion
+    {
+        // Index of the VolumeRegion around it.
+        int              parent { -1 };
+        // Pointer to PrintObjectRegions::all_regions.
+        PrintRegion     *region { nullptr };
+    };
+
     // One slice over the PrintObject (possibly the whole PrintObject) and a list of ModelVolumes and their bounding boxes
     // possibly clipped by the layer_height_range.
     struct LayerRangeRegions
@@ -331,6 +340,8 @@ public:
         std::vector<VolumeRegion>           volume_regions;
         std::vector<PaintedRegion>          painted_regions;
         std::vector<FuzzySkinPaintedRegion> fuzzy_skin_painted_regions;
+        // Sorted by parent.
+        std::vector<CoreRegion>             core_regions;
 
         bool has_volume(const ObjectID id) const {
             auto it = lower_bound_by_predicate(this->volumes.begin(), this->volumes.end(), [id](const VolumeExtents &l) { return l.volume_id < id; });

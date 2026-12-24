@@ -191,6 +191,9 @@ void LayerRegion::make_perimeters(const SurfaceCollection &slices, const LayerRe
     perimeter_config.wall_filament.value = int(effective_layer_filament_id(*this->layer(), unsigned(std::max(0, region_config.wall_filament.value))));
     perimeter_config.sparse_infill_filament.value = int(effective_layer_filament_id(*this->layer(), unsigned(std::max(0, region_config.sparse_infill_filament.value))));
     perimeter_config.solid_infill_filament.value = int(effective_layer_filament_id(*this->layer(), unsigned(std::max(0, region_config.solid_infill_filament.value))));
+    // Trolli Slicer: the body inside begins right behind the walls, there is no room for one more.
+    if (region_config.color_core.value)
+        perimeter_config.alternate_extra_wall.value = false;
     // This needs to be in sync with PrintObject::_slice() slicing_mode_normal_below_layer!
     bool spiral_mode = print_config.spiral_mode &&
         //FIXME account for raft layers.

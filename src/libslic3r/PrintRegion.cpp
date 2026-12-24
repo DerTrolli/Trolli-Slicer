@@ -89,10 +89,6 @@ void PrintRegion::collect_object_printing_extruders(const PrintConfig &print_con
         emplace_extruder(region_config.sparse_infill_filament);
     if (region_config.top_shell_layers.value > 0 || region_config.bottom_shell_layers.value > 0)
     	emplace_extruder(region_config.solid_infill_filament);
-    // Trolli Slicer
-    if (const int core = region_config.color_core.value ? region_config.color_core_filament.value : 0; core >= 1 && core <= num_extruders &&
-        (region_config.sparse_infill_density.value > 0 || region_config.top_shell_layers.value > 0 || region_config.bottom_shell_layers.value > 0))
-        emplace_extruder(core);
 }
 
 void PrintRegion::collect_object_printing_extruders(const Print &print, std::vector<unsigned int> &object_extruders) const

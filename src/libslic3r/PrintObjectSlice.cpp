@@ -20,6 +20,7 @@
 #include "Layer.hpp"
 #include "MixedFilament.hpp"
 #include "MultiMaterialSegmentation.hpp"
+#include "ColorCore.hpp"
 #include "Print.hpp"
 #include "SVG.hpp"
 //BBS
@@ -892,6 +893,9 @@ void PrintObject::slice()
 
     // BBS: the actual first layer slices stored in layers are re-sorted by volume group and will be used to generate brim
     groupingVolumesForBrim(this, m_layers, firstLayerReplacedBy);
+
+    // Trolli Slicer: a closed body in one filament inside. Everything else has its final slices and its gradients planned.
+    ColorCore::carve(*this, [this]() { m_print->throw_if_canceled(); });
 
     // Update bounding boxes, back up raw slices of complex models.
     tbb::parallel_for(

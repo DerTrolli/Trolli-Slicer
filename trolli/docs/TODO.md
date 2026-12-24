@@ -8,10 +8,23 @@ Installed: 0.3.6 (fewer stops on visible walls, larger mixing window), sliced an
 
 ### 0.4.0 (branch `color-core`)
 
-- [ ] Solid color core (experimental), an idea of the owner: inside in one filament, faces keep as many colored layers as their TD needs. Then a test print: 1, 2, 3 walls and several top depths over white
+- [ ] Closed body inside (experimental), an idea of the owner: a body in one filament with its own walls, top and bottom, the colors of the model around it on all sides, any infill in it. Then a test print: 1, 2, 3 colored walls and several colored layers over white, and a Benchy
 - [ ] Straight move over the tower after a tool change; two small fixes from OrcaSlicer (16056, 16113)
 - [ ] Mixing at top and bottom faces by stacking layers after their TD (transition depth). Start: Kromacut `autoPaintModel.ts` `calculateTransitionThickness` (AGPL-3.0)
-- [ ] Next from [the feature list](FEATURE-LIST-2026-12-24.md): retract after every outer wall, hidden seams in multi-color models, slower thin support branches
+
+### 0.5.0 (decided by the owner on 2026-12-24; not in 0.4.0, or the step gets too big to test)
+
+- [ ] Pull the filament back after every outer wall (OrcaSlicer 16982), better hidden seams (Bambu Studio 2.9.2), slower thin support branches, paint that survives a cut (Bambu Studio 10613); see [the feature list](FEATURE-LIST-2026-12-24.md)
+- [ ] Brick layers and smoother slopes (Z anti-aliasing) as switches that exclude gradients and color mixing. Both directions: with a gradient or mix in use they can not be turned on; with one of them on, adding a gradient or mix says that the two do not work together and which one to turn off. Also when a project or preset is loaded, and as an error before slicing
+
+### Comparison with the original slicers (wish of the owner, 2026-12-24)
+
+Everything in the original slicers had a reason. Before one of our changes stays, know that reason and measure that it is not worse for it.
+
+- [ ] Fixed versions of Snapmaker Orca, OrcaSlicer and Bambu Studio beside ours, never as the installed slicer. Ask the owner before the download
+- [ ] The same models and settings that match as well as possible: cubes, a plain Benchy, a model with supports, a tall thin one, one with many islands. Compare time, plastic, retractions, travels over open air, seams, pressure changes
+- [ ] For each change of ours: what did the original do, why (history of the code, issues), what gets worse. First the retraction rules: fewer pull-backs in infill save time and wear (filament that is pushed and pulled in the hot zone gets soft and grinds), but may leave strings; more pull-backs at outer walls the other way round. Count how often the same piece of filament is pulled back
+- [ ] What is only good for gradients must not change prints without gradients
 
 ### Gradient plan
 

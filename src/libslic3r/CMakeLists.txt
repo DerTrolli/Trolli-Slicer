@@ -93,6 +93,8 @@ set(lisbslic3r_sources
     ClipperZUtils.hpp
     Color.cpp
     Color.hpp
+    ColorCore.cpp
+    ColorCore.hpp
     Config.cpp
     Config.hpp
     CustomGCode.cpp
