@@ -87,6 +87,14 @@ GradientPieces gradient_pieces(const ModelVolume &volume, unsigned int filament)
 
 std::vector<GradientLine> gradient_lines(const std::vector<GradientPieces> &parts, const std::vector<Transform3d> &trafos, const Vec3d &direction)
 {
+    std::vector<const GradientPieces*> pointers;
+    for (const GradientPieces &part : parts)
+        pointers.emplace_back(&part);
+    return gradient_lines(pointers, trafos, direction);
+}
+
+std::vector<GradientLine> gradient_lines(const std::vector<const GradientPieces*> &parts, const std::vector<Transform3d> &trafos, const Vec3d &direction)
+{
     constexpr double SPECK = 1.; // mm
 
     std::vector<GradientLine> lines;
@@ -98,14 +106,14 @@ std::vector<GradientLine> gradient_lines(const std::vector<GradientPieces> &part
     for (size_t part = 0; part < parts.size(); ++part) {
         const Vec3d  along  = trafos[part].linear().transpose() * direction;
         const double offset = direction.dot(trafos[part].translation());
-        for (size_t piece = 0; piece < parts[part].pieces.size(); ++piece) {
-            const std::vector<Vec3f> &points = parts[part].pieces[piece].vertices;
+        for (size_t piece = 0; piece < parts[part]->pieces.size(); ++piece) {
+            const std::vector<Vec3f> &points = parts[part]->pieces[piece].vertices;
             if (points.empty())
                 continue;
             num_points += points.size();
             GradientLine  own;
-            GradientLine &line = parts[part].assigned ? assigned : own;
-            if (!parts[part].assigned) {
+            GradientLine &line = parts[part]->assigned ? assigned : own;
+            if (!parts[part]->assigned) {
                 own.lo = std::numeric_limits<double>::max();
                 own.hi = std::numeric_limits<double>::lowest();
             }
@@ -115,7 +123,7 @@ std::vector<GradientLine> gradient_lines(const std::vector<GradientPieces> &part
                 line.hi = std::max(line.hi, at);
             }
             line.pieces.emplace_back(part, piece);
-            if (!parts[part].assigned)
+            if (!parts[part]->assigned)
                 (own.hi - own.lo < SPECK ? specks : lines).emplace_back(std::move(own));
         }
     }
@@ -146,13 +154,13 @@ std::vector<GradientLine> gradient_lines(const std::vector<GradientPieces> &part
     if (!specks.empty())
         for (size_t i = 0; i < lines.size(); ++i)
             for (const auto &[part, piece] : lines[i].pieces) {
-                const std::vector<Vec3f> &points = parts[part].pieces[piece].vertices;
+                const std::vector<Vec3f> &points = parts[part]->pieces[piece].vertices;
                 for (size_t k = 0; k < points.size(); k += step)
                     points_of[i].emplace_back(trafos[part] * points[k].cast<double>());
             }
     for (GradientLine &speck : specks) {
         const auto [part, piece] = speck.pieces.front();
-        const Vec3d at           = trafos[part] * parts[part].pieces[piece].vertices.front().cast<double>();
+        const Vec3d at           = trafos[part] * parts[part]->pieces[piece].vertices.front().cast<double>();
         size_t      nearest      = 0;
         double      distance     = std::numeric_limits<double>::max();
         for (size_t i = 0; i < points_of.size(); ++i)

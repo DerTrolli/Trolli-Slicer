@@ -1181,17 +1181,33 @@ static ExtrusionEntitiesPtr split_gradient_face(const ExtrusionEntityCollection 
                                                 size_t layer_idx, double z, double shortest)
 {
     // the painted line (step 5 of the gradient plan) at a point of the face
-    const auto line_at = [&lines, layer_idx](const Vec2d &p) -> size_t {
+    struct Island { size_t line; const ExPolygon *area; BoundingBox box; };
+    std::vector<Island> islands;
+    for (size_t i = 0; i < lines.size() && lines.size() > 1; ++i)
+        if (layer_idx < lines[i].areas.size())
+            for (const ExPolygon &island : lines[i].areas[layer_idx])
+                islands.push_back({i, &island, get_extents(island)});
+    const auto line_at = [&islands](const Vec2d &p) -> size_t {
+        if (islands.empty())
+            return 0;
         const Point point = scaled<coord_t>(p);
-        size_t      some  = 0; // just beside all of them: one that is in this layer
-        for (size_t i = 0; i < lines.size() && lines.size() > 1; ++i)
-            if (layer_idx < lines[i].areas.size() && !lines[i].areas[layer_idx].empty()) {
-                for (const ExPolygon &island : lines[i].areas[layer_idx])
-                    if (island.contains(point))
-                        return i;
-                some = i;
+        for (const Island &island : islands)
+            if (island.box.contains(point) && island.area->contains(point))
+                return island.line;
+        // just beside all of them, for example where the lines reach into the walls: the nearest one
+        size_t nearest  = islands.front().line;
+        double distance = std::numeric_limits<double>::max();
+        for (const Island &island : islands) {
+            const Vec2d to_box = (island.box.min - point).cwiseMax(point - island.box.max).cwiseMax(coord_t(0)).cast<double>();
+            if (to_box.squaredNorm() >= distance)
+                continue;
+            const double d = (island.area->point_projection(point) - point).cast<double>().squaredNorm();
+            if (d < distance) {
+                distance = d;
+                nearest  = island.line;
             }
-        return some;
+        }
+        return nearest;
     };
     std::map<unsigned int, ExtrusionEntityCollection*> parts;
     const auto part = [&parts, &face](unsigned int filament) -> ExtrusionEntityCollection& {

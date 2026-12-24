@@ -204,7 +204,8 @@ std::vector<GradientPreview::Ramp> GradientPreview::object_ramps(const ModelObje
 
     // What each filament covers along its gradient, painted or assigned, and what the whole object does.
     std::vector<Range>                       ranges(slots.size()), whole(slots.size());
-    std::vector<std::vector<GradientPieces>> pieces(slots.size(), std::vector<GradientPieces>(object.volumes.size()));
+    static const GradientPieces              nothing;
+    std::vector<std::vector<const GradientPieces*>> pieces(slots.size(), std::vector<const GradientPieces*>(object.volumes.size(), &nothing)); // in s_volume_cache
     std::vector<Transform3d>                 trafos;
     for (size_t volume_idx = 0; volume_idx < object.volumes.size(); ++volume_idx) {
         const ModelVolume* mv     = object.volumes[volume_idx];
@@ -216,7 +217,7 @@ std::vector<GradientPreview::Ramp> GradientPreview::object_ramps(const ModelObje
         const std::vector<Vec3f>& outline = has_hull ? mv->get_convex_hull().its.vertices : mv->mesh().its.vertices;
         const std::vector<GradientPieces>& volume = volume_pieces(*mv, slots);
         for (size_t i = 0; i < slots.size(); ++i)
-            pieces[i][volume_idx] = volume[i];
+            pieces[i][volume_idx] = &volume[i];
         for (size_t i = 0; i < slots.size(); ++i)
             add_points(whole[i], outline, to_bed, directions[i]);
     }
@@ -249,8 +250,8 @@ std::vector<GradientPreview::Ramp> GradientPreview::object_ramps(const ModelObje
         out[i].line_of_piece.resize(object.volumes.size());
         out[i].assigned.resize(object.volumes.size());
         for (size_t volume_idx = 0; volume_idx < object.volumes.size(); ++volume_idx) {
-            out[i].line_of_piece[volume_idx].assign(pieces[i][volume_idx].pieces.size(), 0);
-            out[i].assigned[volume_idx] = pieces[i][volume_idx].assigned;
+            out[i].line_of_piece[volume_idx].assign(pieces[i][volume_idx]->pieces.size(), 0);
+            out[i].assigned[volume_idx] = pieces[i][volume_idx]->assigned;
         }
         for (size_t k = 0; k < lines.size(); ++k) {
             MixedGradient::GradientCourse line = slots[i].course;

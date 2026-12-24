@@ -4519,6 +4519,8 @@ static std::vector<std::vector<ExPolygons>> areas_of_gradient_lines(const PrintO
             if (paint[i].indices.empty())
                 continue;
             const Vec3d p       = point.cast<double>();
+            if (best.first < 0.05 * 0.05)
+                break; // on this paint
             const Vec3d outside = (boxes[i].min - p).cwiseMax(p - boxes[i].max).cwiseMax(0.);
             if (outside.squaredNorm() >= best.first)
                 continue;
@@ -4531,6 +4533,8 @@ static std::vector<std::vector<ExPolygons>> areas_of_gradient_lines(const PrintO
         return best;
     };
 
+    constexpr double FACE_DEPTH = 1.5; // mm, about as far as the colour of a painted flat face reaches into the object
+
     std::vector<std::vector<ExPolygons>> out(lines.size(), std::vector<ExPolygons>(areas.size()));
     tbb::parallel_for(tbb::blocked_range<size_t>(0, areas.size()), [&](const tbb::blocked_range<size_t> &range) {
         for (size_t layer_id = range.begin(); layer_id < range.end(); ++layer_id) {
@@ -4542,17 +4546,40 @@ static std::vector<std::vector<ExPolygons>> areas_of_gradient_lines(const PrintO
                 std::vector<Seed>      seeds;
                 std::pair<double, int> nearest{std::numeric_limits<double>::max(), 0};
                 bool                   mixed = false;
+                std::vector<char>      seen(lines.size(), 0);
+                const auto             add_seed = [&](const Point &point, int line) {
+                    mixed |= !seeds.empty() && seeds.front().line != line;
+                    seen[size_t(line)] = 1;
+                    seeds.push_back({point, line});
+                };
                 for (const Polygon &outline : to_polygons(island)) {
-                    const Points points = outline.equally_spaced_points(std::max(scale_(0.4), outline.length() / 2000.));
-                    for (const Points *some : {&points, &outline.points})
-                        for (const Point &point : *some) {
+                    for (const Point &point : outline.equally_spaced_points(std::max(scale_(0.4), outline.length() / 2000.))) {
+                        const Vec2d mm   = unscale(point);
+                        const auto  here = nearest_line(Vec3f(float(mm.x()), float(mm.y()), z));
+                        nearest = std::min(nearest, here);
+                        if (here.first < 0.3 * 0.3)
+                            add_seed(point, here.second);
+                    }
+                }
+                // Under or above a painted flat face the paint is not on the outline. Look inside if a line that could be here
+                // has not shown up yet.
+                const BoundingBox box = get_extents(island);
+                bool              missing = false;
+                for (size_t i = 0; i < lines.size() && !missing; ++i) {
+                    const Vec2d lo = unscale(box.min), hi = unscale(box.max);
+                    missing = !seen[i] && boxes[i].min.x() < hi.x() + FACE_DEPTH && boxes[i].max.x() > lo.x() - FACE_DEPTH &&
+                              boxes[i].min.y() < hi.y() + FACE_DEPTH && boxes[i].max.y() > lo.y() - FACE_DEPTH &&
+                              boxes[i].min.z() < z + FACE_DEPTH && boxes[i].max.z() > z - FACE_DEPTH;
+                }
+                if (missing) {
+                    const double step = std::max(scale_(0.8), std::sqrt(double(box.size().x()) * double(box.size().y()) / 4000.));
+                    for (double y = double(box.min.y()) + 0.5 * step; y < double(box.max.y()); y += step)
+                        for (double x = double(box.min.x()) + 0.5 * step; x < double(box.max.x()); x += step) {
+                            const Point point(coord_t(x), coord_t(y));
                             const Vec2d mm   = unscale(point);
                             const auto  here = nearest_line(Vec3f(float(mm.x()), float(mm.y()), z));
-                            nearest = std::min(nearest, here);
-                            if (here.first < 0.3 * 0.3) {
-                                mixed |= !seeds.empty() && seeds.front().line != here.second;
-                                seeds.push_back({point, here.second});
-                            }
+                            if (here.first < FACE_DEPTH * FACE_DEPTH && island.contains(point))
+                                add_seed(point, here.second);
                         }
                 }
                 if (!mixed) {
@@ -4563,7 +4590,6 @@ static std::vector<std::vector<ExPolygons>> areas_of_gradient_lines(const PrintO
                 // Two lines in one island: cells of 0.2 mm, each to the seed that is nearest (two passes over the cells, along
                 // and against the reading direction, carry the nearest seed on). Walls cross the border at an angle, so that
                 // the steps of the cells do not show.
-                const BoundingBox box    = get_extents(island);
                 const double      cell   = std::max(scale_(0.2), std::sqrt(double(box.size().x()) * double(box.size().y()) / 1e6));
                 const int         cols   = int(double(box.size().x()) / cell) + 1, rows = int(double(box.size().y()) / cell) + 1;
                 std::vector<int>  owner(size_t(cols) * size_t(rows), -1); // index of a seed

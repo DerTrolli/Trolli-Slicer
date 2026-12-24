@@ -45,6 +45,7 @@ struct GradientLine
 //  - All parts assigned to the gradient are one line together, so that an object made of several parts has no seams.
 //  - Every patch painted on another part is a line, except for specks: what is less than a millimetre long along the
 //    gradient has no room for its colours and takes those of the nearest line.
+std::vector<GradientLine> gradient_lines(const std::vector<const GradientPieces*> &parts, const std::vector<Transform3d> &trafos, const Vec3d &direction);
 std::vector<GradientLine> gradient_lines(const std::vector<GradientPieces> &parts, const std::vector<Transform3d> &trafos, const Vec3d &direction);
 
 // Lowest and highest position of these points over all parts of the object along `direction` (a unit vector in the frame
