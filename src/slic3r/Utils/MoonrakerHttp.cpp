@@ -8,6 +8,7 @@
 #include <cctype>
 #include <boost/algorithm/string/predicate.hpp>
 #include <boost/algorithm/string/trim.hpp>
+#include <boost/filesystem/operations.hpp>
 #include <boost/format.hpp>
 #include <boost/log/trivial.hpp>
 
@@ -232,15 +233,16 @@ bool MoonrakerHttp::query_loaded_filaments(std::vector<MoonrakerFilamentSlot> &s
     return false;
 }
 
-std::string MoonrakerHttp::find_upload_url() const
+std::string MoonrakerHttp::find_upload_url(const std::function<bool()> &cancelled, wxString &refused) const
 {
     const std::string info = "server/info", target = "server/files/upload";
     std::vector<std::string> bases = candidate_urls("");
     const HostParts p = parse_host(m_host);
     if (p.scheme == "http" && p.path_prefix.empty() && !p.authority.empty() && !authority_has_port(p.authority))
         bases.insert(bases.begin(), build_url(p, p.authority + ":7125", ""));
+    refused.Clear();
     for (const std::string &base : bases) {
-        bool ok = false;
+        bool ok = false, stop = false;
         auto http = Http::get(base + info);
         set_auth(http);
         http.timeout_connect(4)
@@ -249,57 +251,129 @@ std::string MoonrakerHttp::find_upload_url() const
                 const auto json = nlohmann::json::parse(body, nullptr, false);
                 ok = json.is_object() && json.contains("result");
             })
+            .on_error([&](std::string body, std::string error, unsigned status) {
+                BOOST_LOG_TRIVIAL(warning) << get_name() << ": no Moonraker at " << base << ": " << error << ", HTTP " << status;
+                if (status == 401 || status == 403) // it is there, but does not let us in
+                    refused = format_error(body, error, status);
+            })
+            .on_progress([&](Http::Progress, bool &cancel) {
+                stop   = stop || cancelled();
+                cancel = stop;
+            })
 #ifdef WIN32
             .ssl_revoke_best_effort(m_ssl_revoke_best_effort)
 #endif
             .perform_sync();
-        if (ok)
+        if (stop)
+            return {};
+        if (ok) {
+            refused.Clear();
             return base + target;
+        }
     }
     return {};
 }
 
+std::pair<double, double> MoonrakerHttp::file_on_printer(const std::string &upload_url, const std::string &path) const
+{
+    std::pair<double, double> found{-1., 0.};
+    std::string               base = upload_url;
+    base.resize(base.size() - std::string("server/files/upload").size());
+    auto http = Http::get(base + "server/files/metadata?filename=" + Http::url_encode(path));
+    set_auth(http);
+    http.timeout_connect(4)
+        .timeout_max(8)
+        .on_complete([&](std::string body, unsigned) {
+            const auto json   = nlohmann::json::parse(body, nullptr, false);
+            const auto result = json.is_object() ? json.find("result") : json.end();
+            if (!json.is_object() || result == json.end() || !result->is_object())
+                return;
+            const auto number = [&](const char *key, double otherwise) {
+                const auto it = result->find(key);
+                return it != result->end() && it->is_number() ? it->get<double>() : otherwise;
+            };
+            found = {number("size", -1.), number("modified", 0.)};
+        })
+#ifdef WIN32
+        .ssl_revoke_best_effort(m_ssl_revoke_best_effort)
+#endif
+        .perform_sync();
+    return found;
+}
+
 bool MoonrakerHttp::upload(PrintHostUpload upload_data, ProgressFn progress_fn, ErrorFn error_fn, InfoFn /*info_fn*/) const
 {
+    using clock = std::chrono::steady_clock;
     const char *name                = get_name();
     const auto  upload_filename     = upload_data.upload_path.filename();
     const auto  upload_parent_path  = upload_data.upload_path.parent_path();
     const bool  start_print         = upload_data.post_action == PrintHostPostUploadAction::StartPrint;
 
+    boost::system::error_code ec;
+    const auto file_size = boost::filesystem::file_size(upload_data.source_path, ec);
+    if (ec) {
+        error_fn(_L("The G-code file to send is missing or cannot be read. Please slice again.") + "\n" + wxString::FromUTF8(ec.message().c_str()));
+        return false;
+    }
+
     // A printer on a weak Wi-Fi can be gone for a minute. Notice a transfer that stands still, wait for the printer
     // and send the file again, instead of waiting forever.
-    constexpr int  attempts      = 4;
-    constexpr long stall_seconds = 45;
-    constexpr int  pause_seconds = 5;
+    constexpr int attempts       = 4;
+    constexpr int stall_seconds  = 45;  // nothing moves while the file is being sent
+    constexpr int answer_seconds = 180; // all of it is sent: the printer reads through the file before it answers
+    constexpr int pause_seconds  = 5;
 
     // Asks the queue whether the user has cancelled; tells it when that is the case.
-    auto user_cancelled = [&progress_fn]() {
+    // Repeats the last progress, so that the percentage does not jump.
+    bool       cancel_told = false;
+    size_t     shown_now = 0, shown_total = 0;
+    const auto user_cancelled = [&]() {
+        if (cancel_told)
+            return true;
         bool cancel = false;
-        progress_fn(Http::Progress(0, 0, 0, 0, std::string()), cancel);
-        if (cancel)
-            progress_fn(Http::Progress(0, 0, 0, 0, std::string()), cancel);
+        progress_fn(Http::Progress(0, 0, shown_total, shown_now, std::string()), cancel);
+        if (cancel) {
+            cancel_told = true;
+            progress_fn(Http::Progress(0, 0, shown_total, shown_now, std::string()), cancel);
+        }
         return cancel;
+    };
+    // Returns false if the user has cancelled in the meantime.
+    const auto pause = [&user_cancelled](int seconds) {
+        for (int i = 0; i < seconds * 5; ++i) {
+            if (user_cancelled())
+                return false;
+            std::this_thread::sleep_for(std::chrono::milliseconds(200));
+        }
+        return true;
     };
 
     wxString error_text;
     for (int attempt = 1; attempt <= attempts; ++attempt) {
         if (attempt > 1) {
             BOOST_LOG_TRIVIAL(warning) << name << ": upload attempt " << attempt << " of " << attempts << " in " << pause_seconds << " s";
-            for (int i = 0; i < pause_seconds * 5; ++i) {
-                if (user_cancelled())
-                    return false;
-                std::this_thread::sleep_for(std::chrono::milliseconds(200));
-            }
+            if (!pause(pause_seconds))
+                return false;
         }
-        const std::string url = find_upload_url();
+        wxString          refused;
+        const std::string url = find_upload_url(user_cancelled, refused);
         if (user_cancelled())
             return false;
+        if (!refused.IsEmpty()) {
+            error_text = refused;
+            break;
+        }
         if (url.empty()) {
             error_text = _L("The printer does not answer. Please check that it is switched on and connected to your network.");
             continue;
         }
 
-        bool ok = false, cancelled = false, answered = false, all_sent = false;
+        const std::string               path_on_printer = upload_data.upload_path.generic_string();
+        const std::pair<double, double> before          = file_on_printer(url, path_on_printer);
+
+        bool              ok = false, cancelled = false, stalled = false, answered = false, all_sent = false;
+        double            sent       = -1.;
+        clock::time_point last_moved = clock::now();
         BOOST_LOG_TRIVIAL(info) << boost::format("%1%: uploading %2% to %3%, filename: %4%, path: %5%, print: %6%") % name %
                                        upload_data.source_path % url % upload_filename.string() % upload_parent_path.string() %
                                        (start_print ? "true" : "false");
@@ -307,8 +381,7 @@ bool MoonrakerHttp::upload(PrintHostUpload upload_data, ProgressFn progress_fn, 
         auto http = Http::post(std::string(url));
         set_auth(http);
         // Moonraker's multipart parser expects the file part last.
-        http.timeout_stall(stall_seconds)
-            .form_add("print", start_print ? "true" : "false")
+        http.form_add("print", start_print ? "true" : "false")
             .form_add("path", upload_parent_path.generic_string())
             .form_add_file("file", upload_data.source_path.string(), upload_filename.string())
             .on_complete([&](std::string body, unsigned status) {
@@ -319,14 +392,34 @@ bool MoonrakerHttp::upload(PrintHostUpload upload_data, ProgressFn progress_fn, 
                 BOOST_LOG_TRIVIAL(error) << boost::format("%1%: upload to %2% failed: %3%, HTTP %4%, body: `%5%`") % name % url % error % status % body;
                 answered   = status != 0;
                 error_text = answered ? format_error(body, error, status) :
-                                        _L("The connection to the printer broke off during the upload. If the printer is on Wi-Fi, its signal may be too weak.");
+                                        _L("The connection to the printer broke off during the upload. If the printer is on Wi-Fi, its signal may be too weak.") +
+                                            "\n" + wxString::FromUTF8(error.c_str());
             })
             .on_progress([&](Http::Progress progress, bool &cancel) {
+                if (stalled || cancelled) {
+                    // The request reports its own end. The queue only hears about it if the user wanted it.
+                    if (cancelled && !cancel_told) {
+                        cancel_told = true;
+                        progress_fn(std::move(progress), cancel);
+                    }
+                    cancel = true;
+                    return;
+                }
+                shown_now = progress.ulnow;
+                shown_total = progress.ultotal;
+                const double now_sent = double(progress.ulnow);
                 all_sent = progress.ultotal > 0 && progress.ulnow >= progress.ultotal;
+                if (now_sent != sent) {
+                    sent       = now_sent;
+                    last_moved = clock::now();
+                }
                 progress_fn(std::move(progress), cancel);
                 if (cancel) {
                     cancelled = true;
                     BOOST_LOG_TRIVIAL(info) << name << ": upload canceled";
+                } else if (clock::now() - last_moved > std::chrono::seconds(all_sent ? answer_seconds : stall_seconds)) {
+                    stalled = cancel = true;
+                    BOOST_LOG_TRIVIAL(warning) << name << ": upload stands still at " << sent << " bytes";
                 }
             })
 #ifdef WIN32
@@ -338,9 +431,27 @@ bool MoonrakerHttp::upload(PrintHostUpload upload_data, ProgressFn progress_fn, 
             return true;
         if (cancelled)
             return false;
-        // An answer from the printer is final. And never send twice what may already have started a print.
-        if (answered || (start_print && all_sent))
+        if (answered) // an answer from the printer is final
             break;
+        if (stalled)
+            error_text = _L("The connection to the printer broke off during the upload. If the printer is on Wi-Fi, its signal may be too weak.");
+        if (all_sent) {
+            // Only the answer is missing. Has the file arrived all the same? Give the printer a minute to say so.
+            bool arrived = false;
+            for (int i = 0; i < 12 && !arrived; ++i) {
+                if (!pause(pause_seconds))
+                    return false;
+                const std::pair<double, double> now = file_on_printer(url, path_on_printer);
+                arrived = now.first == double(file_size) && now != before;
+            }
+            BOOST_LOG_TRIVIAL(warning) << name << ": all sent but no answer; the file is " << (arrived ? "there" : "not there");
+            if (arrived && !start_print)
+                return true;
+            if (start_print) { // never send twice what may already have started a print
+                error_text = _L("The file was sent, but the printer did not confirm that the print has started. Please check the printer.");
+                break;
+            }
+        }
     }
 
     error_fn(error_text);

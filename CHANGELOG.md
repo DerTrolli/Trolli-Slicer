@@ -26,8 +26,10 @@ New
 
 Changed
 - Uploads to the printer: when the connection stands still for 45 seconds or breaks off, the slicer waits for the printer and sends the file again, up to 4 times. Before, it waited forever, or tried an address that does not exist on the U1.
+- When a whole file was sent but the printer's answer got lost, the slicer asks the printer whether the file is there before it sends it again. A file that may already have started a print is never sent twice.
+- The slicer no longer fetches presets from Snapmaker's server. They would replace the whole filament list, Bambu Lab's included. Presets come with a new version of the slicer.
 - Uploads go straight to Moonraker (port 7125) when it answers there, so the percentage is what has really arrived.
-- Pressing "send" again while the same file is still on its way no longer sends it twice; a message says so.
+- Pressing "send" again while the same file is still on its way no longer sends it twice; a message says so. Neither does one broken upload stop the ones behind it.
 
 Fixed
 - Narrow areas inside a model (Benchys) no longer break into very short pieces of different filaments: 5,410 -> 2,022 pieces below 0.5 mm in the Benchy test, as before 0.3.7.

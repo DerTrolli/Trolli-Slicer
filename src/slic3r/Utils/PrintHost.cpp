@@ -115,10 +115,16 @@ struct PrintHostJobQueue::priv
     int prev_progress = -1;
     fs::path source_to_remove;
 
-    // Jobs that are waiting or running, by number (the order in which they were added): "host/file name" and the file on this computer.
-    std::mutex                                         active_mutex;
-    std::map<size_t, std::pair<std::string, fs::path>> active_jobs;
-    size_t                                             next_id = 0;
+    // Jobs that are waiting or running, by number (the order in which they were added).
+    struct ActiveJob
+    {
+        std::string target; // "host/file name"
+        fs::path    source; // the file on this computer, removed when the job ends
+        bool        cancelled = false;
+    };
+    std::mutex                  active_mutex;
+    std::map<size_t, ActiveJob> active_jobs;
+    size_t                      next_id = 0;
     void job_ended(size_t id) { std::lock_guard<std::mutex> lock(active_mutex); active_jobs.erase(id); }
 
     std::thread bg_thread;
@@ -219,7 +225,12 @@ void PrintHostJobQueue::priv::bg_thread_main()
                 % job.cancelled;
 
             if (! job.cancelled) {
-                perform_job(std::move(job));
+                try {
+                    perform_job(std::move(job));
+                } catch (const std::exception &e) { // the jobs behind it go on
+                    BOOST_LOG_TRIVIAL(error) << "PrintHostJobQueue: job " << job_id << " failed: " << e.what();
+                    emit_error(wxString::FromUTF8(e.what()));
+                }
             }
 
             remove_source();
@@ -358,14 +369,17 @@ void PrintHostJobQueue::enqueue(PrintHostJob job)
         const std::string target = job.empty() ? std::string() : job.printhost->get_host() + "/" + job.upload_data.upload_path.string();
         std::lock_guard<std::mutex> lock(p->active_mutex);
         for (const auto &active : p->active_jobs)
-            if (!target.empty() && active.second.first == target) {
+            // A cancelled one may take a moment to end. It is in the way only if it still has to remove the very same file.
+            if (!target.empty() && active.second.target == target && (!active.second.cancelled || active.second.source == job.upload_data.source_path)) {
                 BOOST_LOG_TRIVIAL(warning) << "PrintHostJobQueue: already being sent, not added again: " << target;
-                if (active.second.second != job.upload_data.source_path)
+                if (active.second.source != job.upload_data.source_path)
                     p->remove_source(job.upload_data.source_path);
-                GUI::wxGetApp().CallAfter([]() {
+                const bool ending = active.second.cancelled;
+                GUI::wxGetApp().CallAfter([ending]() {
                     if (GUI::wxGetApp().plater() != nullptr)
                         GUI::wxGetApp().plater()->get_notification_manager()->push_notification(
-                            GUI::into_u8(_L("This file is already being sent to the printer. Cancel that upload first if you want to start over.")));
+                            GUI::into_u8(ending ? _L("The cancelled upload of this file is still ending. Please try again in a moment.") :
+                                                 _L("This file is already being sent to the printer. Cancel that upload first if you want to start over.")));
                 });
                 return;
             }
@@ -378,7 +392,11 @@ void PrintHostJobQueue::enqueue(PrintHostJob job)
 
 void PrintHostJobQueue::cancel(size_t id)
 {
-    p->job_ended(id);
+    {
+        std::lock_guard<std::mutex> lock(p->active_mutex);
+        if (const auto it = p->active_jobs.find(id); it != p->active_jobs.end())
+            it->second.cancelled = true;
+    }
     p->channel_cancels.push(id);
 }
 

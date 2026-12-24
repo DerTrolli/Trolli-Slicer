@@ -1,7 +1,9 @@
 #ifndef slic3r_MoonrakerHttp_hpp_
 #define slic3r_MoonrakerHttp_hpp_
 
+#include <functional>
 #include <string>
+#include <utility>
 #include <vector>
 #include <wx/string.h>
 
@@ -55,8 +57,11 @@ private:
     // the same host on port 8080 (some Snapmaker firmwares serve Moonraker there).
     std::vector<std::string> candidate_urls(const std::string &path) const;
     // The address for uploads: Moonraker's own port when it answers there (no web server in between that takes the
-    // whole file first), else the first of candidate_urls() that answers. Empty when none does.
-    std::string find_upload_url() const;
+    // whole file first), else the first of candidate_urls() that answers. Empty when none does; `refused` then holds
+    // the printer's answer if it is there but wants a (different) API key. `cancelled` is asked again and again.
+    std::string find_upload_url(const std::function<bool()> &cancelled, wxString &refused) const;
+    // Size and time of change of a G-code file on the printer; the size is -1 if there is none. `path` as it was uploaded.
+    std::pair<double, double> file_on_printer(const std::string &upload_url, const std::string &path) const;
     void set_auth(Http &http) const;
 
     std::string m_host;

@@ -876,6 +876,14 @@ void PresetUpdater::priv::download_profiles_resource_async(const std::string& ur
 // Orca: sync config update for currect App version
 void PresetUpdater::priv::sync_config(bool isAuto_check)
 {
+    // Trolli Slicer: the presets come with the program. A newer set from Snapmaker's server would replace the whole list,
+    // and our Bambu Lab filaments would be gone. So their server is not asked.
+    if (!isAuto_check)
+        GUI::wxGetApp().QueueEvent(new wxCommandEvent(EVT_NO_PRESET_UPDATE));
+    constexpr bool ask_snapmaker = false;
+    if (!ask_snapmaker)
+        return;
+
     auto cache_profile_path        = cache_path;
   
     AppConfig *app_config = GUI::wxGetApp().app_config;
