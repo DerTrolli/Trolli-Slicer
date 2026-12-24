@@ -11743,6 +11743,11 @@ static void ask_before_project_commands(wxWindow *parent, DynamicPrintConfig *pr
                       _L("Commands in the project"), wxYES_NO | wxNO_DEFAULT | wxICON_WARNING);
     dlg.SetButtonLabel(wxID_YES, _L("Allow"));
     dlg.SetButtonLabel(wxID_NO, _L("Do not allow"), true);
+    // the highlighted button is the safe one
+    if (auto *allow = dynamic_cast<Button *>(dlg.FindWindow(wxID_YES)))
+        allow->SetStyle(ButtonStyle::Regular, ButtonType::Choice);
+    if (auto *refuse = dynamic_cast<Button *>(dlg.FindWindow(wxID_NO)))
+        refuse->SetStyle(ButtonStyle::Confirm, ButtonType::Choice);
     if (dlg.ShowModal() == wxID_YES)
         return;
 
