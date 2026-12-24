@@ -17,7 +17,7 @@ The internal compatibility version of the profiles and project files is still Sn
 
 **Installed versions (2026-12-24):** only 0.3.7 (branch `trolli`) is installed; the 0.3.6, 0.3.5, 0.3.4, 0.3.3, 0.3.2, 0.3.1, 0.3.0, 0.2.0 and 0.1.5 installer bundles are kept locally, so each can be put back.
 
-## 0.3.7 (2026-12-24; the inside follows the gradient)
+## 0.3.7 (built, sliced, measured and installed 2026-12-24; the inside follows the gradient)
 
 Reported with photos of printed cubes: the bottoms had the wrong colours (orange, purple and dark instead of yellow, blue and green), and the infill was visible as darker spots on the walls.
 
@@ -26,6 +26,12 @@ Reported with photos of printed cubes: the bottoms had the wrong colours (orange
 - A filament with a share below 12 % is left out inside, so that no single line of it shows behind a nearly pure face.
 - The splash screen, the About box and the update check show the right version again (they said 0.3.4 since 0.3.5).
 - Bridges inside stay in one filament. The walls of the first layer do too, so a bottom face keeps a rim in one colour.
+
+Tested
+- Six cubes and leaning cubes, 0.3.6 against 0.3.7: the same plastic per kind of line, outer walls unchanged, 793 -> 806 and 740 -> 805 filament changes, 6 h 28 -> 6 h 42 and 6 h 13 -> 6 h 49. A model without mixed colours gives the same G-code.
+- On a hidden screen: start, the six cubes, slicing and preview. One code review.
+- Known: narrow areas inside a model (Benchys) can break into very short pieces of different filaments. Fixed in the source for the next version.
+- Not tested: a real print.
 
 ## 0.3.6 (built, sliced, measured and installed 2026-12-24; fewer bulges at colour changes, larger mixing window)
 

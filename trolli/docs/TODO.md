@@ -120,3 +120,5 @@ GPU slicing: dropped. No existing code makes slicing faster.
 
 - [ ] Calculate mixed colours with the see-through values (TD) of the filaments. Values: `FILAMENT-TD.md`. Today the slicer only shows TD in a tooltip.
 - [ ] A painted gradient on a flat top or bottom face should run across the face. Today it always runs along the height, and a flat face has none, so it gets one colour (`gradient_lines()` in GradientField.cpp: less than 1 mm is a speck). Needs a direction per painted line in the slicer and in the preview shader.
+- [ ] Bambu Lab filaments for the U1 (the owner prints Bambu PLA Matte nearly always): 33 types are already in `resources/profiles/OrcaFilamentLibrary/filament/Bambu`, but its manifest `OrcaFilamentLibrary.json` is empty, so they do not show. Make presets of their own for the U1, PLA Matte first, on the base of Snapmaker's `PLA Matte @U1`.
+- [ ] First print with 0.3.7 (six cubes, evening of 2026-12-24): bumps where one colour is alone, colours of the bottoms, infill behind the walls.
