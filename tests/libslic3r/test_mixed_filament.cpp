@@ -6884,3 +6884,27 @@ TEST_CASE("GCodeProcessor layer endpoints compatible flavour z tag", "[MixedFila
     CHECK(result.layer_endpoints[1].first == Approx(0.4f).margin(1e-4));
     CHECK(result.layer_endpoints.back().second.second == result.moves.size() - 1);
 }
+
+TEST_CASE("Filament renumbering switches a body inside off when its filament is gone", "[MixedFilament][ColorCore]")
+{
+    // filament 2 is deleted, 3 becomes 2, 4 becomes 3, the mix 5 becomes 4
+    const std::vector<unsigned int> id_remap = {0, 1, 0, 2, 3, 4};
+    const auto body = [](int filament) {
+        ModelConfigObject config;
+        config.set_key_value("color_core", new ConfigOptionBool(true));
+        config.set_key_value("color_core_filament", new ConfigOptionInt(filament));
+        return config;
+    };
+
+    auto moved = body(4);
+    REQUIRE_FALSE(remap_model_config_filament_ids(moved, id_remap, 4, 3));
+    REQUIRE(moved.opt_int("color_core_filament") == 3);
+    REQUIRE(moved.option("color_core")->getBool());
+
+    for (const int filament : {2, 5}) { // deleted, or a mix
+        auto gone = body(filament);
+        REQUIRE(remap_model_config_filament_ids(gone, id_remap, 4, 3));
+        REQUIRE_FALSE(gone.has("color_core_filament"));
+        REQUIRE_FALSE(gone.option("color_core")->getBool());
+    }
+}

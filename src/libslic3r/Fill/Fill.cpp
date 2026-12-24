@@ -6,6 +6,7 @@
 #include <optional>
 
 #include "../ClipperUtils.hpp"
+#include "../ColorCore.hpp"
 #include "../Geometry.hpp"
 #include "../Layer.hpp"
 #include "../Print.hpp"
@@ -230,6 +231,8 @@ struct SurfaceFillParams
     // Trolli Slicer: for the infill of a colour gradient, except bridges, its filament id, else 0. Such an infill mixes its lines,
     // so it must not become one with an infill beside it that happens to print in the same filament.
     unsigned int 	gradient = 0;
+    // Trolli Slicer: inside a body (see ColorCore.hpp), which prints with the whole layer while the color around it may not.
+    bool 			body = false;
 	// Infill pattern, adjusted for the density etc.
     InfillPattern  	pattern = InfillPattern(0);
 
@@ -294,6 +297,7 @@ struct SurfaceFillParams
 
 		RETURN_COMPARE_NON_EQUAL(extruder);
 		RETURN_COMPARE_NON_EQUAL(gradient);
+		RETURN_COMPARE_NON_EQUAL_TYPED(unsigned, body);
 		RETURN_COMPARE_NON_EQUAL_TYPED(unsigned, pattern);
 		RETURN_COMPARE_NON_EQUAL(spacing);
 		RETURN_COMPARE_NON_EQUAL(overlap);
@@ -324,6 +328,7 @@ struct SurfaceFillParams
 	bool operator==(const SurfaceFillParams &rhs) const {
 		return  this->extruder 			== rhs.extruder 		&&
 				this->gradient 			== rhs.gradient 		&&
+				this->body 				== rhs.body 			&&
 				this->pattern 			== rhs.pattern 			&&
 				this->spacing 			== rhs.spacing 			&&
 				this->overlap 			== rhs.overlap 			&&
@@ -862,6 +867,7 @@ std::vector<SurfaceFill> group_fills(const Layer &layer, LockRegionParam &lock_p
 		        params.extruder 	 = effective_extruder;
                 const PrintObject::GradientCourses &gradient_courses = layer.object()->gradient_courses();
                 const unsigned int own_filament = infill_filament_of(region_config, surface.is_external() ? erBottomSurface : surface.is_solid() ? erSolidInfill : erInternalInfill);
+                params.body     = ColorCore::is_body(region_config);
                 params.gradient = !is_bridge && gradient_courses.count(own_filament) > 0 ? own_filament : 0;
 		        params.pattern 		 = region_config.sparse_infill_pattern.value;
 		        params.density       = float(region_config.sparse_infill_density);
@@ -1114,6 +1120,7 @@ std::vector<SurfaceFill> group_fills(const Layer &layer, LockRegionParam &lock_p
 		        params.extrusion_role = erSolidInfill;
 		        const PrintRegionConfig &region_config = layerm.region().config();
                 const unsigned int own_filament = infill_filament_of(region_config, erSolidInfill);
+                params.body     = ColorCore::is_body(region_config);
                 params.gradient = layer.object()->gradient_courses().count(own_filament) > 0 ? own_filament : 0;
                 params.angle = calculate_infill_rotation_angle(layer.object(), layer.id(), region_config.solid_infill_direction.value,
                                                                region_config.solid_infill_rotate_template.value);

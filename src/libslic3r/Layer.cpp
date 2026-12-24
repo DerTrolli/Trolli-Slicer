@@ -53,14 +53,18 @@ SliceMergeKey slice_merge_key(const Surface &surface)
 // body was not there: loops from the outside, without another outer wall on the body.
 ExPolygons bodies_inside(const LayerRegionPtrs &regions, const Surfaces &slices, float line)
 {
-    ExPolygons out;
+    ExPolygons bodies, out;
     for (const LayerRegion *region : regions)
         if (ColorCore::is_body(region->region().config()))
-            for (const Surface &body : region->slices.surfaces) {
-                const ExPolygons rim = diff_ex(offset_ex(body.expolygon, 0.5f * line), to_expolygons(Surfaces{body}));
-                if (area(diff_ex(rim, slices)) < 0.01 * area(rim))
-                    out.emplace_back(body.expolygon);
-            }
+            append(bodies, to_expolygons(region->slices.surfaces));
+    // Bodies that touch each other count as one.
+    if (bodies.size() > 1)
+        bodies = union_safety_offset_ex(bodies);
+    for (ExPolygon &body : bodies) {
+        const ExPolygons rim = diff_ex(offset_ex(body, 0.5f * line), ExPolygons{body});
+        if (area(diff_ex(rim, slices)) < 0.01 * area(rim))
+            out.emplace_back(std::move(body));
+    }
     return out;
 }
 
@@ -292,7 +296,7 @@ void Layer::make_perimeters()
 		        }
 	        
 	        ExPolygons bodies;
-	        if (this_region.config().color_core.value) {
+	        if (std::any_of(layerms.begin(), layerms.end(), [](const LayerRegion *l) { return l->region().config().color_core.value; })) {
 	            Surfaces slices;
 	            for (const LayerRegion *l : layerms)
 	                append(slices, l->slices.surfaces);
@@ -305,6 +309,7 @@ void Layer::make_perimeters()
 	            (*layerm)->fill_expolygons = to_expolygons((*layerm)->fill_surfaces.surfaces);
 	        } else {
 	            SurfaceCollection new_slices;
+	            const bool        around_body = !bodies.empty();
 	            // Use the region with highest infill rate, as the make_perimeters() function below decides on the gap fill based on the infill existence.
 	            LayerRegion *layerm_config = layerms.front();
 	            {
@@ -337,7 +342,7 @@ void Layer::make_perimeters()
 	            SurfaceCollection fill_surfaces;
                 //BBS
                 ExPolygons fill_no_overlap;
-	            layerm_config->make_perimeters(new_slices, layerms, &fill_surfaces, &fill_no_overlap);
+	            layerm_config->make_perimeters(new_slices, layerms, &fill_surfaces, &fill_no_overlap, around_body);
 
 	            // assign fill_surfaces to each layer
 	            if (!fill_surfaces.surfaces.empty()) { 

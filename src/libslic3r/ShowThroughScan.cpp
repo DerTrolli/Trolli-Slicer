@@ -90,7 +90,7 @@ std::vector<Look> show_through_hints(const Print &print, const std::vector<Plast
 
             // infill behind the walls
             const std::vector<unsigned int> walls = filaments_of(config.wall_filament.value);
-            const int                       infill = config.color_core.value ? config.color_core_filament.value : config.sparse_infill_filament.value;
+            const int                       infill = config.sparse_infill_filament.value;
             if (config.wall_loops.value > 0 && config.sparse_infill_density.value > 0. && infill != config.wall_filament.value &&
                 infill >= 1 && size_t(infill) <= num_physical && reach(walls) > 0.) {
                 const double height = object->config().layer_height.value;

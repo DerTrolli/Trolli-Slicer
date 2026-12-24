@@ -11,6 +11,7 @@
 #include "libslic3r/FilamentColorLibrary.hpp" // kFullSpectrumSlotCount (recommended slot write-back)
 #include "libslic3r/Config.hpp"
 #include "libslic3r/MixedFilament.hpp"
+#include "libslic3r/ColorCore.hpp"
 #include "libslic3r/MixedFilamentConfigRemap.hpp"
 #include "libslic3r/MixedGradient.hpp"
 #include "libslic3r/filament_mixer.h"
@@ -447,17 +448,12 @@ static bool model_object_is_on_plate(PartPlate* plate, size_t obj_idx, const Mod
     return false;
 }
 
-// Trolli Slicer: the filament of the color core, if it is on
-template<class ConfigLike>
-static void collect_color_core_slot(const ConfigLike &config, const DynamicPrintConfig *global, int num_filaments, std::set<int> &used_slots_0_based)
+// Trolli Slicer: the filaments of the bodies inside of an object
+static void collect_body_slots(const ModelObject &object, int num_filaments, std::set<int> &used_slots_0_based)
 {
-    const auto value = [&config, global](const char *key) -> const ConfigOption* {
-        const ConfigOption *option = config.option(key);
-        return option != nullptr || global == nullptr ? option : global->option(key);
-    };
-    const ConfigOption *on = value("color_core"), *filament = value("color_core_filament");
-    if (on != nullptr && filament != nullptr && on->getBool() && filament->getInt() >= 1 && filament->getInt() <= num_filaments)
-        used_slots_0_based.insert(filament->getInt() - 1);
+    for (const int filament : ColorCore::filaments(object, wxGetApp().preset_bundle->prints.get_edited_preset().config))
+        if (filament <= num_filaments)
+            used_slots_0_based.insert(filament - 1);
 }
 
 static void collect_filament_slots_from_config(
@@ -479,7 +475,6 @@ static void collect_filament_slots_from_config(
         if (option != nullptr && option->value >= 1 && option->value <= num_filaments)
             used_slots_0_based.insert(option->value - 1);
     }
-    collect_color_core_slot(config, nullptr, num_filaments, used_slots_0_based);
 
     // Primary filament (extruder)
     const ConfigOptionInt* extruder_option = config.option<ConfigOptionInt>("extruder");
@@ -517,7 +512,6 @@ static void collect_filament_slots_from_model_config(
                 used_slots_0_based.insert(val - 1);
         }
     }
-    collect_color_core_slot(config, &wxGetApp().preset_bundle->prints.get_edited_preset().config, num_filaments, used_slots_0_based);
 }
 
 /// \brief Collect the 0-based filament slots actually used by objects on the given plate.
@@ -551,6 +545,7 @@ static void collect_used_filament_slots_on_plate(
         if (!model_object_is_on_plate(plate, obj_idx, model_object))
             continue;
         collect_filament_slots_from_model_config(model_object->config, num_filaments, used_slots_0_based);
+        collect_body_slots(*model_object, num_filaments, used_slots_0_based);
 
         // Height range modifiers override the extruder / feature filaments for
         // a z band; their configs live in layer_config_ranges, not in
@@ -17596,7 +17591,9 @@ static void renumber_restored_filaments(size_t seen, Model &model)
             const int old_id = config.opt_int(key);
             if (old_id <= 0 || size_t(old_id) >= features.size() || features[old_id] == unsigned(old_id))
                 continue;
-            if (features[old_id] == 0)
+            if (key == "color_core_filament")
+                set_body_filament(config, features[old_id], bundle->filament_presets.size());
+            else if (features[old_id] == 0)
                 config.erase(key);
             else
                 config.set(key, int(features[old_id]));
@@ -22967,6 +22964,29 @@ void Plater::on_filaments_delete(size_t num_filaments, size_t filament_id, int r
     // update UI
     sidebar().on_filaments_delete(filament_id);
 
+    // Trolli Slicer: the body inside has a filament of its own. The number in the process settings is the one that gets sliced,
+    // it moves along with the others. Without that filament there is no body.
+    const size_t num_real      = preset_bundle->filament_presets.size();
+    bool         body_gone     = false;
+    {
+        DynamicPrintConfig &process = preset_bundle->prints.get_edited_preset().config;
+        const int old_id  = process.has("color_core_filament") ? process.opt_int("color_core_filament") : 0;
+        const int deleted = int(filament_id) + 1;
+        const int new_id  = should_remap_states ? int(remap_filament_config_id(old_id, id_remap, num_filaments)) :
+                            old_id == deleted ? replace_filament_id + 1 : old_id > deleted ? old_id - 1 : old_id;
+        if (old_id > 0 && new_id != old_id) {
+            const bool real = new_id >= 1 && size_t(new_id) <= num_real;
+            body_gone       = !real && process.opt_bool("color_core");
+            process.set_key_value("color_core_filament", new ConfigOptionInt(real ? new_id : 1));
+            if (!real)
+                process.set_key_value("color_core", new ConfigOptionBool(false));
+            if (Tab *tab = wxGetApp().get_tab(Preset::TYPE_PRINT)) {
+                tab->reload_config();
+                tab->update_dirty();
+            }
+        }
+    }
+
     // An explicit remap also covers mixed-row deletion/cascade cases that cannot
     // be expressed by the naive decrement path below.
     if (should_remap_states) {
@@ -22989,11 +23009,11 @@ void Plater::on_filaments_delete(size_t num_filaments, size_t filament_id, int r
     // update object/volume/support(object and volume) filament id
     if (should_remap_states) {
         for (ModelObject* mo : wxGetApp().model().objects) {
-            remap_model_config_filament_ids(mo->config, id_remap, num_filaments);
+            body_gone |= remap_model_config_filament_ids(mo->config, id_remap, num_filaments, num_real);
             for (ModelVolume* mv : mo->volumes)
-                remap_model_config_filament_ids(mv->config, id_remap, num_filaments);
+                body_gone |= remap_model_config_filament_ids(mv->config, id_remap, num_filaments, num_real);
             for (auto &layer_range : mo->layer_config_ranges)
-                remap_model_config_filament_ids(layer_range.second, id_remap, num_filaments);
+                body_gone |= remap_model_config_filament_ids(layer_range.second, id_remap, num_filaments, num_real);
         }
         // Batch physical deletion defers list and scene refresh until its final
         // composite rebuild; other deletion paths refresh immediately.
@@ -23005,6 +23025,9 @@ void Plater::on_filaments_delete(size_t num_filaments, size_t filament_id, int r
     } else {
         sidebar().obj_list()->update_objects_list_filament_column_when_delete_filament(filament_id, num_filaments, replace_filament_id);
     }
+    if (body_gone)
+        get_notification_manager()->push_notification(_u8L("The solid body inside was switched off, because its filament is gone. "
+                                                           "To get it back, switch it on again and choose another filament."));
 
     // update customize gcode
     // Trolli Slicer: every tool change is moved once. replace_filament_id is already the number after the deletion, and
@@ -23157,11 +23180,12 @@ void Plater::on_filaments_change(size_t num_filaments, bool remap_settings)
     // user's preset and stay as they are.
     if (move_settings) {
         for (ModelObject* mo : wxGetApp().model().objects) {
-            remap_model_config_filament_ids(mo->config, id_remap, total_filaments);
+            const size_t num_real = wxGetApp().preset_bundle->filament_presets.size();
+            remap_model_config_filament_ids(mo->config, id_remap, total_filaments, num_real);
             for (ModelVolume* mv : mo->volumes)
-                remap_model_config_filament_ids(mv->config, id_remap, total_filaments);
+                remap_model_config_filament_ids(mv->config, id_remap, total_filaments, num_real);
             for (auto &layer_range : mo->layer_config_ranges)
-                remap_model_config_filament_ids(layer_range.second, id_remap, total_filaments);
+                remap_model_config_filament_ids(layer_range.second, id_remap, total_filaments, num_real);
         }
     }
 
@@ -23281,6 +23305,7 @@ bool Plater::check_filament_temp_mixing(int plate_index, FilamentTempMixingDetai
             if (!model_object_is_on_plate(plate, obj_idx, model_object))
                 continue;
             collect_filament_slots_from_model_config(model_object->config, num_filaments, used_slots_0_based);
+            collect_body_slots(*model_object, num_filaments, used_slots_0_based);
 
             // Height range modifiers override the extruder / feature filaments
             // for a z band; their configs live in layer_config_ranges, not in
@@ -23615,6 +23640,7 @@ bool Plater::check_flow_ratio_zero(int plate_index, FlowRatioZeroDetail& detail)
             if (!model_object_is_on_plate(plate, obj_idx, model_object))
                 continue;
             collect_filament_slots_from_model_config(model_object->config, num_filaments, used_slots_0_based);
+            collect_body_slots(*model_object, num_filaments, used_slots_0_based);
 
             // Height range modifiers override the extruder / feature filaments
             // for a z band; their configs live in layer_config_ranges, not in

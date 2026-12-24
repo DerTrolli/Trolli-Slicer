@@ -3,6 +3,7 @@
 #include "Print.hpp"
 #include "BoundingBox.hpp"
 #include "Brim.hpp"
+#include "ColorCore.hpp"
 #include "ClipperUtils.hpp"
 #include "Extruder.hpp"
 #include "Flow.hpp"
@@ -130,6 +131,9 @@ static bool layer_has_local_z_extrusions(const Layer &layer, const ExPolygons &p
         return false;
 
     for (const LayerRegion *layer_region : layer.regions()) {
+        // Trolli Slicer: a body inside prints with the whole layer, see GCode::process_layer()
+        if (ColorCore::is_body(layer_region->region().config()))
+            continue;
         for (const ExtrusionEntity *entity : layer_region->perimeters.entities) {
             const auto *extrusions = dynamic_cast<const ExtrusionEntityCollection*>(entity);
             if (extrusions == nullptr)
@@ -1660,6 +1664,11 @@ StringObjectException Print::validate(StringObjectException *warning, Polygons* 
                 if (row != nullptr && gradient_stop_ids(*row, num_physical).size() > 1)
                     return {L("Spiral vase mode does not work with a color gradient, because a gradient changes the filament within every layer."), object, "spiral_mode"};
             }
+        for (const PrintObject* object : m_objects)
+            for (const PrintRegion& region : object->all_regions())
+                if (region.config().color_core.value)
+                    return {L("Spiral vase mode does not work with a solid body inside, because a vase has only one wall and nothing behind it. "
+                              "Please switch one of the two off."), object, "color_core"};
         const auto all_regions = m_objects.front()->all_regions();
         if (all_regions.size() > 1) {
             // Orca: make sure regions are not compatible

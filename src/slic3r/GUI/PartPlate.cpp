@@ -18,6 +18,7 @@
 #include "libslic3r/libslic3r.h"
 #include "libslic3r/Polygon.hpp"
 #include "libslic3r/ClipperUtils.hpp"
+#include "libslic3r/ColorCore.hpp"
 #include "libslic3r/BoundingBox.hpp"
 #include "libslic3r/Geometry.hpp"
 #include "libslic3r/Tesselate.hpp"
@@ -85,18 +86,6 @@ int resolve_sparse_infill_filament(const ConfigLike &config, int inherited_spars
 {
     const ConfigOption *sparse_opt = config.option("sparse_infill_filament");
     return sparse_opt != nullptr && sparse_opt->getInt() > 0 ? sparse_opt->getInt() : inherited_sparse_infill_filament;
-}
-
-// Trolli Slicer: the filament of the color core, 0 without one
-template<class ConfigLike>
-int resolve_color_core_filament(const ConfigLike &config, const DynamicPrintConfig &global)
-{
-    const auto value = [&config, &global](const char *key) {
-        const ConfigOption *option = config.option(key);
-        return option != nullptr ? option : global.option(key);
-    };
-    const ConfigOption *on = value("color_core"), *filament = value("color_core_filament");
-    return on != nullptr && filament != nullptr && on->getBool() ? filament->getInt() : 0;
 }
 
 struct RasterizedTile
@@ -1889,8 +1878,7 @@ std::vector<int> PartPlate::get_extruders(bool conside_custom_gcode) const
 			}
 		}
 
-		if (const int core = resolve_color_core_filament(mo->config, glb_config); core > 0)
-			plate_extruders.push_back(core);
+		append(plate_extruders, ColorCore::filaments(*mo, glb_config));
 
 		bool obj_support = false;
 		const ConfigOption* obj_support_opt = mo->config.option("enable_support");
@@ -2035,8 +2023,7 @@ std::vector<int> PartPlate::get_extruders_under_cli(bool conside_custom_gcode, D
                 }
             }
 
-            if (const int core = resolve_color_core_filament(object->config, full_config); core > 0)
-                plate_extruders.push_back(core);
+            append(plate_extruders, ColorCore::filaments(*object, full_config));
 
             bool obj_support = false;
             const ConfigOption* obj_support_opt = object->config.option("enable_support");
@@ -2137,8 +2124,7 @@ std::vector<int> PartPlate::get_extruders_without_support(bool conside_custom_gc
 			std::vector<int> volume_extruders = mv->get_extruders();
 			plate_extruders.insert(plate_extruders.end(), volume_extruders.begin(), volume_extruders.end());
 		}
-		if (const int core = resolve_color_core_filament(mo->config, glb_config); core > 0)
-			plate_extruders.push_back(core);
+		append(plate_extruders, ColorCore::filaments(*mo, glb_config));
 	}
 
 	if (conside_custom_gcode) {

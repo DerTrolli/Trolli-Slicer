@@ -179,7 +179,7 @@ void LayerRegion::slices_to_fill_surfaces_clipped()
     }
 }
 
-void LayerRegion::make_perimeters(const SurfaceCollection &slices, const LayerRegionPtrs &compatible_regions, SurfaceCollection* fill_surfaces, ExPolygons* fill_no_overlap)
+void LayerRegion::make_perimeters(const SurfaceCollection &slices, const LayerRegionPtrs &compatible_regions, SurfaceCollection* fill_surfaces, ExPolygons* fill_no_overlap, bool around_body)
 {
     this->perimeters.clear();
     this->thin_fills.clear();
@@ -192,8 +192,13 @@ void LayerRegion::make_perimeters(const SurfaceCollection &slices, const LayerRe
     perimeter_config.sparse_infill_filament.value = int(effective_layer_filament_id(*this->layer(), unsigned(std::max(0, region_config.sparse_infill_filament.value))));
     perimeter_config.solid_infill_filament.value = int(effective_layer_filament_id(*this->layer(), unsigned(std::max(0, region_config.solid_infill_filament.value))));
     // Trolli Slicer: the body inside begins right behind the walls, there is no room for one more.
-    if (region_config.color_core.value)
+    if (std::any_of(compatible_regions.begin(), compatible_regions.end(), [](const LayerRegion *region) { return region->region().config().color_core.value; }))
         perimeter_config.alternate_extra_wall.value = false;
+    // Nor for walls that begin further inside.
+    if (around_body) {
+        perimeter_config.only_one_wall_top.value            = false;
+        perimeter_config.extra_perimeters_on_overhangs.value = false;
+    }
     // This needs to be in sync with PrintObject::_slice() slicing_mode_normal_below_layer!
     bool spiral_mode = print_config.spiral_mode &&
         //FIXME account for raft layers.

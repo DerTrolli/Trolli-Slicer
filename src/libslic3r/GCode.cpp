@@ -867,7 +867,7 @@ GCodeString WipeTowerIntegration::append_tcr(GCode& gcodegen, const WipeTower::T
 }
 
 // Trolli Slicer: does the G-code of a tool change raise the nozzle by 1 mm or more, relative to where it is (G91 ... Z1.5 ... G90),
-// and not take it down again?
+// and not take it down again? No for everything this does not follow.
 static bool tool_change_lifts(const std::string &gcode)
 {
     std::istringstream lines(gcode);
@@ -883,6 +883,8 @@ static bool tool_change_lifts(const std::string &gcode)
             relative = true;
         else if (word == "G90")
             relative = false;
+        else if (word == "G28" || boost::istarts_with(word, "RESTORE_GCODE_STATE") || ((word == "G2" || word == "G3") && line.find('Z') < line.find(';')))
+            return false;
         else if (word == "G0" || word == "G1")
             while (words >> word)
                 if (word[0] == 'Z') {

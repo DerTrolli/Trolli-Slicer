@@ -1150,6 +1150,10 @@ bool PrintObject::invalidate_state_by_config_options(
             || opt_key == "bridge_density"
             || opt_key == "internal_bridge_density") {
             steps.emplace_back(posPrepareInfill);
+            // Trolli Slicer: these two clear the Local-Z plan below, and only slicing makes it again. Without it a gradient
+            // would print as plain stripes.
+            if ((opt_key == "sparse_infill_filament" || opt_key == "solid_infill_filament") && this->has_gradient_filaments())
+                steps.emplace_back(posSlice);
         } else if (
                opt_key == "top_surface_pattern"
             || opt_key == "bottom_surface_pattern"
@@ -1219,10 +1223,6 @@ bool PrintObject::invalidate_state_by_config_options(
             if (opt_key == "wall_filament" &&
                 ((m_print->config().dithering_local_z_mode.value && m_print->config().dithering_local_z_whole_objects.value) ||
                  !m_print->mixed_filament_manager().mixed_filaments().empty()))
-                steps.emplace_back(posSlice);
-            // Trolli Slicer: these two clear the Local-Z plan below, and only slicing makes it again. Without it a gradient
-            // would print as plain stripes.
-            if ((opt_key == "sparse_infill_filament" || opt_key == "solid_infill_filament") && this->has_gradient_filaments())
                 steps.emplace_back(posSlice);
         } else if (opt_key == "bridge_flow" || opt_key == "internal_bridge_flow") {
             if (m_config.support_top_z_distance > 0.) {
@@ -3377,6 +3377,10 @@ SlicingParameters PrintObject::slicing_parameters(const DynamicPrintConfig &full
 	object_config = object_config_from_model_object(object_config, model_object, filament_extruders);
 
 	std::vector<unsigned int> object_extruders;
+	// Trolli Slicer: the bodies inside have a region of their own
+	for (const int filament : ColorCore::filaments(model_object, full_config))
+		if (size_t(filament) <= filament_extruders)
+			object_extruders.emplace_back(filament - 1);
 	for (const ModelVolume* model_volume : model_object.volumes)
 		if (model_volume->is_model_part()) {
 			PrintRegion::collect_object_printing_extruders(
@@ -3387,9 +3391,7 @@ SlicingParameters PrintObject::slicing_parameters(const DynamicPrintConfig &full
 			for (const std::pair<const t_layer_height_range, ModelConfig> &range_and_config : model_object.layer_config_ranges)
 				if (range_and_config.second.has("wall_filament") ||
 					range_and_config.second.has("sparse_infill_filament") ||
-					range_and_config.second.has("solid_infill_filament") ||
-					range_and_config.second.has("color_core") ||
-					range_and_config.second.has("color_core_filament"))
+					range_and_config.second.has("solid_infill_filament"))
 					PrintRegion::collect_object_printing_extruders(
 						print_config,
 						region_config_from_model_volume(default_region_config, &range_and_config.second.get(), *model_volume, filament_extruders),

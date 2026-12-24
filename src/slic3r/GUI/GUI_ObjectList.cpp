@@ -1,5 +1,6 @@
 #include "libslic3r/libslic3r.h"
 #include "libslic3r/PresetBundle.hpp"
+#include "libslic3r/MixedFilamentConfigRemap.hpp"
 #include "GUI_ObjectList.hpp"
 #include "GUI_Factories.hpp"
 //#include "GUI_ObjectLayers.hpp"
@@ -772,8 +773,12 @@ void ObjectList::update_filament_values_for_items(const size_t filaments_count)
         static const char *keys[] = {"wall_filament", "sparse_infill_filament", "solid_infill_filament", "color_core_filament",
                                      "support_filament", "support_interface_filament"};
         for (auto key : keys)
-            if (object->config.has(key) && object->config.opt_int(key) > filaments_count)
-                object->config.erase(key);
+            if (object->config.has(key) && object->config.opt_int(key) > filaments_count) {
+                if (std::string(key) == "color_core_filament")
+                    set_body_filament(object->config, 0, filaments_count);
+                else
+                    object->config.erase(key);
+            }
 
         if (object->volumes.size() > 1) {
             for (size_t id = 0; id < object->volumes.size(); id++) {
@@ -790,8 +795,12 @@ void ObjectList::update_filament_values_for_items(const size_t filaments_count)
                 m_objects_model->SetExtruder(extruder, item);
 
                 for (auto key : keys)
-                    if (object->volumes[id]->config.has(key) && object->volumes[id]->config.opt_int(key) > filaments_count)
-                        object->volumes[id]->config.erase(key);
+                    if (object->volumes[id]->config.has(key) && object->volumes[id]->config.opt_int(key) > filaments_count) {
+                        if (std::string(key) == "color_core_filament")
+                            set_body_filament(object->volumes[id]->config, 0, filaments_count);
+                        else
+                            object->volumes[id]->config.erase(key);
+                    }
             }
         }
     }
@@ -956,7 +965,9 @@ void ObjectList::update_filament_values_for_items_when_delete_filament(const siz
                                      "support_filament", "support_interface_filament"};
         for (auto key : keys) {
             if (object->config.has(key)) {
-                if (object->config.opt_int(key) == filament_id + 1)
+                if (object->config.opt_int(key) == filament_id + 1 && std::string(key) == "color_core_filament")
+                    set_body_filament(object->config, unsigned(replace_id + 1), wxGetApp().preset_bundle->filament_presets.size());
+                else if (object->config.opt_int(key) == filament_id + 1)
                     object->config.erase(key);
                 else {
                     int new_value = object->config.opt_int(key) > filament_id ? object->config.opt_int(key) - 1 :
@@ -974,7 +985,9 @@ void ObjectList::update_filament_values_for_items_when_delete_filament(const siz
 
             for (auto key : keys) {
                 if (object->volumes[id]->config.has(key)) {
-                    if (object->volumes[id]->config.opt_int(key) == filament_id + 1)
+                    if (object->volumes[id]->config.opt_int(key) == filament_id + 1 && std::string(key) == "color_core_filament")
+                        set_body_filament(object->volumes[id]->config, unsigned(replace_id + 1), wxGetApp().preset_bundle->filament_presets.size());
+                    else if (object->volumes[id]->config.opt_int(key) == filament_id + 1)
                         object->volumes[id]->config.erase(key);
                     else {
                         int new_value = object->volumes[id]->config.opt_int(key) > filament_id ?

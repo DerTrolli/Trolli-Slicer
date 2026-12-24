@@ -1864,7 +1864,13 @@ Print::ApplyStatus Print::apply(const Model &model, DynamicPrintConfig new_full_
     }
 
     //BBS: check the config again
-    int new_used_filaments = this->extruders(true).size();
+    // Trolli Slicer: the bodies inside count too, new objects do not have their regions yet.
+    std::vector<unsigned int> used_filaments = this->extruders(true);
+    for (const PrintObject *object : m_objects)
+        for (const int filament : ColorCore::filaments(*object->model_object(), new_full_config))
+            used_filaments.emplace_back(filament - 1);
+    sort_remove_duplicates(used_filaments);
+    int new_used_filaments = used_filaments.size();
     t_config_option_keys new_changed_keys = new_full_config.normalize_fdm_2(objects().size(), new_used_filaments);
     if (new_changed_keys.size() > 0) {
         BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << boost::format(", got new_changed_keys, size=%1%")%new_changed_keys.size();

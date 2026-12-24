@@ -3,10 +3,12 @@
 #include "ClipperUtils.hpp"
 #include "Layer.hpp"
 #include "MixedFilament.hpp"
+#include "Model.hpp"
 #include "Print.hpp"
 #include "ShowThrough.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <map>
 #include <set>
 
@@ -26,7 +28,8 @@ PrintRegionConfig body_config(const PrintRegionConfig &around)
     body.color_core_layers.value      = BODY_MARK;
     body.wall_filament.value          = around.color_core_filament.value;
     body.solid_infill_filament.value  = around.color_core_filament.value;
-    if (around.color_core_infill.value)
+    // A solid inside prints in the filament of the sparse infill, its top and bottom too.
+    if (around.color_core_infill.value || std::abs(around.sparse_infill_density.value - 100.) < EPSILON)
         body.sparse_infill_filament.value = around.color_core_filament.value;
     body.wall_loops.value             = std::max(1, around.color_core_walls.value);
     // Nobody sees its walls, all of them are inner walls.
@@ -41,6 +44,42 @@ PrintRegionConfig body_config(const PrintRegionConfig &around)
     body.ironing_type.value           = IroningType::NoIroning;
     body.seam_slope_type.value        = SeamScarfType::None;
     return body;
+}
+
+std::vector<int> filaments(const ModelObject &object, const DynamicPrintConfig &global)
+{
+    std::vector<int> out;
+    // The first config that has a key decides, like in region_config_from_model_volume().
+    const auto add = [&out](const std::vector<const DynamicPrintConfig*> &configs) {
+        const auto value = [&configs](const char *key) -> const ConfigOption* {
+            for (const DynamicPrintConfig *config : configs)
+                if (const ConfigOption *option = config->option(key))
+                    return option;
+            return nullptr;
+        };
+        const ConfigOption *on = value("color_core"), *filament = value("color_core_filament");
+        if (on != nullptr && filament != nullptr && on->getBool() && filament->getInt() > 0)
+            out.emplace_back(filament->getInt());
+    };
+    for (const ModelVolume *part : object.volumes) {
+        if (!part->is_model_part())
+            continue;
+        std::vector<std::vector<const DynamicPrintConfig*>> stacks{{&part->config.get(), &object.config.get(), &global}};
+        for (const auto &range : object.layer_config_ranges)
+            stacks.push_back({&range.second.get(), &part->config.get(), &object.config.get(), &global});
+        for (std::vector<const DynamicPrintConfig*> &stack : stacks) {
+            add(stack);
+            stack.insert(stack.begin(), nullptr);
+            for (const ModelVolume *modifier : object.volumes)
+                if (modifier->is_modifier()) {
+                    stack.front() = &modifier->config.get();
+                    add(stack);
+                }
+        }
+    }
+    std::sort(out.begin(), out.end());
+    out.erase(std::unique(out.begin(), out.end()), out.end());
+    return out;
 }
 
 namespace {
@@ -109,22 +148,14 @@ double hiding_depth(const PrintObject &object)
     return depth > 0. ? std::clamp(depth, 0.2, 1.2) : 0.6;
 }
 
-// Number of colored layers over the body on this layer, 0 for as many as hiding_depth() needs.
-int colored_layers(const Layer &layer)
+// The part of `area` that has enough layers of the object above and below it: `layers`, or 0 for as many as `depth` needs.
+// The lines that hang over the layer below have to lie on something at their ends, that strip (`line` wide lines) is left out too.
+ExPolygons deep_enough(const PrintObject &object, size_t layer_id, ExPolygons area, int layers, double depth, float line)
 {
-    int out = 1;
-    for (const LayerRegion *region : layer.regions())
-        if (const PrintRegionConfig &config = region->region().config(); config.color_core.value && !region->slices.empty()) {
-            if (config.color_core_layers.value == 0)
-                return 0;
-            out = std::max(out, config.color_core_layers.value);
-        }
-    return out;
-}
-
-// The part of `area` that has enough layers of the object above and below it.
-ExPolygons deep_enough(const PrintObject &object, size_t layer_id, ExPolygons area, int layers, double depth)
-{
+    ExPolygons hanging;
+    if (layer_id > 0)
+        if (hanging = opening_ex(diff_ex(area, object.get_layer(int(layer_id) - 1)->lslices), 0.5f * line); !hanging.empty())
+            hanging = offset_ex(hanging, float(scale_(BRIDGE_INFILL_MARGIN)) + line);
     for (const bool up : {true, false}) {
         double covered = 0.;
         for (size_t k = 1; !area.empty() && (layers > 0 ? int(k) <= layers : covered < depth - EPSILON); ++k) {
@@ -135,7 +166,7 @@ ExPolygons deep_enough(const PrintObject &object, size_t layer_id, ExPolygons ar
             covered += other.height;
         }
     }
-    return area;
+    return hanging.empty() ? area : diff_ex(area, hanging);
 }
 
 } // namespace
@@ -157,25 +188,57 @@ void carve(PrintObject &object, const std::function<void()> &throw_on_cancel)
             // what is around the body, and how thick its walls are
             const std::map<int, int>  bodies = bodies_by_region(*parts);
             ExPolygons                around;
-            std::map<int, ExPolygons> around_body;
-            float                     walls = 0.f, line = 0.f, core_line = 0.f;
+            std::map<int, ExPolygons> around_body, by_layers;
+            std::vector<const LayerRegion*> regions;
+            float                     walls = 0.f, more_walls = 0.f, line = 0.f, core_line = 0.f;
             for (const auto &[region_id, body_id] : bodies) {
                 const LayerRegion &region = *layer.get_region(region_id);
                 if (region.slices.empty())
                     continue;
                 const Flow outer = region.flow(frExternalPerimeter), inner = region.flow(frPerimeter);
                 const int  loops = std::max(1, region.region().config().wall_loops.value);
-                walls     = std::max(walls, 0.5f * float(outer.scaled_width() + outer.scaled_spacing()) + float(loops - 1) * float(inner.scaled_spacing()));
+                const auto width = [&outer, &inner](int count) {
+                    return 0.5f * float(outer.scaled_width() + outer.scaled_spacing()) + float(count - 1) * float(inner.scaled_spacing());
+                };
+                walls      = std::max(walls, width(loops));
+                more_walls = std::max(more_walls, width(loops + loops % 2));
+                regions.emplace_back(&region);
                 line      = std::max(line, float(inner.scaled_width()));
                 core_line = std::max(core_line, float(layer.get_region(body_id)->flow(frPerimeter).scaled_width()));
                 append(around, to_expolygons(region.slices.surfaces));
                 append(around_body[body_id], to_expolygons(region.slices.surfaces));
+                append(by_layers[std::max(0, region.region().config().color_core_layers.value)], to_expolygons(region.slices.surfaces));
             }
             if (around.empty())
                 continue;
 
-            const ExPolygons inside = offset_ex(closing_ex(around, float(10. * SCALED_EPSILON)), -walls);
-            ExPolygons       body   = deep_enough(object, layer_id, inside, colored_layers(layer), depth);
+            // Where regions with walls of their own share a piece, each makes its loops from both sides of its strip around the
+            // body. Lines of a fixed width only fit in there in pairs.
+            const bool classic  = object.config().wall_generator.value == PerimeterGeneratorType::Classic;
+            const auto in_pairs = [&regions, classic](const ExPolygon &piece) {
+                const LayerRegion *first = nullptr;
+                for (const LayerRegion *region : regions) {
+                    if (!classic || (first != nullptr && Layer::is_perimeter_compatible(first->region(), region->region())) ||
+                        intersection_ex(ExPolygons{piece}, to_expolygons(region->slices.surfaces)).empty())
+                        continue;
+                    if (first != nullptr)
+                        return true;
+                    first = region;
+                }
+                return false;
+            };
+            const float smear = float(10. * SCALED_EPSILON);
+            ExPolygons  inside;
+            for (const ExPolygon &piece : closing_ex(around, smear))
+                append(inside, offset_ex(piece, more_walls > walls && in_pairs(piece) ? -more_walls : -walls));
+            ExPolygons  body;
+            if (by_layers.size() == 1)
+                body = deep_enough(object, layer_id, inside, by_layers.begin()->first, depth, line);
+            else {
+                for (const auto &[layers, area] : by_layers)
+                    append(body, deep_enough(object, layer_id, intersection_ex(inside, offset_ex(area, smear)), layers, depth, line));
+                body = union_safety_offset_ex(body);
+            }
             if (body.empty())
                 continue;
             // No line of color fits between the walls and the body: the body takes that place.
@@ -260,7 +323,8 @@ void close(PrintObject &object, const std::function<void()> &throw_on_cancel)
                         deep = int(layer_id) >= k ? intersection_ex(deep, bodies[layer_id - k]) : ExPolygons();
                     }
                 else
-                    deep = deep_enough(object, layer_id, std::move(deep), colored_layers(layer), depth);
+                    deep = deep_enough(object, layer_id, std::move(deep), std::max(0, config.color_core_layers.value), depth,
+                                       float(region->flow(frPerimeter).scaled_width()));
                 make_solid(*region, diff_ex(fill, deep), float(region->flow(frSolidInfill).scaled_spacing()));
             }
         }
