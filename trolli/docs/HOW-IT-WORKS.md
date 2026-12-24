@@ -91,7 +91,7 @@ Version 0.3.6 changed two things:
 - **No needless stops.** If the colour stays the same, the wall goes on.
 - **Hidden ends.** A model has an outer wall that you see and an inner wall behind it. Where the colour really changes, the nozzle now starts on the inner wall, moves out while it prints, and goes back in at the end. The bump should sit where nobody sees it.
 
-On the six cubes, the stops on the visible wall fell from 16,248 to 1,012, compared with version 0.3.5. That is counted in the G-code. The cubes printed after that already looked better to me than the first ones. A print of the old and the new version side by side is still missing. Very short pieces, under about 3 mm, can hide only one of their two ends.
+On the six cubes, the stops on the visible wall fell from 16,248 to 1,012, compared with version 0.3.5. That is counted in the G-code. The six cubes printed with version 0.3.7 confirm it: on the sides there is barely any bulging, I can feel it a little but hardly see it, like a very light seam. See the [sides](prints/2026-12-24-cubes-side.jpg) and the [tops](prints/2026-12-24-cubes-top.jpg). Very short pieces, under about 3 mm, can hide only one of their two ends.
 
 Version 0.4.0 goes one step further. The rest of the inner wall is printed directly before its outer wall and leads right to it. The nozzle does not pull back the filament and does not travel in between. Result on the six cubes: 11,444 stops with pulling back became 9,066, about a fifth less. All lines get the same amount of plastic as before.
 
@@ -133,7 +133,7 @@ Things we took back or got wrong:
 ## What is still open or unproven
 
 - **The colours.** The correction for see-through filaments is calculated, not proven on a print. For Snapmaker's gray, even the maker gives two values, 8.8 and 6.5.
-- **The bumps.** The proof is a cube printed with the old and the new version side by side.
+- **The tops.** Seen from above, the colours still mix in visible stripes, and the layer below shines through. The sides are much better. This is the next big improvement.
 - **Strings on the outside**, because of the many trips through open air.
 - **Very thin lines.** About 9 per cent of the printed length in the gradient cubes is only 0.04 mm high. Thicker might look cleaner, or coarser.
 - **The solid body inside**, on a print. So far it was only sliced.
@@ -157,7 +157,7 @@ Things we took back or got wrong:
 | 0.3.4 | Every painted line has its own start and end | 39 automatic tests, sliced and measured, hidden screen; upload to the real U1 confirmed by the owner |
 | 0.3.5 | Printer page no longer gray, print pictures show the gradient | 39 automatic tests, replay of the printer's page; cubes printed, photos showed bumps and wrong colours at the bottom |
 | 0.3.6 | Far fewer stops on visible walls, larger mixing window | Six cubes, leaning cubes and four Benchys sliced against 0.3.5, hidden screen; no print result noted |
-| 0.3.7 | The inside follows the gradient | Cubes sliced against 0.3.6, hidden screen; six cubes printed, photos showed strings in the infill |
+| 0.3.7 | The inside follows the gradient | Cubes sliced against 0.3.6, hidden screen; six cubes printed: sides clean with barely any bulging, tops striped, fine strings outside |
 | 0.3.8 | Bambu Lab filaments, uploads that survive weak Wi-Fi | Benchy sliced; never installed on its own, its changes are part of 0.3.9 |
 | 0.3.9 | Fewer colour changes, see-through values, gradients across flat faces, security fixes | 47 automatic tests, eight projects checked move by move, ten upload cases with a simulated printer, hidden screen; not printed when its changelog entry was written |
 | 0.4.0 | Solid body inside (off by default), shorter ways, repaired profiles for other printers | 47 automatic tests, one independent check of all changes, 20 projects sliced and compared with 0.3.9, hidden screen; not printed yet |

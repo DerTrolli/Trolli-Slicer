@@ -29,6 +29,12 @@ Later
 - [ ] Setup assistant with the filament library: look at it in the hidden window, for the Vyper and the U1
 - [ ] The GNOME 49 runtime is out of support since 2026-10-18: move to a newer one
 - [ ] Test print of the body: 1, 2, 3 colored walls and several colored layers over white, and a Benchy
+- [ ] Result of the six cubes printed with 0.3.7 (photos in `trolli/docs/prints`, 2026-12-24): sides very good, barely any bulging. Left to do, all at the top faces:
+  - [ ] Stripes and a "random" look where lines of pure colors lie side by side (steep and dense gradients); jagged ends of the lines at the borders
+  - [ ] Crisscross of blue and red on the straight dense gradient: the lines of the layer below, turned by 90 degrees, shine through. Plan the top layers together, not each on its own
+  - [ ] Magenta from inside through an unpainted yellow top: more solid layers in the color of the face, or the solid body
+  - [ ] Teardrops where top lines begin: look at the first millimeter after a retraction (extra pressure, short lines), compare with a print without gradients
+  - [ ] Fine strings on the outside, had to be removed with a torch. 0.3.9 and 0.4.0 have fewer trips and retractions: compare on the next print
 - [ ] Mixing at top and bottom faces by stacking layers after their TD (transition depth). Start: Kromacut `autoPaintModel.ts` `calculateTransitionThickness` (AGPL-3.0)
 
 ### Optimizations found on 2026-12-24, for the next versions
