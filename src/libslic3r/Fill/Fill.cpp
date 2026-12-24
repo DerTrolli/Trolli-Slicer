@@ -1245,10 +1245,20 @@ static ExtrusionEntitiesPtr split_gradient_face(const ExtrusionEntityCollection 
         return *collection;
     };
 
-    long counter = 0; // for lines without a direction of their own
+    long         counter   = 0; // for lines without a direction of their own
+    double       threshold = 0.;
+    double       spacing   = 0.;
+    unsigned int filament  = 0;
+    double       since     = 0.; // mm of short stretches since the filament was chosen: curves are nothing else
+    long         choices   = 0;
+    std::optional<Point> end_of_last;
     for (const ExtrusionEntity *entity : face.entities) {
-        const auto  *path      = dynamic_cast<const ExtrusionPath*>(entity);
-        const double threshold = threshold_of(counter++);
+        const auto *path    = dynamic_cast<const ExtrusionPath*>(entity);
+        // A line of changing width comes as many short paths, one after the other. They are one line and choose together.
+        const bool  goes_on = path != nullptr && path->polyline.points.size() >= 2 && end_of_last && *end_of_last == path->polyline.points.front();
+        end_of_last.reset();
+        if (!goes_on)
+            threshold = threshold_of(counter++);
         if (path == nullptr || path->polyline.points.size() < 2) {
             if (entity->is_collection() && static_cast<const ExtrusionEntityCollection*>(entity)->empty())
                 continue;
@@ -1257,8 +1267,14 @@ static ExtrusionEntitiesPtr split_gradient_face(const ExtrusionEntityCollection 
             part(MixedGradient::cut_at(course, course.s_at(at.x(), at.y(), z), 1., MixedGradient::PassLimits(), threshold).upper).append(*entity);
             continue;
         }
-        const Points &points  = path->polyline.points;
-        const double  spacing = std::max(0.05, double(path->width) - double(path->height) * (1. - 0.25 * M_PI));
+        const Points &points = path->polyline.points;
+        end_of_last          = points.back();
+        if (!goes_on) {
+            spacing  = std::max(0.05, double(path->width) - double(path->height) * (1. - 0.25 * M_PI));
+            filament = 0;
+            since    = 0.;
+            choices  = 0;
+        }
         // Parallel lines are counted across their direction, so that the pieces of a line that a hole interrupts match.
         // Short stretches, as the links between two lines, stay in the filament they come from.
         const auto line_of = [spacing](const Vec2d &a, const Vec2d &b) -> std::optional<long> {
@@ -1271,10 +1287,9 @@ static ExtrusionEntitiesPtr split_gradient_face(const ExtrusionEntityCollection 
                 d = -d;
             return std::lround((d.x() * a.y() - d.y() * a.x()) / spacing);
         };
-        unsigned int filament = 0;
-        double       since    = 0.; // mm of short stretches since the filament was chosen: curves are nothing else
-        long         choices  = 0;
         Polyline     line;
+        if (goes_on)
+            line.points.emplace_back(points.front());
         const auto   flush = [&]() {
             if (line.points.size() > 1)
                 part(filament).append(ExtrusionPath(std::move(line), *path));
@@ -1289,7 +1304,7 @@ static ExtrusionEntitiesPtr split_gradient_face(const ExtrusionEntityCollection 
             if (choose)
                 since = 0.;
             const double line_threshold = number ? threshold_of(*number) : choose ? threshold_of(++choices) : threshold;
-            if (!number && !choose && filament > 0 && points.size() > 2) {
+            if (!number && !choose && filament > 0 && (goes_on || points.size() > 2)) {
                 pieces.push_back({1., filament});
             } else {
                 // stretch by stretch where it runs over several painted lines, looked up every millimetre

@@ -74,3 +74,20 @@ The U1 reads these colour codes from the spools. The cube project of 2026-12-24 
 | Sky Blue | #56B7E6 | 1.4 |
 | Terracotta Red | #D84B2E | 1.3 |
 | Periwinkle | #ADB4E6 | 1.3 |
+
+## More values that Snapmaker publishes
+
+Same kind of table, same download folder (`https://s3.us-west-2.amazonaws.com/snapmaker.com/download/manual/`): `Silk+PLA+Hex+Code+Table.pdf` (14 colours), `PETG+HF+Hex+Code+Table.pdf` (13), `SnapSpeed+PLA+CMYK+Lithophane+Filament+Bundle.pdf` (4; its data sheet advises against using it for Full Spectrum mixing). PLA Translucent, PLA-CF and PETG-CF say N/A. Snapmaker's colour file `filaments_colours.json` (snapmaker-profiles on GitHub) has slightly different values for the Full Spectrum sets: 6.4, 5.0, 9.7, 7.65 (gray set) and 7.1, 7.8, 13.3, 9.3 (white set).
+
+## Bambu Lab
+
+No value published by Bambu was found in the data sheets and hex tables that could be opened (2026-12-24; wiki and store pages could not be read, PLA Matte sheets were not checked). Third parties disagree: PLA Basic cyan is 1.7 on one site and 8 on another. Only values with a count of measurements: PLA Basic Jade White 5.6 (4), Black 0.6 (4), PLA Matte Charcoal 0.6 (2), https://3dprintsbyvic.com/filaments. Open data that may hold more: Open Filament Database (MIT, field `transmission_distance`, 16,675 variants), SpoolmanDB (MIT, same field). How many entries have a value was not checked.
+
+## Calculating with TD (research, 2026-12-24)
+
+- TD is measured with light shining THROUGH the plastic. For a print looked at from the front, the distance that hides what is behind is about a tenth of it (Kromacut: `FRONTLIT_TD_SCALE = 0.1`, their own measurement of 8 filaments; AutoForge also uses 0.1). Cyan 5.5 would then hide after about 0.55 mm, yellow 9.5 after about 0.95 mm. To be checked with a test print.
+- Layer over layer, from the back to the front, per colour channel in linear light: `T = 0.1 ^ (thickness / hiding distance)`, `colour = own * (1 - T) + behind * T`. Kromacut, AGPL-3.0: can be ported (`src/lib/autoPaintModel.ts`, `calibration.ts`).
+- Mixed thin layers on a wall: Prusa's model, MIT (`prusa-fdm-mixer`): per channel in linear light `(sum share * colour ^ (1/3)) ^ 3` plus fitted corrections. No TD in it.
+- OrcaSlicer-FullSpectrum, AGPL-3.0 (`FullSpectrumKSPairResidual.cpp`): Kubelka-Munk, share weighted by `TD_ref / TD`, so a more see-through filament counts less.
+- Not to be copied: AutoForge (CC BY-NC-SA, non-commercial).
+- Nobody found so far calculates lines side by side from TD.
