@@ -595,6 +595,7 @@ bool Print::invalidate_state_by_config_options(const ConfigOptionResolver & /* n
         "default_filament_colour",
         "filament_diameter",
         "filament_density",
+        "filament_transmission_distance", // see gradient_transmission_distances()
         "filament_cost",
         "filament_notes",
         "outer_wall_acceleration",
@@ -734,7 +735,6 @@ bool Print::invalidate_state_by_config_options(const ConfigOptionResolver & /* n
                opt_key == "initial_layer_print_height"
             || opt_key == "nozzle_diameter"
             || opt_key == "filament_shrink"
-            || opt_key == "filament_transmission_distance"
             || opt_key == "filament_shrinkage_compensation_z"
             || opt_key == "resolution"
             || opt_key == "precise_z_height"

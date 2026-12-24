@@ -473,6 +473,7 @@ bool FilamentColorLibrary::EnsureLoaded()
     if (!LoadIndex())
     {
         Clear();
+        _failed = true;
         return false;
     }
     _loaded = true;
@@ -483,6 +484,7 @@ void FilamentColorLibrary::Reload()
 {
     Clear();
     _loaded = false;
+    _failed = false;
     EnsureLoaded();
 }
 
@@ -513,7 +515,7 @@ bool FilamentColorLibrary::FindFilamentByName(const std::string& filamentName, F
 
 double FilamentColorLibrary::TransmissionDistance(const std::string& filamentName, const std::string& color)
 {
-    if (!EnsureLoaded())
+    if (_failed || !EnsureLoaded())
         return 0.;
     const std::string wanted = NormalizeFilamentHexColor(color, "");
     const auto it = _filamentIndexByNameMap.find(GetFilamentMatchName(filamentName));

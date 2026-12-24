@@ -4693,11 +4693,11 @@ static void plan_mixed_layers(PrintObject &print_object, std::vector<std::vector
             MixedGradient::GradientCourse course = gradient_course(*mixed, num_physical);
             if (course.stops.size() < 2)
                 continue;
-            // See-through filaments need a larger share (Print::apply() has filled in the values it knows).
-            std::vector<double> tds;
+            // See-through filaments need a larger share.
+            const std::vector<double> &known = print->gradient_transmission_distances();
+            std::vector<double>        tds;
             for (unsigned int stop : course.stops)
-                tds.emplace_back(stop >= 1 && stop <= print->config().filament_transmission_distance.values.size() ?
-                                     print->config().filament_transmission_distance.values[stop - 1] : 0.);
+                tds.emplace_back(stop >= 1 && stop <= known.size() ? known[stop - 1] : 0.);
             course.strengths = MixedGradient::strengths_of(tds);
 
             std::vector<ExPolygons> areas(segmentation.size());

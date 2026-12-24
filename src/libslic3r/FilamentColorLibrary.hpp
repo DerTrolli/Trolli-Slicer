@@ -120,6 +120,7 @@ private:
 
 private:
     bool _loaded { false };
+    bool _failed { false }; // do not read a missing file again and again, see Reload()
 
     std::vector<FilamentColorInfo> _filamentInfoVec;
     std::unordered_map<std::string, size_t> _filamentIndexByIdMap;   // filament_id to index in _filamentInfoVec

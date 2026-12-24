@@ -87,8 +87,20 @@ GradientPieces gradient_pieces(const ModelVolume &volume, unsigned int filament)
 
 // The way a flat patch runs, if it is at least `shortest` long: along the axis of its part on which it is longest, so that it
 // turns with the model. If the axes are about equal the first one counts: a square top face runs from left to right.
-static std::optional<GradientLine> flat_line(const std::vector<Vec3f> &points, const Transform3d &trafo, const Vec3d &normal, double shortest)
+static std::optional<GradientLine> flat_line(const indexed_triangle_set &patch, const Transform3d &trafo, const Vec3d &normal, double shortest)
 {
+    // A low stripe around a wall is short along the gradient as well, but not flat against it.
+    double facing = 0., all = 0.;
+    for (const auto &facet : patch.indices) {
+        const Vec3d a = trafo * patch.vertices[facet(0)].cast<double>(), b = trafo * patch.vertices[facet(1)].cast<double>(),
+                    c = trafo * patch.vertices[facet(2)].cast<double>();
+        const Vec3d cross = (b - a).cross(c - a);
+        facing += std::abs(cross.dot(normal));
+        all += cross.norm();
+    }
+    if (facing <= 0.9 * all)
+        return std::nullopt;
+    const std::vector<Vec3f> &points = patch.vertices;
     std::optional<GradientLine> best;
     for (int axis = 0; axis < 3; ++axis) {
         Vec3d along = trafo.linear() * Vec3d::Unit(axis);
@@ -108,7 +120,7 @@ static std::optional<GradientLine> flat_line(const std::vector<Vec3f> &points, c
             line.lo = std::min(line.lo, at);
             line.hi = std::max(line.hi, at);
         }
-        if (line.hi - line.lo >= shortest && (!best || line.hi - line.lo > 1.1 * (best->hi - best->lo))) {
+        if (line.hi - line.lo >= shortest - 1e-3 && (!best || line.hi - line.lo > 1.1 * (best->hi - best->lo))) {
             line.direction = along;
             best           = std::move(line);
         }
@@ -163,7 +175,7 @@ std::vector<GradientLine> gradient_lines(const std::vector<const GradientPieces*
     std::vector<GradientLine> flat, rest;
     for (const GradientLine &speck : specks) {
         const auto [part, piece] = speck.pieces.front();
-        if (std::optional<GradientLine> line = flat_line(parts[part]->pieces[piece].vertices, trafos[part], direction, FLAT)) {
+        if (std::optional<GradientLine> line = flat_line(parts[part]->pieces[piece], trafos[part], direction, FLAT)) {
             line->pieces = speck.pieces;
             flat.emplace_back(std::move(*line));
         } else

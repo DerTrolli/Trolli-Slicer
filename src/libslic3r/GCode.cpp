@@ -6698,6 +6698,58 @@ LayerResult GCode::process_layer(const Print& print,
     const double nominal_layer_z          = print_z + m_config.z_offset.value;
     int          nominal_layer_start_extruder = (m_writer.extruder() != nullptr) ? int(m_writer.extruder()->id()) : -1;
 
+    // BBS: emit object brim for the first extruder on the first layer,
+    // even when Local-Z phase-b has consumed all first-layer extrusions
+    // and by_extruder is empty for this extruder.
+    const auto emit_brims = [&](unsigned int extruder_id) {
+        if (first_layer) {
+            // Sequential (by-object) mode invokes process_layer once per object,
+            // so only brims of the objects printed in this pass may be consumed
+            // here; brims of later objects are emitted when their own pass starts.
+            std::set<ObjectID> objs_printed_in_this_pass;
+            for (const LayerToPrint& layer_to_print : layers)
+                if (layer_to_print.object() != nullptr)
+                    objs_printed_in_this_pass.insert(layer_to_print.object()->id());
+            // Each brim is owned by its object's first-layer wall extruder
+            // (object_extruder_map, 1-based). Emit a brim only in its owner's
+            // iteration so every brim is printed with its own filament; brims
+            // of other extruders are left for their own iteration below.
+            for (std::set<ObjectID>::iterator brim_it = this->m_objsWithBrim.begin(); brim_it != this->m_objsWithBrim.end(); ) {
+                if (objs_printed_in_this_pass.find(*brim_it) == objs_printed_in_this_pass.end()) {
+                    ++brim_it;
+                    continue;
+                }
+                std::map<ObjectID, unsigned int>::const_iterator obj_extruder_it = object_extruder_map.find(*brim_it);
+                if (obj_extruder_it == object_extruder_map.end() || obj_extruder_it->second != extruder_id + 1) {
+                    ++brim_it;
+                    continue;
+                }
+                std::map<ObjectID, ExtrusionEntityCollection>::const_iterator brim_map_it = print.m_brimMap.find(*brim_it);
+                if (brim_map_it != print.m_brimMap.end() && !brim_map_it->second.empty()) {
+                    this->set_origin(0., 0.);
+                    m_avoid_crossing_perimeters.use_external_mp();
+                    for (const ExtrusionEntity* ee : brim_map_it->second.entities) {
+                        this->extrude_entity(gcode, *ee, "brim", this->process_flow_value(m_config.support_speed));
+                    }
+                    m_avoid_crossing_perimeters.use_external_mp(false);
+                    m_avoid_crossing_perimeters.disable_once();
+                    brim_it = this->m_objsWithBrim.erase(brim_it);
+                } else {
+                    ++brim_it;
+                }
+            }
+        }
+    };
+
+    // Trolli Slicer: the walls of a gradient come first on the first layer. What primes the nozzle and holds the walls on the
+    // bed has to come before them, as far as it prints in the filament that is loaded.
+    if (first_layer && !local_z_pass_refs.empty() && nominal_layer_start_extruder >= 0) {
+        if (print.config().skirt_type == stCombined && !print.skirt().empty())
+            gcode += generate_skirt(print, print.skirt(), Point(0, 0), layer.object()->config().skirt_start_angle, layer_tools, layer,
+                                    unsigned(nominal_layer_start_extruder), m_skirt_done);
+        emit_brims(unsigned(nominal_layer_start_extruder));
+    }
+
     if (!local_z_pass_refs.empty()) {
         int  local_z_phase_b_active_extruder = (m_writer.extruder() != nullptr) ? int(m_writer.extruder()->id()) : -1;
         BOOST_LOG_TRIVIAL(info) << "Local-Z phase-b emitting"
@@ -7143,46 +7195,7 @@ LayerResult GCode::process_layer(const Print& print,
         if (layer_tools.has_wipe_tower && m_wipe_tower)
             m_last_processor_extrusion_role = erWipeTower;
 
-        // BBS: emit object brim for the first extruder on the first layer,
-        // even when Local-Z phase-b has consumed all first-layer extrusions
-        // and by_extruder is empty for this extruder.
-        if (first_layer) {
-            // Sequential (by-object) mode invokes process_layer once per object,
-            // so only brims of the objects printed in this pass may be consumed
-            // here; brims of later objects are emitted when their own pass starts.
-            std::set<ObjectID> objs_printed_in_this_pass;
-            for (const LayerToPrint& layer_to_print : layers)
-                if (layer_to_print.object() != nullptr)
-                    objs_printed_in_this_pass.insert(layer_to_print.object()->id());
-            // Each brim is owned by its object's first-layer wall extruder
-            // (object_extruder_map, 1-based). Emit a brim only in its owner's
-            // iteration so every brim is printed with its own filament; brims
-            // of other extruders are left for their own iteration below.
-            for (std::set<ObjectID>::iterator brim_it = this->m_objsWithBrim.begin(); brim_it != this->m_objsWithBrim.end(); ) {
-                if (objs_printed_in_this_pass.find(*brim_it) == objs_printed_in_this_pass.end()) {
-                    ++brim_it;
-                    continue;
-                }
-                std::map<ObjectID, unsigned int>::const_iterator obj_extruder_it = object_extruder_map.find(*brim_it);
-                if (obj_extruder_it == object_extruder_map.end() || obj_extruder_it->second != extruder_id + 1) {
-                    ++brim_it;
-                    continue;
-                }
-                std::map<ObjectID, ExtrusionEntityCollection>::const_iterator brim_map_it = print.m_brimMap.find(*brim_it);
-                if (brim_map_it != print.m_brimMap.end() && !brim_map_it->second.empty()) {
-                    this->set_origin(0., 0.);
-                    m_avoid_crossing_perimeters.use_external_mp();
-                    for (const ExtrusionEntity* ee : brim_map_it->second.entities) {
-                        this->extrude_entity(gcode, *ee, "brim", this->process_flow_value(m_config.support_speed));
-                    }
-                    m_avoid_crossing_perimeters.use_external_mp(false);
-                    m_avoid_crossing_perimeters.disable_once();
-                    brim_it = this->m_objsWithBrim.erase(brim_it);
-                } else {
-                    ++brim_it;
-                }
-            }
-        }
+        emit_brims(extruder_id);
 
         auto objects_by_extruder_it = by_extruder.find(extruder_id);
         if (objects_by_extruder_it == by_extruder.end())
@@ -7486,6 +7499,9 @@ LayerResult GCode::process_layer(const Print& print,
             if (!iter->second.empty())
                 m_initial_layer_extruders.insert(iter->first);
         }
+        for (const LocalZPassRef& pass_ref : local_z_pass_refs)
+            for (const auto& by_pass_extruder : pass_ref.bucket->by_extruder)
+                m_initial_layer_extruders.insert(by_pass_extruder.first);
     }
 
 #if 0

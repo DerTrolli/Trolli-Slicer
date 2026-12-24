@@ -1229,24 +1229,32 @@ static bool same_layer_pointillism_enabled(const MixedFilamentManager &mixed_mgr
     return false;
 }
 
-// Trolli Slicer: how see-through each filament is, for the shares of color gradients. What the user has entered stays; a 0 is
-// replaced by the value the maker gives for this color, if there is one. A changed preset is looked up by its parent as well.
-static void fill_transmission_distances(DynamicPrintConfig &config)
+// Trolli Slicer: how see-through the filaments of the color gradients are: what the user has entered, else the value the maker
+// gives for this color. A changed preset is looked up by its parent as well. 0 for unknown ones and for filaments that are in
+// no gradient. The values stay out of the config, so that they keep following the color and other plates are not sliced again.
+static std::vector<double> gradient_transmission_distances(const DynamicPrintConfig &config, const MixedFilamentManager &mixed, size_t num_physical)
 {
+    std::vector<double> out(num_physical, 0.);
     const auto *colours = config.option<ConfigOptionStrings>("filament_colour");
     const auto *names   = config.option<ConfigOptionStrings>("filament_settings_id");
     const auto *parents = config.option<ConfigOptionStrings>("inherits_group"); // of the process, the filaments, the printer
-    auto       *values  = config.option<ConfigOptionFloats>("filament_transmission_distance", true);
-    if (values == nullptr || colours == nullptr || colours->values.empty())
-        return;
-    values->values.resize(colours->values.size(), 0.);
-    for (size_t i = 0; i < values->values.size(); ++i) {
-        double &value = values->values[i];
-        if (value <= 0. && names != nullptr && i < names->values.size())
-            value = FilamentColorLibrary::Instance().TransmissionDistance(names->values[i], colours->values[i]);
-        if (value <= 0. && parents != nullptr && i + 1 < parents->values.size() && !parents->values[i + 1].empty())
-            value = FilamentColorLibrary::Instance().TransmissionDistance(parents->values[i + 1], colours->values[i]);
-    }
+    const auto *entered = config.option<ConfigOptionFloats>("filament_transmission_distance");
+    for (const MixedFilament &row : mixed.mixed_filaments())
+        for (const unsigned int id : gradient_stop_ids(row, num_physical)) {
+            const size_t i = size_t(id) - 1;
+            if (id < 1 || i >= num_physical || out[i] > 0.)
+                continue;
+            if (entered != nullptr && i < entered->values.size())
+                out[i] = std::max(0., entered->values[i]);
+            if (colours == nullptr || i >= colours->values.size())
+                continue;
+            FilamentColorLibrary &library = FilamentColorLibrary::Instance();
+            if (out[i] <= 0. && names != nullptr && i < names->values.size())
+                out[i] = library.TransmissionDistance(names->values[i], colours->values[i]);
+            if (out[i] <= 0. && parents != nullptr && i + 1 < parents->values.size() && !parents->values[i + 1].empty())
+                out[i] = library.TransmissionDistance(parents->values[i + 1], colours->values[i]);
+        }
+    return out;
 }
 
 Print::ApplyStatus Print::apply(const Model &model, DynamicPrintConfig new_full_config)
@@ -1261,7 +1269,6 @@ Print::ApplyStatus Print::apply(const Model &model, DynamicPrintConfig new_full_
 	new_full_config.option("print_settings_id",            true);
 	new_full_config.option("filament_settings_id",         true);
 	new_full_config.option("printer_settings_id",          true);
-    fill_transmission_distances(new_full_config);
     // Ensure newly introduced dithering keys are present so in-session updates are detected.
     new_full_config.option("dithering_z_step_size", true);
     new_full_config.option("dithering_local_z_mode", true);
@@ -1474,6 +1481,13 @@ Print::ApplyStatus Print::apply(const Model &model, DynamicPrintConfig new_full_
                                                  mixed_height_lower,
                                                  mixed_height_upper,
                                                  mixed_advanced_dither);
+    if (std::vector<double> distances = gradient_transmission_distances(new_full_config, m_mixed_filament_mgr, num_extruders);
+        distances != m_gradient_transmission_distances) {
+        for (PrintObject *object : m_objects)
+            if (object->has_gradient_filaments())
+                update_apply_status(object->invalidate_step(posSlice));
+        m_gradient_transmission_distances = std::move(distances);
+    }
     size_t mixed_custom_count = 0;
     for (const auto &mf : m_mixed_filament_mgr.mixed_filaments())
         if (mf.custom)

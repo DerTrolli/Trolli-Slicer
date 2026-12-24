@@ -414,6 +414,13 @@ TEST_CASE("Gradient lines: a painted flat face runs across", "[MixedGradient]")
     lines = gradient_lines(parts, {Transform3d(Eigen::AngleAxisd(0.5 * M_PI, Vec3d::UnitX()))}, Vec3d::UnitZ());
     REQUIRE(!lines.front().direction);
 
+    // a low stripe around the walls is no flat face
+    ModelVolume *low = object.add_volume(make_cube(20., 40., 0.5), false);
+    low->config.set("extruder", 1);
+    paint(*low, 6, [](const Vec3f &center) { return center.z() > 0.01f && center.z() < 0.49f; });
+    lines = gradient_lines({gradient_pieces(*low, 6)}, {Transform3d::Identity()}, Vec3d::UnitZ());
+    REQUIRE((lines.size() == 1 && !lines.front().direction));
+
     // too small for its colours: one colour
     Transform3d small = Transform3d::Identity();
     small.scale(0.1);
