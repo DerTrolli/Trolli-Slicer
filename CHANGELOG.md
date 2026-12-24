@@ -17,6 +17,18 @@ The internal compatibility version of the profiles and project files is still Sn
 
 **Installed versions (2026-12-24):** only 0.3.9 build 6 (branch `trolli`) is installed, it contains 0.3.8; the 0.3.7, 0.3.6, 0.3.5, 0.3.4, 0.3.3, 0.3.2, 0.3.1, 0.3.0, 0.2.0 and 0.1.5 installer bundles are kept locally, so each can be put back.
 
+## 0.4.0 (solid body inside, off by default)
+
+New
+- "Solid body inside (experimental)", in the process settings, off by default: a closed body in one filament of your choice, for example opaque white, inside of the model. It has walls and solid top and bottom layers of its own, and the colors lie around it on all sides, so that neither the infill nor the color of the other side shines through. The infill in it can have any color. Settings: filament, walls, solid layers, colored layers over it (automatic from the see-through values), infill in the same filament. It costs more filament changes, more time and more plastic for the tower.
+- With the option off, slicing is the same as in 0.3.9 except for the points under "Fixed".
+
+Fixed
+- After a filament change the nozzle goes straight back to the model. Before, it drove around the prime tower although it was already high above it.
+- Changing the filament of the sparse infill of a model with a gradient no longer turns the gradient into plain stripes until the next full slicing.
+- Anycubic Vyper, Raise3D Pro3 Plus and Wanhao D12: slicing stopped with an error, these profiles missed a line. The Vyper also pushed out plastic without waiting for the nozzle to heat up, and its bed was entered larger than in its manual. Not tested on a real printer.
+- Two small fixes from OrcaSlicer (16056, 16113).
+
 ## 0.3.9 (colour mixing that knows how see-through a filament is; gradients on flat faces)
 
 New
