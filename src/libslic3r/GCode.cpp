@@ -6773,7 +6773,14 @@ LayerResult GCode::process_layer(const Print& print,
         };
         auto emit_local_z_toolchange = [&](unsigned int extruder_id, double toolchange_print_z) {
             if (has_wipe_tower && m_wipe_tower) {
-                gcode += m_wipe_tower->tool_change(*this, int(extruder_id), false, true, print_z + m_config.z_offset.value);
+                // Trolli Slicer: go to the tower at the height of the layer. From a lower pass the tower code would go back down to
+                // that pass while the nozzle is still in the tower.
+                const double tower_z = print_z + m_config.z_offset.value;
+                if (m_writer.need_toolchange(extruder_id) && m_writer.get_position().z() < tower_z - EPSILON) {
+                    gcode += this->retract(false, false, LiftType::NormalLift);
+                    m_writer.travel_to_z(gcode, tower_z, "Local-Z rise before the prime tower");
+                }
+                gcode += m_wipe_tower->tool_change(*this, int(extruder_id), false, true, tower_z);
                 // Local-Z phase-b uses the wipe tower outside the normal per-layer
                 // extruder loop, so mirror the usual toolchange bookkeeping here.
                 // This forces the next object path to refresh WIDTH/HEIGHT tags
