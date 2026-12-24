@@ -4,13 +4,13 @@ Last updated 2026-12-24. The source now lives in this private repository.
 
 ## 1. Current state
 
-Installed: 0.3.0 (step 1 of the gradient plan: one smooth gradient, bottom to top), sliced and measured, not printed; see `CHANGELOG.md`. The gradient brush of 0.2.0 is gone. Section 2 below is history: the plan that counts has five steps.
+Installed: 0.3.2 (steps 1 to 3 of the gradient plan), sliced and measured, not printed; see `CHANGELOG.md`. The gradient brush of 0.2.0 is gone. Section 2 below is history: the plan that counts has five steps.
 
 ### Gradient plan
 
 - [ ] Step 1: one smooth gradient, bottom to top (built as 0.3.0; waits for the owner's test of the two cubes, then a first small print)
-- [ ] Step 2: circular gradients and a repeat length in mm
-- [ ] Step 3: the gradient turns with the model (checkbox)
+- [ ] Step 2: circular gradients and a repeat length in mm (0.3.1: built, sliced and measured; look at the mixing window and the plate logo, then a print)
+- [ ] Step 3: the gradient turns with the model (checkbox) (0.3.2: built, sliced and measured; waits for a print)
 - [ ] Step 4: top and bottom faces, first tilted print
 - [ ] Step 5: every painted line with its own start and end
 
