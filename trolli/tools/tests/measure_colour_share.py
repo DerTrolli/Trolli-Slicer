@@ -24,8 +24,8 @@ from collections import defaultdict
 WORD = re.compile(r"([XYZEF])(-?\d*\.?\d+)")
 
 
-def wall_moves(path, longest=math.inf):
-    """Yield (tool, x, y, z, extruded mm) for the middle of every extruding outer-wall move, in pieces of `longest` mm at most."""
+def wall_moves(path, longest=math.inf, types=("outer wall", "overhang wall")):
+    """Yield (tool, x, y, z, extruded mm) for the middle of every extruding outer-wall move (or of other `types`), in pieces of `longest` mm at most."""
     x = y = z = 0.0
     tool = 0
     height = 0.2
@@ -35,7 +35,7 @@ def wall_moves(path, longest=math.inf):
         for line in handle:
             if line.startswith(";"):
                 if line.startswith(";TYPE:"):
-                    outer = line[6:].strip().lower() in ("outer wall", "overhang wall")
+                    outer = line[6:].strip().lower() in types
                 elif line.startswith(";HEIGHT:"):
                     height = float(line[8:])
                 elif line.startswith(";WIPE_START"):

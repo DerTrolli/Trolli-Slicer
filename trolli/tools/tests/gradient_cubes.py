@@ -189,7 +189,36 @@ def check(args):
                 w = csv.writer(f)
                 w.writerow(["mm"] + [f"F{n} printed" for n in filaments] + [f"F{n} wanted" for n in filaments])
                 w.writerows(table)
+        ok &= faces(args, expect, kind)
     return 0 if ok else 1
+
+
+def faces(args, expect, kind):
+    """top and bottom faces of a model that lies on its side: the colours along them, in steps of 4 mm"""
+    axis = expect.get("axes", {}).get(kind)
+    if not axis or abs(axis[0]) < 0.99:
+        return True
+    good = True
+    x0, x1, y0, y1, _ = expect["boxes"][kind]
+    for name in ("top surface", "bottom surface"):
+        steps = defaultdict(lambda: defaultdict(float))
+        target, height = defaultdict(lambda: defaultdict(float)), 2 * axis[4]
+        for tool, x, y, _, e in wall_moves(args.gcode, 0.5, (name,)):
+            if x0 <= x <= x1 and y0 <= y <= y1:
+                at = min(max((x - axis[2]) * axis[0] + axis[4], 0.0), height - 1e-6)
+                steps[int(at // 4)][tool + 1] += e
+                for filament, share in wanted(expect, at, height).items():
+                    target[int(at // 4)][filament] += share * e
+        if not steps:
+            print(f"{kind:9s} no {name}"); good = False; continue
+        errors = []
+        for step in steps:
+            total = sum(steps[step].values())
+            errors.append(max(abs(steps[step][f] - target[step][f]) / total for f in set(steps[step]) | set(target[step])))
+        fine = max(errors) <= 0.15 and sum(errors) / len(errors) <= 0.06
+        good &= fine
+        print(f"{kind:9s} {'ok  ' if fine else 'FAIL'} {name}: steps={len(errors)} worst={max(errors):.1%} mean={sum(errors) / len(errors):.1%}")
+    return good
 
 
 p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
