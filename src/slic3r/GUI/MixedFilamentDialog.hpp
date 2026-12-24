@@ -20,6 +20,8 @@ class Button;
 class ComboBox;
 class Label;
 class StaticBox;
+class CheckBox;
+class TextInput;
 
 namespace Slic3r { namespace GUI {
 
@@ -147,6 +149,22 @@ private:
     // switch. Guards re-entry so the user's adjustments are restored instead
     // of being overwritten by the 2:1:1 default / recomputed target color.
     bool                    m_match_state_persisted { false };
+
+    // Gradient mode: repeat
+    class StaticBox*        m_gradient_repeat_card   = nullptr;
+    CheckBox*               m_gradient_circular_box  = nullptr;
+    wxStaticText*           m_gradient_repeat_label  = nullptr;
+    TextInput*              m_gradient_repeat_input  = nullptr;
+    wxStaticText*           m_gradient_repeat_unit   = nullptr;
+    wxPanel*                m_gradient_back_row      = nullptr; // "back to the first", below the filaments
+    float                   m_gradient_repeat_mm     = 20.f;    // what the field shows again when Circular is ticked
+    double                  m_layer_height           = 0.2;     // of the current print preset
+    void     build_gradient_repeat_card(wxSizer* parent_sizer);
+    void     update_gradient_repeat_controls();
+    void     draw_gradient_effect(wxDC& dc);
+    // The gradient of the window; its filaments are row numbers + 1.
+    MixedGradient::GradientCourse gradient_from_rows() const;
+    wxString gradient_repeat_warning() const;
 
     ScalableButton*         m_btn_swap_gradient_dir = nullptr;
     // Only how a two-filament gradient is written: 1 = component_a is at the top (gradient_start < gradient_end).

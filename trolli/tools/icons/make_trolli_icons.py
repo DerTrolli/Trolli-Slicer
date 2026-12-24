@@ -62,8 +62,9 @@ def render(size, tile=True, gray=False, ss=4):
     return im.resize((size, size), Image.LANCZOS)
 
 
-def svg_icon(width, height, tile=True, tile_rx=112, scale=1.0, bg="#15151c"):
-    """SVG of the icon placed in the middle of a width x height canvas (glyph tile is square, height*scale)."""
+def svg_icon(width, height, tile=True, tile_rx=112, scale=1.0, bg="#15151c", gray=False):
+    """SVG of the icon placed in the middle of a width x height canvas (glyph tile is square, height*scale).
+    gray: from white at the top to grey at the bottom instead of the colours."""
     side = min(width, height) * scale
     k = side / 512.0
     ox, oy = (width - side) / 2.0, (height - side) / 2.0
@@ -71,7 +72,9 @@ def svg_icon(width, height, tile=True, tile_rx=112, scale=1.0, bg="#15151c"):
     if tile:
         parts.append('<rect x="%.2f" y="%.2f" width="%.2f" height="%.2f" rx="%.2f" fill="%s"/>' % (ox, oy, side, side, tile_rx * k, bg))
     shapes, r = glyph_shapes(12)
-    for x0, y0, x1, y1, col in shapes:
+    for i, (x0, y0, x1, y1, col) in enumerate(shapes):
+        if gray:
+            col = lerp((255, 255, 255), (140, 140, 140), i / (len(shapes) - 1))
         parts.append('<rect x="%.2f" y="%.2f" width="%.2f" height="%.2f" rx="%.2f" fill="#%02x%02x%02x"/>' %
                      (ox + x0 * k, oy + y0 * k, (x1 - x0) * k, (y1 - y0) * k, r * k, *col))
     parts.append('</svg>')
@@ -126,7 +129,7 @@ def main(dest):
         print("wrote web/" + rel, (w, h))
     # Printed on the build plate instead of the "snapmaker" wordmark (270 x 270 canvas, like the original artwork)
     with open(os.path.join(dest, "trolli_bed_texture.svg"), "w") as f:
-        f.write(svg_icon(270, 270, tile=False, scale=0.3))
+        f.write(svg_icon(270, 270, tile=False, scale=0.3, gray=True))
     print("wrote trolli_bed_texture.svg")
 
 

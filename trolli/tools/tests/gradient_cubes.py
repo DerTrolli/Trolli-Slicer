@@ -7,6 +7,7 @@
 
 The base project has objects whose names contain "Assign" (assigned to the gradient row) and "Painted" (painted with it), both
 27 mm cubes. "make" writes out.3mf.expect.json with the bed area of each cube and the course; "check" reads it.
+  --circular [--repeat 20]  blends back to the first filament, every so many mm
   --copy   an identical copy of the assigned cube as an object of its own
   --no-gradient  the gradient row becomes a plain 50/50 mix, for comparing two versions of the slicer
   --fixed  the assigned cube uses a plain 50/50 mix instead of the gradient (its share must then stay at 50 %)
@@ -39,6 +40,9 @@ def make(args):
     parts = [("g" + ("".join(map(str, stops)) if len(stops) > 2 else "")) if re.fullmatch(r"g[\d/]*", p) else p for p in parts]
     parts = [f"r1/{start:.4f}/{end:.4f}" if p.startswith("r1/") else p for p in parts]
     rows[row] = ",".join(parts)
+    if args.circular:
+        parts.append(f"q1/{args.repeat:g}")
+        rows[row] = ",".join(parts)
     if args.no_gradient:
         rows[row] = ",".join("z0" if p == "z2" else "cm0" if p == "cm3" else p for p in parts if not p.startswith("r1/"))
     physical = len(cfg["filament_colour"])
@@ -99,15 +103,21 @@ def make(args):
     order = stops if start >= end or len(stops) > 2 else stops[::-1]
     lo, hi = (0.0, 1.0) if len(stops) > 2 else (1 - max(start, end), 1 - min(start, end))
     lo, hi = (0.0 if lo < 0.015 else lo), (1.0 if hi > 0.985 else hi)
-    json.dump({"boxes": boxes, "stops": order, "first": lo, "last": hi, "fixed": args.fixed, "raft": float(cfg.get("raft_layers", 0)) > 0,
+    json.dump({"boxes": boxes, "stops": order, "first": lo, "last": hi, "circular": args.circular, "repeat": args.repeat, "fixed": args.fixed, "raft": float(cfg.get("raft_layers", 0)) > 0,
                "first_layer": float(cfg["initial_layer_print_height"])}, open(args.out + ".expect.json", "w"), indent=1)
 
 
-def wanted(expect, t):
-    """share of each filament at t = 0..1 of the way up"""
+def wanted(expect, z, height):
+    """share of each filament at z mm of height mm"""
     stops, n = expect["stops"], len(expect["stops"])
     share = defaultdict(float)
-    s = min(max(t, 0.0), 1.0) * (n - 1)
+    if expect.get("circular"):
+        t = z / expect["repeat"] % 1.0 if expect["repeat"] else min(max(z / height, 0.0), 1.0)
+        k = min(int(t * n), n - 1)
+        share[stops[k]] += 1 - (t * n - k)
+        share[stops[(k + 1) % n]] += t * n - k
+        return share
+    s = min(max(z / height, 0.0), 1.0) * (n - 1)
     k = min(int(s), n - 2)
     u = s - k
     if n == 2:
@@ -137,7 +147,7 @@ def check(args):
                 continue
             steps[step][tool + 1] += e
             total[step] += e
-            for filament, share in ({1: 0.5, 2: 0.5} if fixed else wanted(expect, z / height)).items():
+            for filament, share in ({1: 0.5, 2: 0.5} if fixed else wanted(expect, z, height)).items():
                 target[step][filament] += share * e
         filaments = sorted({f for s in steps.values() for f in s} | set(expect["stops"]))
         errors, table = [], []
@@ -155,10 +165,11 @@ def check(args):
             continue
         first, last = table[0][1:1 + len(filaments)], table[-1][1:1 + len(filaments)]
         good = max(errors) <= 0.10 and sum(errors) / len(errors) <= 0.03
-        ends = (first[filaments.index(expect["stops"][0])], last[filaments.index(expect["stops"][-1])])
+        end = expect["stops"][0 if expect.get("circular") else -1]
+        ends = (first[filaments.index(expect["stops"][0])], last[filaments.index(end)])
         ok &= good
         print(f"{kind:9s} {'ok  ' if good else 'FAIL'} steps={len(errors)} worst={max(errors):.1%} mean={sum(errors) / len(errors):.1%} "
-              f"first step {ends[0]:.0%} F{expect['stops'][0]}, last step {ends[1]:.0%} F{expect['stops'][-1]}")
+              f"first step {ends[0]:.0%} F{expect['stops'][0]}, last step {ends[1]:.0%} F{end}")
         if args.csv:
             with open(f"{args.csv}-{kind}.csv", "w", newline="") as f:
                 w = csv.writer(f)
@@ -175,6 +186,7 @@ m.add_argument("--stops", default="3,1"); m.add_argument("--ends", default="0.99
 m.add_argument("--set", action="append", default=[]); m.add_argument("--zscale", type=float, default=1.0)
 m.add_argument("--turn", type=float, default=0.0); m.add_argument("--copy", action="store_true"); m.add_argument("--fixed", action="store_true")
 m.add_argument("--no-gradient", action="store_true")
+m.add_argument("--circular", action="store_true"); m.add_argument("--repeat", type=float, default=0.0)
 c = sub.add_parser("check")
 c.add_argument("project"); c.add_argument("gcode"); c.add_argument("--csv")
 a = p.parse_args()

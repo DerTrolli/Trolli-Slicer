@@ -2854,6 +2854,8 @@ Sidebar::Sidebar(Plater *parent)
                 target->distribution_mode          = r.gradient_component_ids.empty()
                     ? int(MixedFilament::Simple) : int(MixedFilament::LayerCycle);
                 target->gradient_enabled           = !r.gradient_component_ids.empty();
+                target->gradient_circular          = false;
+                target->gradient_repeat_mm         = 0.f;
                 target->manual_pattern.clear();   // MATCH recipes carry no manual pattern
                 target->ratio_a = 1;              // MATCH recipes are 1:1 (equal-ratio blend)
                 target->ratio_b = 1;
@@ -6553,21 +6555,8 @@ void Sidebar::init_color_mix_panel(wxWindow* parent, wxSizer* sizer)
         const MixedFilament& r = dlg.GetResult();
         mgr.add_custom_filament(r.component_a, r.component_b, r.mix_b_percent, colors);
         auto& mfs = mgr.mixed_filaments();
-        if (!mfs.empty()) {
-            mfs.back().distribution_mode       = r.distribution_mode;
-            mfs.back().manual_pattern          = r.manual_pattern;
-            mfs.back().gradient_component_ids      = r.gradient_component_ids;
-            mfs.back().gradient_component_weights  = r.gradient_component_weights;
-            mfs.back().ratio_a                     = r.ratio_a;
-            mfs.back().ratio_b                     = r.ratio_b;
-            mfs.back().local_z_max_sublayers       = r.local_z_max_sublayers;
-            mfs.back().gradient_enabled            = r.gradient_enabled;
-            mfs.back().gradient_start              = r.gradient_start;
-            mfs.back().gradient_end                = r.gradient_end;
-            mfs.back().display_color             = r.display_color;
-            mfs.back().ui_mode                       = r.ui_mode;
-            mfs.back().custom                  = true;
-        }
+        if (!mfs.empty())
+            mfs.back().take_settings_from(r);
         if (auto* opt = pb->project_config.option<ConfigOptionString>("mixed_filament_definitions"))
             opt->value = mgr.serialize_custom_entries();
         wxGetApp().plater()->post_slice_state_change_update();
@@ -6716,7 +6705,7 @@ void Sidebar::update_color_mix_panel()
 
         const std::string normalized_pattern_cm = MixedFilamentManager::normalize_manual_pattern(mf.manual_pattern);
         std::vector<unsigned int> gradient_ids = MixedFilamentManager::decode_gradient_component_ids(mf.gradient_component_ids, 0);
-        const std::vector<unsigned int> gradient_stops = gradient_stop_ids(mf, num_physical); // bottom to top
+        const std::vector<unsigned int> gradient_stops = gradient_display_ids(mf, num_physical); // bottom to top
         wxString lbl;
         if (!normalized_pattern_cm.empty())
             lbl = wxString(summarize_cycle_pattern_text(normalized_pattern_cm, mf, int(num_physical)));
@@ -6820,22 +6809,7 @@ void Sidebar::update_color_mix_panel()
             MixedFilamentDialog dlg(wxGetApp().mainframe, colors, mfs2[i]);
             if (dlg.ShowModal() != wxID_OK) return;
             const MixedFilament& r = dlg.GetResult();
-            mfs2[i].component_a                = r.component_a;
-            mfs2[i].component_b                = r.component_b;
-            mfs2[i].mix_b_percent              = r.mix_b_percent;
-            mfs2[i].distribution_mode          = r.distribution_mode;
-            mfs2[i].manual_pattern             = r.manual_pattern;
-            mfs2[i].gradient_component_ids     = r.gradient_component_ids;
-            mfs2[i].gradient_component_weights = r.gradient_component_weights;
-            mfs2[i].ratio_a                    = r.ratio_a;
-            mfs2[i].ratio_b                    = r.ratio_b;
-            mfs2[i].local_z_max_sublayers      = r.local_z_max_sublayers;
-            mfs2[i].gradient_enabled           = r.gradient_enabled;
-            mfs2[i].gradient_start             = r.gradient_start;
-            mfs2[i].gradient_end               = r.gradient_end;
-            mfs2[i].display_color               = r.display_color;
-            mfs2[i].ui_mode                       = r.ui_mode;
-            mfs2[i].custom                      = true;
+            mfs2[i].take_settings_from(r);
             if (auto* opt = wxGetApp().preset_bundle->project_config.option<ConfigOptionString>("mixed_filament_definitions"))
                 opt->value = mgr.serialize_custom_entries();
             wxGetApp().plater()->post_slice_state_change_update();
@@ -6869,21 +6843,7 @@ void Sidebar::update_color_mix_panel()
                 MixedFilamentDialog dlg(wxGetApp().mainframe, colors, mfs2[i]);
                 if (dlg.ShowModal() != wxID_OK) return;
                 const MixedFilament& r = dlg.GetResult();
-                mfs2[i].component_a                = r.component_a;
-                mfs2[i].component_b                = r.component_b;
-                mfs2[i].mix_b_percent              = r.mix_b_percent;
-                mfs2[i].distribution_mode          = r.distribution_mode;
-                mfs2[i].manual_pattern             = r.manual_pattern;
-                mfs2[i].gradient_component_ids     = r.gradient_component_ids;
-                mfs2[i].gradient_component_weights = r.gradient_component_weights;
-                mfs2[i].ratio_a                    = r.ratio_a;
-                mfs2[i].ratio_b                    = r.ratio_b;
-                mfs2[i].local_z_max_sublayers      = r.local_z_max_sublayers;
-                mfs2[i].gradient_enabled           = r.gradient_enabled;
-                mfs2[i].gradient_start             = r.gradient_start;
-                mfs2[i].gradient_end               = r.gradient_end;
-                mfs2[i].ui_mode                       = r.ui_mode;
-                mfs2[i].custom                      = true;
+                mfs2[i].take_settings_from(r);
                 if (auto* opt = wxGetApp().preset_bundle->project_config.option<ConfigOptionString>("mixed_filament_definitions"))
                     opt->value = mgr.serialize_custom_entries();
                 wxGetApp().plater()->post_slice_state_change_update();

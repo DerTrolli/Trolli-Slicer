@@ -87,6 +87,16 @@ struct MixedFilament
     bool  gradient_enabled = false;
     float gradient_start = k_default_gradient_dominant;
     float gradient_end   = k_default_gradient_minority;
+    // Trolli Slicer: the gradient blends back to its first filament and, with a repeat height above 0, does so every
+    // that many millimetres of the print. With 0 it goes round once over everything that prints in it.
+    bool  gradient_circular  = false;
+    float gradient_repeat_mm = 0.f;
+    static constexpr float k_min_gradient_repeat_mm = 1.f;
+    static constexpr float k_max_gradient_repeat_mm = 1000.f;
+    static float clamp_gradient_repeat(float mm)
+    {
+        return std::isfinite(mm) && mm > 0.f ? std::clamp(mm, k_min_gradient_repeat_mm, k_max_gradient_repeat_mm) : 0.f;
+    }
 
     // Additional XY surface offsets, in mm, applied when this mixed row
     // resolves to component A or B for an entire layer. Positive values
@@ -133,6 +143,8 @@ struct MixedFilament
                gradient_enabled == rhs.gradient_enabled &&
                std::abs(gradient_start - rhs.gradient_start) <= k_gradient_epsilon &&
                std::abs(gradient_end   - rhs.gradient_end)   <= k_gradient_epsilon &&
+               gradient_circular == rhs.gradient_circular &&
+               std::abs(gradient_repeat_mm - rhs.gradient_repeat_mm) <= k_gradient_epsilon &&
                std::abs(component_a_surface_offset - rhs.component_a_surface_offset) <= k_surface_offset_epsilon &&
                std::abs(component_b_surface_offset - rhs.component_b_surface_offset) <= k_surface_offset_epsilon &&
                enabled      == rhs.enabled &&
@@ -142,6 +154,30 @@ struct MixedFilament
                ui_mode      == rhs.ui_mode;
     }
     bool operator!=(const MixedFilament &rhs) const { return !(*this == rhs); }
+
+    // Trolli Slicer: takes over everything the mix window can change from its result. The row keeps its identity
+    // (stable_id, enabled, deleted, origin_auto) and what the window does not show (surface offsets).
+    void take_settings_from(const MixedFilament &edited)
+    {
+        component_a                = edited.component_a;
+        component_b                = edited.component_b;
+        mix_b_percent              = edited.mix_b_percent;
+        ratio_a                    = edited.ratio_a;
+        ratio_b                    = edited.ratio_b;
+        manual_pattern             = edited.manual_pattern;
+        distribution_mode          = edited.distribution_mode;
+        gradient_component_ids     = edited.gradient_component_ids;
+        gradient_component_weights = edited.gradient_component_weights;
+        local_z_max_sublayers      = edited.local_z_max_sublayers;
+        gradient_enabled           = edited.gradient_enabled;
+        gradient_start             = edited.gradient_start;
+        gradient_end               = edited.gradient_end;
+        gradient_circular          = edited.gradient_circular;
+        gradient_repeat_mm         = edited.gradient_repeat_mm;
+        display_color              = edited.display_color;
+        ui_mode                    = edited.ui_mode;
+        custom                     = true;
+    }
 };
 
 struct MixedFilamentPreviewSettings
@@ -570,13 +606,26 @@ inline std::vector<unsigned int> gradient_stop_ids(const MixedFilament& mf, size
     return ids;
 }
 
-// Trolli Slicer: the course of such a gradient over a length of 1 mm, straight up from 0. The caller sets where it really
-// starts and how long it is. Not valid() if the row is not a height gradient.
+// The same with the first filament once more at the end if the gradient blends back to it. For labels and pictures.
+inline std::vector<unsigned int> gradient_display_ids(const MixedFilament& mf, size_t num_physical)
+{
+    std::vector<unsigned int> ids = gradient_stop_ids(mf, num_physical);
+    if (mf.gradient_circular && ids.size() >= 2)
+        ids.push_back(ids.front());
+    return ids;
+}
+
+// Trolli Slicer: the course of such a gradient, straight up from 0. The caller says over which range it runs with
+// GradientCourse::set_range(). Not valid() if the row is not a height gradient.
 inline MixedGradient::GradientCourse gradient_course(const MixedFilament& mf, size_t num_physical)
 {
     MixedGradient::GradientCourse course;
-    course.stops = gradient_stop_ids(mf, num_physical);
-    if (course.stops.size() == 2) {
+    course.stops     = gradient_stop_ids(mf, num_physical);
+    course.circular  = mf.gradient_circular;
+    course.repeating = mf.gradient_circular && mf.gradient_repeat_mm > 0.f;
+    if (course.repeating)
+        course.length_mm = MixedFilament::clamp_gradient_repeat(mf.gradient_repeat_mm);
+    if (course.stops.size() == 2 && !course.circular) {
         // The row stores the share of component_a at both ends, at most 0.99 (what older versions can read). That counts
         // as pure. Mixes made before 0.3.0 run from 0.8 to 0.2 and keep doing so until they are saved in the dialog again.
         const bool turned = mf.gradient_start < mf.gradient_end; // then component_a is the second stop, not the first

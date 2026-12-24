@@ -13,6 +13,8 @@
 #include "Widgets/Button.hpp"
 #include "Widgets/ComboBox.hpp"
 #include "Widgets/StaticBox.hpp"
+#include "Widgets/CheckBox.hpp"
+#include "Widgets/TextInput.hpp"
 
 #include <wx/dcbuffer.h>
 #include <wx/statline.h>
@@ -33,6 +35,8 @@ namespace Slic3r { namespace GUI {
 static constexpr int SWATCH_SIZE  = 16;
 static constexpr int PREVIEW_SIZE = 140;
 static constexpr int STRIP_HEIGHT = 24;
+static constexpr int GRADIENT_EFFECT_HEIGHT = 176;
+static constexpr int GRADIENT_END_LABEL_WIDTH = 42;
 
 // ---------------------------------------------------------------------------
 // Custom Figma-style range slider for match mode "Min mix ratio"
@@ -259,6 +263,11 @@ int MixedFilamentDialog::max_filaments_for_mode(int mode) const
 void MixedFilamentDialog::build_ui()
 {
     m_mode_btn_selected = m_current_mode;
+    if (m_result.gradient_circular)
+        m_gradient_repeat_mm = m_result.gradient_repeat_mm;
+    if (const PresetBundle* bundle = wxGetApp().preset_bundle)
+        if (const auto* height = bundle->prints.get_edited_preset().config.option<ConfigOptionFloat>("layer_height"); height != nullptr && height->value > 0.)
+            m_layer_height = height->value;
     SetBackgroundColour(StateColor::darkModeColorFor(wxColour("#F8F7F7")));
 
     auto* top_sizer = new wxBoxSizer(wxVERTICAL);
@@ -897,6 +906,8 @@ void MixedFilamentDialog::build_ui()
         scroll_sizer->Add(m_match_ratio_card, 0, wxALIGN_CENTER_HORIZONTAL | wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(16));
     }
 
+    build_gradient_repeat_card(scroll_sizer);
+
     // ======== Gradient Effect Card: 混色效果 (shown in gradient mode) ========
     {
         m_gradient_effect_card = new StaticBox(m_scrolled_content, wxID_ANY, wxDefaultPosition,
@@ -919,50 +930,15 @@ void MixedFilamentDialog::build_ui()
         m_gradient_effect_card_sizer->AddSpacer(FromDIP(8));
 
         // Gradient preview panel
-        m_preview_panel = new wxPanel(m_gradient_effect_card, wxID_ANY, wxDefaultPosition,
-                                      wxSize(FromDIP(PREVIEW_SIZE), FromDIP(PREVIEW_SIZE)));
-        m_preview_panel->SetMinSize(wxSize(FromDIP(PREVIEW_SIZE), FromDIP(PREVIEW_SIZE)));
+        m_preview_panel = new wxPanel(m_gradient_effect_card, wxID_ANY);
+        m_preview_panel->SetMinSize(wxSize(-1, FromDIP(GRADIENT_EFFECT_HEIGHT)));
         m_preview_panel->SetBackgroundStyle(wxBG_STYLE_PAINT);
         m_preview_panel->SetBackgroundColour(StateColor::darkModeColorFor(wxColour("#FFFFFF")));
         m_preview_panel->Bind(wxEVT_PAINT, [this](wxPaintEvent&) {
             wxAutoBufferedPaintDC dc(m_preview_panel);
-            if (m_current_mode == MODE_GRADIENT && m_filament_rows.size() >= 2) {
-                wxSize sz = m_preview_panel->GetClientSize();
-                // Positions in `colours` + 1, from the bottom of the gradient to its top
-                std::vector<unsigned int> stops;
-                std::vector<wxColour>     colours;
-                for (int i = 0; i < (int)m_filament_rows.size(); ++i) {
-                    int idx = std::max(0, std::min(get_filament_index(i), (int)m_filament_colours.size()-1));
-                    stops.push_back((unsigned int)i + 1);
-                    colours.push_back(parse_mixed_color(m_filament_colours[idx]));
-                }
-                MixedGradient::GradientCourse course;
-                course.stops = stops;
-                wxImage img(sz.GetWidth(), sz.GetHeight());
-                unsigned char* data = img.GetData();
-                // Vertical gradient: bottom (t=0) = first row, top (t=1) = last row, with the slicer's own formula
-                for (int y = 0; y < sz.GetHeight(); ++y) {
-                    float t = (sz.GetHeight() > 1) ? 1.0f - float(y) / float(sz.GetHeight() - 1) : 0.5f;
-                    const MixedGradient::Sample mix = MixedGradient::sample(course, t * float(course.segments()));
-                    wxColour c = blend_pair_filament_mixer(colours[mix.first - 1], colours[mix.second - 1], float(mix.share_second));
-                    for (int x = 0; x < sz.GetWidth(); ++x) {
-                        int idx = (y * sz.GetWidth() + x) * 3;
-                        data[idx]   = c.Red();
-                        data[idx+1] = c.Green();
-                        data[idx+2] = c.Blue();
-                    }
-                }
-                dc.DrawBitmap(wxBitmap(img), 0, 0, false);
-            } else {
-                dc.SetBackground(wxBrush(parse_mixed_color(compute_preview_color())));
-                dc.Clear();
-            }
-            wxSize sz = m_preview_panel->GetClientSize();
-            dc.SetBrush(*wxTRANSPARENT_BRUSH);
-            dc.SetPen(wxPen(StateColor::darkModeColorFor(wxColour(180, 180, 180)), 1));
-            dc.DrawRectangle(0, 0, sz.x, sz.y);
+            draw_gradient_effect(dc);
         });
-        m_gradient_effect_card_sizer->Add(m_preview_panel, 0, wxALIGN_LEFT | wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(16));
+        m_gradient_effect_card_sizer->Add(m_preview_panel, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(16));
 
         m_gradient_effect_card->SetSizer(m_gradient_effect_card_sizer);
         m_gradient_effect_card->Bind(wxEVT_LEFT_DOWN, [this](wxMouseEvent& evt) { this->SetFocus(); evt.Skip(); });
@@ -1722,6 +1698,9 @@ void MixedFilamentDialog::rebuild_filament_rows()
 {
     m_filament_rows_sizer->Clear(true);
     m_filament_rows.clear();
+    m_gradient_back_row = nullptr;
+    const bool is_gradient = m_current_mode == MODE_GRADIENT;
+    const bool is_circular = is_gradient && (m_gradient_circular_box != nullptr ? m_gradient_circular_box->GetValue() : m_result.gradient_circular);
 
     const std::vector<int> sels = stored_row_filaments();
     const int count = std::max(2, std::min((int)sels.size(), max_filaments_for_mode(m_current_mode)));
@@ -1792,7 +1771,57 @@ void MixedFilamentDialog::rebuild_filament_rows()
 
         row->Add(cb, 1, wxEXPAND);
 
-        m_filament_rows_sizer->Add(row, 0, wxEXPAND | (i < count - 1 ? wxBOTTOM : 0), FromDIP(12));
+        if (is_gradient) {
+            // which end of the gradient this is; a circle ends with its first filament again, see below
+            const bool top = i == count - 1 && !is_circular;
+            auto* end_lbl = new wxStaticText(m_filament_rows_panel, wxID_ANY, i == 0 ? _L("bottom") : top ? _L("top") : wxString(),
+                                             wxDefaultPosition, wxSize(FromDIP(GRADIENT_END_LABEL_WIDTH), -1));
+            end_lbl->SetFont(Label::Body_12);
+            end_lbl->SetForegroundColour(StateColor::darkModeColorFor(wxColour("#8F8F8F")));
+            end_lbl->SetBackgroundColour(StateColor::darkModeColorFor(wxColour("#FFFFFF")));
+            row->Add(end_lbl, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(8));
+        }
+
+        m_filament_rows_sizer->Add(row, 0, wxEXPAND | (i < count - 1 || is_circular ? wxBOTTOM : 0), FromDIP(12));
+    }
+
+    if (is_circular) {
+        m_gradient_back_row = new wxPanel(m_filament_rows_panel, wxID_ANY, wxDefaultPosition, wxSize(-1, FromDIP(30)));
+        m_gradient_back_row->SetMinSize(wxSize(-1, FromDIP(30)));
+        m_gradient_back_row->SetBackgroundStyle(wxBG_STYLE_PAINT);
+        m_gradient_back_row->SetToolTip(_L("A circular gradient blends back to its first filament. This is part of the repeat height."));
+        m_gradient_back_row->Bind(wxEVT_PAINT, [this](wxPaintEvent&) {
+            wxAutoBufferedPaintDC dc(m_gradient_back_row);
+            const wxColour paper = StateColor::darkModeColorFor(wxColour("#FFFFFF"));
+            const wxColour grey  = StateColor::darkModeColorFor(wxColour("#8F8F8F"));
+            dc.SetBackground(wxBrush(paper));
+            dc.Clear();
+            const wxSize sz = m_gradient_back_row->GetClientSize();
+            dc.SetBrush(*wxTRANSPARENT_BRUSH);
+            dc.SetPen(wxPen(grey, 1, wxPENSTYLE_SHORT_DASH));
+            dc.DrawRectangle(0, 0, sz.x, sz.y);
+
+            const int      first  = m_filament_rows.empty() ? 0 : std::clamp(get_filament_index(0), 0, std::max(0, (int)m_filament_colours.size() - 1));
+            const wxColour full   = m_filament_colours.empty() ? grey : parse_mixed_color(m_filament_colours[size_t(first)]);
+            const auto     dimmed = [&paper](unsigned char c, unsigned char p) { return (unsigned char)((int(c) + int(p)) / 2); };
+            const wxColour shown(dimmed(full.Red(), paper.Red()), dimmed(full.Green(), paper.Green()), dimmed(full.Blue(), paper.Blue()));
+            const int      box = FromDIP(18), y = (sz.y - box) / 2;
+            dc.SetFont(Label::Body_12);
+            dc.SetPen(*wxTRANSPARENT_PEN);
+            dc.SetBrush(wxBrush(shown));
+            dc.DrawRectangle(FromDIP(8), y, box, box);
+            const wxString number = wxString::Format("%d", first + 1);
+            const wxSize   ext    = dc.GetTextExtent(number);
+            dc.SetTextForeground(shown.GetLuminance() < 0.51 ? *wxWHITE : *wxBLACK);
+            dc.DrawText(number, FromDIP(8) + (box - ext.x) / 2, y + (box - ext.y) / 2);
+            dc.SetTextForeground(grey);
+            dc.DrawText(_L("back to the first"), FromDIP(8) + box + FromDIP(8), (sz.y - ext.y) / 2);
+        });
+        auto* row = new wxBoxSizer(wxHORIZONTAL);
+        row->AddSpacer(FromDIP(50 + 12)); // below the lists: label and gap of the rows above
+        row->Add(m_gradient_back_row, 1, wxEXPAND);
+        row->AddSpacer(FromDIP(8 + GRADIENT_END_LABEL_WIDTH));
+        m_filament_rows_sizer->Add(row, 0, wxEXPAND);
     }
 
     m_filament_rows_panel->Layout();
@@ -1825,6 +1854,205 @@ void MixedFilamentDialog::rebuild_filament_rows()
     }
 
     update_preview();
+}
+
+// ---- Gradient mode: repeat ----
+
+void MixedFilamentDialog::build_gradient_repeat_card(wxSizer* parent_sizer)
+{
+    const wxColour paper = StateColor::darkModeColorFor(wxColour("#FFFFFF"));
+    const wxColour ink   = StateColor::darkModeColorFor(wxColour("#242424"));
+
+    m_gradient_repeat_card = new StaticBox(m_scrolled_content, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxBORDER_NONE);
+    m_gradient_repeat_card->SetCornerRadius(FromDIP(4));
+    m_gradient_repeat_card->SetMinSize(wxSize(FromDIP(325), -1));
+    m_gradient_repeat_card->SetMaxSize(wxSize(FromDIP(325), -1));
+    m_gradient_repeat_card->SetBackgroundColor(StateColor(std::pair(wxColour("#FFFFFF"), (int)StateColor::Normal)));
+    m_gradient_repeat_card->SetBorderWidth(FromDIP(1));
+    m_gradient_repeat_card->SetBorderColorNormal(wxColour("#F0F0F0"));
+    auto* card_sizer = new wxBoxSizer(wxVERTICAL);
+
+    const auto text = [this, &paper, &ink](const wxString& label) {
+        auto* t = new wxStaticText(m_gradient_repeat_card, wxID_ANY, label);
+        t->SetForegroundColour(ink);
+        t->SetBackgroundColour(paper);
+        return t;
+    };
+    auto* title = text(_L("Repeat"));
+    title->SetFont(Label::Body_14);
+    card_sizer->Add(title, 0, wxTOP | wxLEFT | wxRIGHT, FromDIP(16));
+    card_sizer->AddSpacer(FromDIP(8));
+
+    auto* row = new wxBoxSizer(wxHORIZONTAL);
+    m_gradient_circular_box = new ::CheckBox(m_gradient_repeat_card);
+    m_gradient_circular_box->SetBackgroundColour(paper);
+    m_gradient_circular_box->SetValue(m_result.gradient_circular);
+    const wxString circular_tip = _L("The gradient blends back to its first filament instead of ending with the last one.");
+    m_gradient_circular_box->SetToolTip(circular_tip);
+    row->Add(m_gradient_circular_box, 0, wxALIGN_CENTER_VERTICAL);
+    auto* circular_label = text(_L("Circular"));
+    circular_label->SetToolTip(circular_tip);
+    row->Add(circular_label, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(8));
+    row->AddStretchSpacer();
+
+    m_gradient_repeat_label = text(_L("Repeat every"));
+    row->Add(m_gradient_repeat_label, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(8));
+    m_gradient_repeat_input = new ::TextInput(m_gradient_repeat_card, wxEmptyString, wxEmptyString, wxEmptyString, wxDefaultPosition,
+                                              wxSize(FromDIP(60), FromDIP(28)), wxTE_PROCESS_ENTER);
+    wxTextCtrl* field = m_gradient_repeat_input->GetTextCtrl();
+    field->SetMaxLength(7);
+    wxTextValidator digits(wxFILTER_INCLUDE_CHAR_LIST);
+    digits.SetCharIncludes("0123456789.,");
+    field->SetValidator(digits);
+    m_gradient_repeat_input->SetToolTip(_L("Height of the print after which the first colour is back, way back included. Stays the same when the "
+                                           "object is scaled. Leave it empty for one circle over the whole height."));
+    row->Add(m_gradient_repeat_input, 0, wxALIGN_CENTER_VERTICAL);
+    m_gradient_repeat_unit = text(_L("mm"));
+    row->Add(m_gradient_repeat_unit, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(8));
+    card_sizer->Add(row, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(16));
+
+    const auto toggle = [this]() {
+        sync_rows_to_result();
+        update_gradient_repeat_controls();
+        rebuild_filament_rows();
+        update_compatibility_warning();
+    };
+    m_gradient_circular_box->Bind(wxEVT_TOGGLEBUTTON, [toggle](wxCommandEvent& evt) {
+        toggle();
+        evt.Skip(); // the box draws its new state itself
+    });
+    circular_label->Bind(wxEVT_LEFT_DOWN, [this, toggle](wxMouseEvent&) {
+        m_gradient_circular_box->SetValue(!m_gradient_circular_box->GetValue());
+        toggle();
+    });
+    field->Bind(wxEVT_TEXT, [this, field](wxCommandEvent& evt) {
+        evt.Skip();
+        wxString value = field->GetValue();
+        value.Replace(",", ".");
+        double mm = 0.;
+        m_gradient_repeat_mm = value.ToCDouble(&mm) ? MixedFilament::clamp_gradient_repeat(float(mm)) : 0.f;
+        update_preview();
+        update_compatibility_warning();
+    });
+    // show what counts: at least 1 mm, or empty
+    const auto tidy = [this, field](wxEvent& evt) {
+        if (m_gradient_circular_box->GetValue())
+            field->ChangeValue(m_gradient_repeat_mm > 0.f ? wxString::Format("%g", double(m_gradient_repeat_mm)) : wxString());
+        evt.Skip();
+    };
+    field->Bind(wxEVT_KILL_FOCUS, tidy);
+    field->Bind(wxEVT_TEXT_ENTER, tidy);
+
+    m_gradient_repeat_card->SetSizer(card_sizer);
+    m_gradient_repeat_card->Bind(wxEVT_LEFT_DOWN, [this](wxMouseEvent& evt) { this->SetFocus(); evt.Skip(); });
+    parent_sizer->Add(m_gradient_repeat_card, 0, wxALIGN_CENTER_HORIZONTAL | wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(16));
+    update_gradient_repeat_controls();
+}
+
+void MixedFilamentDialog::update_gradient_repeat_controls()
+{
+    if (m_gradient_repeat_input == nullptr)
+        return;
+    const bool     on    = m_gradient_circular_box->GetValue();
+    const wxColour color = StateColor::darkModeColorFor(wxColour(on ? "#242424" : "#ACACAC"));
+    for (wxStaticText* t : {m_gradient_repeat_label, m_gradient_repeat_unit}) {
+        t->SetForegroundColour(color);
+        t->Refresh();
+    }
+    m_gradient_repeat_input->GetTextCtrl()->ChangeValue(on && m_gradient_repeat_mm > 0.f ? wxString::Format("%g", double(m_gradient_repeat_mm)) : wxString());
+    m_gradient_repeat_input->Enable(on);
+}
+
+MixedGradient::GradientCourse MixedFilamentDialog::gradient_from_rows() const
+{
+    MixedGradient::GradientCourse course;
+    for (size_t i = 0; i < m_filament_rows.size(); ++i)
+        course.stops.push_back((unsigned int)(i + 1));
+    course.circular  = m_gradient_circular_box != nullptr && m_gradient_circular_box->GetValue();
+    course.repeating = course.circular && m_gradient_repeat_mm > 0.f;
+    if (course.repeating)
+        course.length_mm = m_gradient_repeat_mm;
+    return course;
+}
+
+wxString MixedFilamentDialog::gradient_repeat_warning() const
+{
+    const MixedGradient::GradientCourse course = gradient_from_rows();
+    const double                        least  = course.shortest_smooth_length(m_layer_height);
+    if (!course.repeating || course.length_mm >= least - 0.05)
+        return wxEmptyString;
+    return wxString::Format(_L("A repeat of %g mm is too short for a smooth gradient: the layers become visible. At %g mm layer height it takes at least %.1f mm."),
+                            course.length_mm, m_layer_height, least);
+}
+
+// The gradient from its bottom to its top, two repeats of it if it repeats, with the heights beside it.
+void MixedFilamentDialog::draw_gradient_effect(wxDC& dc)
+{
+    const wxColour paper = StateColor::darkModeColorFor(wxColour("#FFFFFF"));
+    const wxColour ink   = StateColor::darkModeColorFor(wxColour("#242424"));
+    const wxColour line  = StateColor::darkModeColorFor(wxColour("#8F8F8F"));
+    dc.SetBackground(wxBrush(paper));
+    dc.Clear();
+    const MixedGradient::GradientCourse course = gradient_from_rows();
+    if (m_current_mode != MODE_GRADIENT || !course.valid() || m_filament_colours.empty())
+        return;
+
+    std::vector<wxColour> colours;
+    for (int i = 0; i < (int)m_filament_rows.size(); ++i)
+        colours.push_back(parse_mixed_color(m_filament_colours[size_t(std::clamp(get_filament_index(i), 0, (int)m_filament_colours.size() - 1))]));
+
+    dc.SetFont(Label::Body_12);
+    const int    text_h  = dc.GetTextExtent("0").y;
+    const wxSize sz      = m_preview_panel->GetClientSize();
+    const int    top     = text_h / 2, height = std::max(2, sz.y - text_h), width = std::min(FromDIP(PREVIEW_SIZE), sz.x);
+    const int    repeats = course.repeating ? 2 : 1;
+    const double last_s  = double(repeats * course.segments());
+
+    wxImage        img(width, height);
+    unsigned char* data = img.GetData();
+    for (int y = 0; y < height; ++y) {
+        const double                s   = (1. - double(y) / double(height - 1)) * last_s;
+        const MixedGradient::Sample mix = MixedGradient::sample(course, s); // the formula of the slicer
+        const wxColour c = blend_pair_filament_mixer(colours[mix.first - 1], colours[mix.second - 1], float(mix.share_second));
+        for (int x = 0; x < width; ++x) {
+            const size_t idx = size_t(y * width + x) * 3;
+            data[idx] = c.Red(); data[idx + 1] = c.Green(); data[idx + 2] = c.Blue();
+        }
+    }
+    dc.DrawBitmap(wxBitmap(img), 0, top, false);
+    dc.SetBrush(*wxTRANSPARENT_BRUSH);
+    dc.SetPen(wxPen(StateColor::darkModeColorFor(wxColour(180, 180, 180)), 1));
+    dc.DrawRectangle(0, top, width, height);
+
+    dc.SetTextForeground(ink);
+    dc.SetPen(wxPen(line, 1));
+    const int  x_tick = width + FromDIP(4), x_text = x_tick + FromDIP(10);
+    const auto y_of   = [&](double s) { return top + int(std::lround((1. - s / last_s) * double(height - 1))); };
+    const auto tick   = [&](double s, const wxString& label) {
+        dc.DrawLine(x_tick, y_of(s), x_tick + FromDIP(6), y_of(s));
+        dc.DrawText(label, x_text, y_of(s) - text_h / 2);
+    };
+    if (!course.repeating) {
+        tick(0., _L("bottom"));
+        tick(last_s, _L("top"));
+        return;
+    }
+    int widest = 0;
+    for (long k = 0; k <= long(last_s); ++k) {
+        const double   mm    = std::round(double(k) * course.length_mm / double(course.segments()) * 10.) / 10.;
+        const wxString label = wxString::Format("%g ", mm) + _L("mm");
+        widest = std::max(widest, dc.GetTextExtent(label).x);
+        tick(double(k), label);
+    }
+    const int x_brace = x_text + widest + FromDIP(10);
+    for (int r = 0; r < repeats; ++r) {
+        const int y0 = y_of(double((r + 1) * course.segments())) + (r + 1 < repeats ? FromDIP(2) : 0);
+        const int y1 = y_of(double(r * course.segments())) - (r > 0 ? FromDIP(2) : 0);
+        dc.DrawLine(x_brace, y0, x_brace, y1);
+        dc.DrawLine(x_brace - FromDIP(4), y0, x_brace, y0);
+        dc.DrawLine(x_brace - FromDIP(4), y1, x_brace, y1);
+        dc.DrawText(wxString::Format(_L("repeat %d"), r + 1), x_brace + FromDIP(6), (y0 + y1 - text_h) / 2);
+    }
 }
 
 void MixedFilamentDialog::build_tri_picker(wxWindow* parent)
@@ -2115,6 +2343,8 @@ void MixedFilamentDialog::update_ratio_or_tri_visibility()
     // Gradient effect card (shown in gradient mode)
     if (m_gradient_effect_card)
         m_gradient_effect_card->Show(is_gradient_mode && !is_match_mode);
+    if (m_gradient_repeat_card)
+        m_gradient_repeat_card->Show(is_gradient_mode && !is_match_mode);
 
     // Match Mix Ratio card (match mode only, separate from ratio card)
     if (m_match_ratio_card) m_match_ratio_card->Show(is_match_mode);
@@ -2338,11 +2568,7 @@ wxString MixedFilamentDialog::get_ratio_warning_msg()
         }
         break;
     case MODE_GRADIENT:
-        for (int i = 0; i < (int)m_filament_rows.size(); ++i) {
-            int idx = get_filament_index(i);
-            if (idx < num_physical) { ratios[idx] += 1.0; total += 1.0; }
-        }
-        break;
+        return gradient_repeat_warning();
     case MODE_MATCH:
         {
             int n_tri = (int)m_match_tri_indices.size();
@@ -3304,6 +3530,7 @@ void MixedFilamentDialog::update_preview()
         update_gradient_selector_colors();
     update_legend_text();
     if (m_preview_panel)       m_preview_panel->Refresh();
+    if (m_gradient_back_row)   m_gradient_back_row->Refresh();
     if (m_preview_blend_panel) m_preview_blend_panel->Refresh();
     if (m_strip_panel)         m_strip_panel->Refresh();
     if (m_tri_picker)          m_tri_picker->Refresh();
@@ -3322,7 +3549,9 @@ void MixedFilamentDialog::collect_result()
     int val = m_gradient_selector ? m_gradient_selector->value() : 50;
     m_result.mix_b_percent = val;
     // Default: drop Z-gradient state. Only MODE_GRADIENT re-enables it below.
-    m_result.gradient_enabled = false;
+    m_result.gradient_enabled   = false;
+    m_result.gradient_circular  = false;
+    m_result.gradient_repeat_mm = 0.f;
     switch (m_current_mode) {
     case MODE_RATIO:
         m_result.gradient_component_weights.clear();
@@ -3462,8 +3691,10 @@ void MixedFilamentDialog::collect_result()
         }
         m_result.gradient_component_weights.clear();
         m_result.manual_pattern.clear();
-        m_result.gradient_enabled = true;
-        
+        m_result.gradient_enabled   = true;
+        m_result.gradient_circular  = m_gradient_circular_box != nullptr && m_gradient_circular_box->GetValue();
+        m_result.gradient_repeat_mm = m_result.gradient_circular ? m_gradient_repeat_mm : 0.f;
+
         // Gradient direction mapping:
         // Direction 0: A→B (component_a starts pure, ends at nothing): gradient_start > gradient_end
         // Direction 1: B→A (component_a starts at nothing, ends pure): gradient_start < gradient_end
@@ -3497,7 +3728,7 @@ void MixedFilamentDialog::collect_result()
 void MixedFilamentDialog::on_dpi_changed(const wxRect& /*suggested_rect*/)
 {
     if (m_preview_panel)
-        m_preview_panel->SetMinSize(wxSize(FromDIP(PREVIEW_SIZE), FromDIP(PREVIEW_SIZE)));
+        m_preview_panel->SetMinSize(wxSize(-1, FromDIP(GRADIENT_EFFECT_HEIGHT)));
     if (m_strip_panel)
         m_strip_panel->SetMinSize(wxSize(-1, FromDIP(STRIP_HEIGHT)));
     Layout(); 

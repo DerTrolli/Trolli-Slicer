@@ -5,7 +5,7 @@
 //
 // A gradient mixed filament is printed as a ramp through 2 to 4 filaments. The preview draws that ramp:
 //   * the shaders (gouraud, mm_gouraud) compute the gradient position t of a fragment from a plane (gradient_plane:
-//     t = dot(plane.xyz, world position) + plane.w) and look the colour up in a small table (gradient_lut),
+//     t = dot(plane.xyz, world position) + plane.w, a repeating one starts again at every whole t) and look the colour up in a small table (gradient_lut),
 //   * every gradient, painted or assigned to an object or part, runs from the lowest to the highest place that prints in
 //     it, straight up from the bed. The slicer uses the same range (GradientField.hpp) and the same course
 //     (MixedGradient::GradientCourse).
@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "libslic3r/Color.hpp"
+#include "libslic3r/MixedGradient.hpp"
 #include "libslic3r/Point.hpp"
 
 namespace Slic3r {
@@ -33,14 +34,16 @@ class GradientPreview
 {
 public:
     static constexpr int MAX_SLOTS  = 6; // must match GRADIENT_SLOTS in the shaders
-    // Must match GRADIENT_POINTS in the shaders. 7 evenly spaced points hit every colour of a 2, 3 or 4 colour ramp.
-    static constexpr int LUT_POINTS = 7;
+    // Must match GRADIENT_POINTS in the shaders. 13 evenly spaced points hit every colour of a ramp with 1 to 4 segments
+    // (a circle of 4 filaments has 4).
+    static constexpr int LUT_POINTS = 13;
 
     // One gradient mixed filament that can be previewed.
     struct Slot
     {
         unsigned int                      state = 0; // painted state (= filament id) drawn with this ramp
-        std::array<float, LUT_POINTS * 3> lut{};     // ramp colours (rgb, 0..1) from the bottom to the top
+        std::array<float, LUT_POINTS * 3> lut{};     // ramp colours (rgb, 0..1) from the start to the end of one repeat
+        MixedGradient::GradientCourse     course;    // without its range, which depends on the object
     };
 
     // Height range (mm above the bed).
@@ -59,7 +62,7 @@ public:
     // How one ramp runs over one object.
     struct Ramp
     {
-        Vec4d plane = Vec4d(0., 0., 1., 0.); // t = plane.dot(p), p = (x, y, z, 1) in object coordinates
+        Vec4d plane = Vec4d(0., 0., 1., 0.); // t = plane.dot(p), p = (x, y, z, 1) in object coordinates; one repeat is 0..1
     };
 
     // All gradient ramps of the current project. `extruder_colors` = physical filament colours followed by the mixed ones

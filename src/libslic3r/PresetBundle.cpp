@@ -741,6 +741,10 @@ std::string PresetBundle::get_texture_for_printer_model(std::string model_name)
 
     if (!texture_name.empty())
     {
+        // Presets the user saved come through here, the ones of the vendor through system_printer_bed_texture().
+        out = PresetUtils::trolli_bed_texture(vendor_name);
+        if (!out.empty())
+            return out;
         out = Slic3r::data_dir() + "/vendor/" + vendor_name + "/" + texture_name;
         if (!boost::filesystem::exists(boost::filesystem::path(out)))
             out = Slic3r::resources_dir() + "/profiles/" + vendor_name + "/" + texture_name;

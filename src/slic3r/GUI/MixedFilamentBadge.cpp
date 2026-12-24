@@ -37,7 +37,7 @@ wxColour interpolate_color(const std::vector<wxColour>& colors, double pos)
 std::vector<wxColour> mixed_gradient_colors(const MixedFilament& mf, const std::vector<std::string>& physical_colors)
 {
     std::vector<wxColour> colors;
-    for (unsigned int fid : gradient_stop_ids(mf, physical_colors.size()))
+    for (unsigned int fid : gradient_display_ids(mf, physical_colors.size()))
         colors.push_back(fid == 0 || fid > physical_colors.size() ? wxColour("#26A69A") : parse_mixed_color(physical_colors[fid - 1]));
     return colors;
 }

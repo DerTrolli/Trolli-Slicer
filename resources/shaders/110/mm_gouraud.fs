@@ -69,23 +69,22 @@ uniform bool show_wireframe;
 // which way they run come from the application (GradientPreview.cpp); with the defaults below
 // (gradient_slot = 0, no ramp uploaded) nothing changes.
 #define GRADIENT_SLOTS  6
-#define GRADIENT_POINTS 7
-#define GRADIENT_LUT(s, p, c) gradient_lut[((s) * GRADIENT_POINTS + (p)) * 3 + (c)]
+#define GRADIENT_POINTS 13
 uniform int   gradient_slot;                                        // 0 = off, 1..GRADIENT_SLOTS = ramp for uniform-colour draws
-uniform float gradient_lut[GRADIENT_SLOTS * GRADIENT_POINTS * 3];   // ramp colours, from the 0 % end to the 100 % end
-uniform vec4  gradient_plane[GRADIENT_SLOTS];                       // position on the ramp (0..1) = dot(xyz, world position) + w
+uniform vec3  gradient_lut[GRADIENT_SLOTS * GRADIENT_POINTS];       // ramp colours, from the start to the end of one repeat
+uniform float gradient_repeats[GRADIENT_SLOTS];                     // 1 = starts again at every whole position, 0 = keeps its end colours
+uniform vec4  gradient_plane[GRADIENT_SLOTS];                       // position on the ramp (one repeat is 0..1) = dot(xyz, world position) + w
 
 vec3 gradient_color(int slot, vec3 pos)
 {
     vec3 col = vec3(0.5);
     for (int s = 0; s < GRADIENT_SLOTS; ++s) {
         if (s == slot) {
-            float t = clamp(dot(gradient_plane[s].xyz, pos) + gradient_plane[s].w, 0.0, 1.0) * float(GRADIENT_POINTS - 1);
+            float t = dot(gradient_plane[s].xyz, pos) + gradient_plane[s].w;
+            t = (gradient_repeats[s] > 0.5 ? fract(t) : clamp(t, 0.0, 1.0)) * float(GRADIENT_POINTS - 1);
             for (int p = 0; p < GRADIENT_POINTS - 1; ++p) {
                 if (t >= float(p))
-                    col = mix(vec3(GRADIENT_LUT(s, p, 0), GRADIENT_LUT(s, p, 1), GRADIENT_LUT(s, p, 2)),
-                              vec3(GRADIENT_LUT(s, p + 1, 0), GRADIENT_LUT(s, p + 1, 1), GRADIENT_LUT(s, p + 1, 2)),
-                              t - float(p));
+                    col = mix(gradient_lut[s * GRADIENT_POINTS + p], gradient_lut[s * GRADIENT_POINTS + p + 1], t - float(p));
             }
         }
     }
@@ -94,7 +93,7 @@ vec3 gradient_color(int slot, vec3 pos)
 
 uniform bool gradient_markers;                                      // outline both ends of the ramp (painting tool)
 
-// True on a thin line where the ramp begins or ends. pos_dx, pos_dy = change of the position from pixel to pixel.
+// True on a thin line where the ramp begins or ends, or where a repeating one starts again. pos_dx, pos_dy = change of the position from pixel to pixel.
 // Faces that lie flat at an end of the ramp (the top of a cube) keep their colour.
 bool gradient_end_marker(int slot, vec3 pos, vec3 pos_dx, vec3 pos_dy)
 {
@@ -107,7 +106,8 @@ bool gradient_end_marker(int slot, vec3 pos, vec3 pos_dx, vec3 pos_dy)
             float axis_size = length(axis); // ramp per mm
             vec3  normal    = cross(pos_dx, pos_dy);
             bool  flat_face = length(cross(axis, normal)) < 0.1 * axis_size * length(normal);
-            marker = !flat_face && min(abs(t), abs(t - 1.0)) < max(t_step * 1.5, 0.05 * axis_size);
+            float to_end    = gradient_repeats[s] > 0.5 ? abs(t - floor(t + 0.5)) : min(abs(t), abs(t - 1.0));
+            marker = !flat_face && to_end < max(t_step * 1.5, 0.05 * axis_size);
         }
     }
     return marker;

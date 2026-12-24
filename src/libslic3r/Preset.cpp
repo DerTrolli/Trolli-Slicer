@@ -4102,15 +4102,18 @@ namespace PresetUtils {
         return out;
     }
 
+    std::string trolli_bed_texture(const std::string& vendor_id)
+    {
+        const std::string trolli = Slic3r::resources_dir() + "/images/trolli_bed_texture.svg";
+        return vendor_id == "Snapmaker" && boost::filesystem::exists(boost::filesystem::path(trolli)) ? trolli : std::string();
+    }
+
     std::string system_printer_bed_texture(const Preset& preset)
     {
         std::string out;
         const VendorProfile::PrinterModel* pm = PresetUtils::system_printer_model(preset);
         if (pm != nullptr && !pm->bed_texture.empty()) {
-            // Trolli Slicer: its own mark on the plate instead of the vendor wordmark. Kept outside resources/profiles,
-            // which the build overwrites from the profiles submodule.
-            const std::string trolli = Slic3r::resources_dir() + "/images/trolli_bed_texture.svg";
-            if (preset.vendor->id == "Snapmaker" && boost::filesystem::exists(boost::filesystem::path(trolli)))
+            if (const std::string trolli = trolli_bed_texture(preset.vendor->id); !trolli.empty())
                 return trolli;
             out = Slic3r::data_dir() + "/vendor/" + preset.vendor->id + "/" + pm->bed_texture;
             if (!boost::filesystem::exists(boost::filesystem::path(out)))

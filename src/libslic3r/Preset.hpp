@@ -860,6 +860,9 @@ namespace PresetUtils {
 	const VendorProfile::PrinterModel* system_printer_model(const Preset &preset);
     std::string system_printer_bed_model(const Preset& preset);
     std::string system_printer_bed_texture(const Preset& preset);
+    // Trolli Slicer: its own mark on the plate instead of the wordmark of the vendor, for the printers of this vendor. Kept
+    // outside resources/profiles, which the build overwrites from the profiles submodule. Empty for other vendors.
+    std::string trolli_bed_texture(const std::string& vendor_id);
     std::string system_printer_hotend_model(const Preset& preset);
 } // namespace PresetUtils
 

@@ -48,6 +48,16 @@ struct GradientCourse
     double                    share_last  = 1.;
 
     bool valid() const { return stops.size() >= 2 && length_mm > 0.; }
+    // From where to where the colours run, along dir. A repeat has a length of its own and only starts at lo.
+    void set_range(double lo, double hi)
+    {
+        origin_mm = lo;
+        if (!repeating)
+            length_mm = std::max(hi - lo, 0.01);
+    }
+    // Below this length the colour changes by more than 12 % of a layer from one layer to the next, which shows as steps.
+    double shortest_smooth_length(double layer_height) const { return layer_height * double(segments()) / 0.12; }
+
     long segments() const { return long(circular ? stops.size() : stops.size() - 1); }
 
     // Not limited to the gradient; the functions below do that.

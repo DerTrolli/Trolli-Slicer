@@ -45,7 +45,8 @@ std::vector<GradientPreview::Slot> GradientPreview::build_slots(const std::vecto
             continue;
 
         Slot slot;
-        slot.state = state;
+        slot.state  = state;
+        slot.course = course;
         for (int p = 0; p < LUT_POINTS; ++p) {
             // The colour the eye sees at this height. How well the layers can really mix it plays no role: what two passes
             // cannot do is spread over several layers.
@@ -156,8 +157,10 @@ std::vector<GradientPreview::Ramp> GradientPreview::object_ramps(const ModelObje
     signature.reserve(32 + object.volumes.size() * 20);
     push_matrix(signature, bed_matrix);
     signature.push_back(at_rest ? 1 : 0);
-    for (const Slot& s : slots)
+    for (const Slot& s : slots) {
         signature.push_back(s.state);
+        push_double(signature, s.course.repeating ? s.course.length_mm : 0.);
+    }
     for (const ModelVolume* mv : object.volumes) {
         if (!mv->is_model_part())
             continue;
@@ -200,8 +203,10 @@ std::vector<GradientPreview::Ramp> GradientPreview::object_ramps(const ModelObje
             range = Range{0., 1.};
         if (at_rest && range.hi > 0.)
             range.lo = std::max(range.lo, 0.);
-        const double scale = 1. / std::max(range.hi - range.lo, 0.01); // as short as the slicer's shortest gradient
-        out[i].plane = bed_matrix.matrix().transpose() * Vec4d(0., 0., scale, -scale * range.lo);
+        MixedGradient::GradientCourse course = slots[i].course;
+        course.set_range(range.lo, range.hi);
+        const double scale = 1. / course.length_mm;
+        out[i].plane = bed_matrix.matrix().transpose() * Vec4d(0., 0., scale, -scale * course.origin_mm);
     }
 
     s_object_cache[key] = ObjectRamps{std::move(signature), out};
@@ -215,7 +220,13 @@ void GradientPreview::upload(GLShaderProgram& shader, const std::vector<Slot>& s
         std::copy(slots[i].lut.begin(), slots[i].lut.end(), lut.begin() + i * LUT_POINTS * 3);
     const int lut_loc = shader.get_uniform_location("gradient_lut");
     if (lut_loc >= 0)
-        glsafe(::glUniform1fv(lut_loc, GLsizei(lut.size()), lut.data()));
+        glsafe(::glUniform3fv(lut_loc, GLsizei(lut.size() / 3), lut.data()));
+    std::array<float, MAX_SLOTS> repeats{};
+    for (size_t i = 0; i < slots.size() && i < size_t(MAX_SLOTS); ++i)
+        repeats[i] = slots[i].course.repeating ? 1.f : 0.f;
+    const int repeats_loc = shader.get_uniform_location("gradient_repeats");
+    if (repeats_loc >= 0)
+        glsafe(::glUniform1fv(repeats_loc, GLsizei(repeats.size()), repeats.data()));
     shader.set_uniform("gradient_markers", markers);
 }
 

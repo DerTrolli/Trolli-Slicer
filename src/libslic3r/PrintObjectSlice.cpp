@@ -4384,8 +4384,7 @@ static void plan_mixed_layers(PrintObject &print_object, std::vector<std::vector
                 lo = std::max({0., lo, extent->first});
                 hi = std::min(hi, extent->second);
             } // else: only a modifier brings this filament into the object, and the layers above are all there is to know
-            course.origin_mm = lo;
-            course.length_mm = std::max(hi - lo, 0.01);
+            course.set_range(lo, hi);
 
             filament_ids.emplace_back(filament_id);
             courses.emplace_back(std::move(course));

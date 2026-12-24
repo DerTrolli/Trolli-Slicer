@@ -550,7 +550,7 @@ void GLGizmoMmuSegmentation::on_render_input_window(float x, float y, float bott
             size_t num_phys = static_cast<size_t>(std::max(wxGetApp().filaments_cnt(), 0));
             mf_data = pb->mixed_filaments.mixed_filament_from_id(actual_filament_id, num_phys);
             if (mf_data)
-                ramp_ids = gradient_stop_ids(*mf_data, num_phys);
+                ramp_ids = gradient_display_ids(*mf_data, num_phys);
         }
         const bool is_gradient = mf_data && (ramp_ids.size() >= 3 || (ramp_ids.size() == 2 && is_simple_gradient(*mf_data)));
 
@@ -1038,9 +1038,11 @@ void GLGizmoMmuSegmentation::render_gradient_info(unsigned int filament_id, floa
         return;
 
     std::string stops;
-    for (const unsigned int id : gradient_stop_ids(*mixed, num_physical))
+    for (const unsigned int id : gradient_display_ids(*mixed, num_physical))
         stops += (stops.empty() ? "" : " > ") + std::to_string(id);
-    m_imgui->text_wrapped(wxString::Format(_L("Gradient: filaments %s from bottom to top."), wxString(stops)), wrap_width);
+    const bool repeats = mixed->gradient_circular && mixed->gradient_repeat_mm > 0.f;
+    m_imgui->text_wrapped(repeats ? wxString::Format(_L("Gradient: filaments %s from bottom to top, again every %g mm."), wxString(stops), double(mixed->gradient_repeat_mm)) :
+                                    wxString::Format(_L("Gradient: filaments %s from bottom to top."), wxString(stops)), wrap_width);
     ImGui::Dummy(ImVec2(0.0f, ImGui::GetFontSize() * 0.1));
 }
 
