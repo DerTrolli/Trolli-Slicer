@@ -1,6 +1,6 @@
 {
     "name": "Anycubic",
-    "version": "02.03.01.13",
+    "version": "02.03.01.14",
     "force_update": "0",
     "description": "Anycubic configurations",
     "machine_model_list": [
@@ -311,6 +311,10 @@
         {
             "name": "Anycubic Generic PLA",
             "sub_path": "filament/Anycubic Generic PLA.json"
+        },
+        {
+            "name": "Anycubic Vyper PLA",
+            "sub_path": "filament/Anycubic Vyper PLA.json"
         },
         {
             "name": "Anycubic Generic PLA-CF",

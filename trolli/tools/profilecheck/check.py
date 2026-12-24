@@ -10,6 +10,7 @@ known = set(re.findall(r'"([a-z0-9_]+)"', open(src, encoding="utf-8").read())) i
 if known: # names the program puts together from parts
     known |= {f"machine_max_{a}_{b}" for a in ("speed", "acceleration", "jerk") for b in "xyze"}
     known |= {"filament_" + k for k in known if re.match(r"(retract|deretract|z_hop|wipe|long_retract)", k)}
+plain = set(re.findall(r'add\("([a-z0-9_]+)",\s*co(?:Float|Floats|Int|Ints)\)', open(src, encoding="utf-8").read())) if os.path.exists(src) else set()
 meta = {"type", "name", "inherits", "from", "setting_id", "instantiation", "renamed_from", "filament_id", "version", "is_custom_defined", "description",
         "url", "include", "family", "machine_tech", "model_id", "nozzle_diameter", "bed_model", "bed_texture", "hotend_model", "default_materials"}
 
@@ -79,6 +80,9 @@ for vendor in sorted(os.listdir(root)):
             for key in j:
                 if key not in known and key not in meta:
                     say(vendor, name, f"{kind}: unknown setting {key}")
+        for key in plain & set(j):
+            if any(isinstance(x, str) and x.strip().endswith("%") for x in (j[key] if isinstance(j[key], list) else [j[key]])):
+                say(vendor, name, f"{kind}: {key} is given in percent, the program only takes a number and uses the value of the parent")
         if kind != "machine" or j.get("instantiation") != "true":
             continue
         count["printers"] += 1
