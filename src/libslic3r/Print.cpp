@@ -141,7 +141,7 @@ static bool layer_has_local_z_extrusions(const Layer &layer, const ExPolygons &p
             continue;
         for (const ExtrusionEntity *entity : layer_region->fills.entities) {
             const auto *extrusions = dynamic_cast<const ExtrusionEntityCollection*>(entity);
-            if (extrusions == nullptr)
+            if (extrusions == nullptr || extrusions->filament_override != 0)
                 continue;
             if (extrusion_collection_has_local_z_segment(*extrusions, pass_masks))
                 return true;
