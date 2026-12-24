@@ -687,8 +687,12 @@ void PrintObject::estimate_curled_extrusions()
         const DynamicPrintConfig &full_config = this->print()->full_print_config();
         if (std::any_of(this->print()->m_print_regions.begin(), this->print()->m_print_regions.end(),
                         [&full_config](const PrintRegion *region) {
+                            // Only the slowdown for curled walls reads the result (after OrcaSlicer pull request 16113). Any of its
+                            // values may be the one in use.
+                            const auto &slowdown = region->config().slowdown_for_curled_perimeters.values;
                             return get_value_at(full_config, region->config().enable_overhang_speed,
-                                                ConfigFlowDomain::Process, 0);
+                                                ConfigFlowDomain::Process, 0) &&
+                                   std::any_of(slowdown.begin(), slowdown.end(), [](unsigned char on) { return on != 0; });
                         })) {
             const double inner_wall_acceleration = get_value_at(
                 full_config, this->print()->default_object_config().inner_wall_acceleration,
@@ -701,7 +705,9 @@ void PrintObject::estimate_curled_extrusions()
                                                  float(this->config().brim_width.getFloat())};
             SupportSpotsGenerator::estimate_malformations(this->layers(), params);
             m_print->throw_if_canceled();
-        }
+        } else
+            for (Layer *layer : m_layers)
+                layer->curled_lines.clear();
         //this->set_done(posEstimateCurledExtrusions);
     }
 }
@@ -2935,7 +2941,7 @@ void PrintObject::bridge_over_infill()
 
                     Polylines boundary_plines = to_polylines(expand(total_fill_area, 1.3 * flow.scaled_spacing()));
                     {
-                        Polylines limiting_plines = to_polylines(expand(limiting_area, 0.3*flow.spacing()));
+                        Polylines limiting_plines = to_polylines(expand(limiting_area, 0.3 * flow.scaled_spacing()));
                         boundary_plines.insert(boundary_plines.end(), limiting_plines.begin(), limiting_plines.end());
                     }
 
