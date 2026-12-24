@@ -44,6 +44,7 @@ Tested (build 1, 2026-12-24)
 - Not tested: a real print with this version, the solid body on a print, the setup assistant in the window, every printer other than the U1.
 
 Known
+- The solid body is not closed everywhere yet. In sliced files: closed in cubes, under a ceiling and beside paint; in a one-color Benchy there are small gaps (about 50 mm² downwards, nearly all at 7.85 mm height, and 21 mm² at the sides); if only a modifier has the body, it is open on the side where the modifier ends (not with solid infill).
 - A raft together with "no sparse layers" for the prime tower: the nozzle can dip into the tower (0.85 mm deep in a test Benchy with 3 raft layers). It is not clear yet since when. Without a raft it does not happen in any test.
 
 ## 0.3.9 (colour mixing that knows how see-through a filament is; gradients on flat faces)
