@@ -4,7 +4,7 @@ Last updated 2026-12-24. The source now lives in this private repository.
 
 ## 1. Current state
 
-Installed: 0.3.9 build 6 (fewer filament changes, see-through values), first prints with it on 2026-12-24; see `CHANGELOG.md`. The gradient brush of 0.2.0 is gone. Section 2 below is history: the plan that counts has five steps.
+Installed: 0.4.0 build 1 since 2026-12-24; see `CHANGELOG.md`. The gradient brush of 0.2.0 is gone. Section 2 below is history: the plan that counts has five steps.
 
 ### 0.4.0 (branch `color-core`), order of work on 2026-12-24
 
@@ -13,7 +13,7 @@ Installed: 0.3.9 build 6 (fewer filament changes, see-through values), first pri
    - [x] Straight move over the tower after a tool change; OrcaSlicer 16056, 16113
    - [x] A gradient counts as the filaments it is made of when the prime tower is decided (it went missing in slices from the command line)
    - [x] Filaments of many makers in the setup assistant for printers of other makers; Vyper preset repaired; checker for all presets (`trolli/tools/profilecheck/check.py`)
-   - [ ] Small optimizations of Full Spectrum, OrcaSlicer, Bambu Studio and PrusaSlicer: travels, retractions, tool changes, color mixing, speed. Only what is proven and small; the rest goes to 0.5
+   - [x] Small optimizations of Full Spectrum, OrcaSlicer, Bambu Studio and PrusaSlicer: travels, retractions, tool changes, color mixing, speed. Only what is proven and small; the rest goes to 0.5
 2. [x] One check of all changes by a Fable agent: nothing that stops the version, three small notes
 3. Build on the server, unit tests
 4. Tests before the owner gets it
@@ -25,6 +25,9 @@ Installed: 0.3.9 build 6 (fewer filament changes, see-through values), first pri
 5. Install only with the slicer closed; backup of the settings; the old version stays as a package
 
 Later
+- [ ] Raft + "no sparse layers": the nozzle dips into the prime tower (test project `f-one`: raft 3, tree supports; `slicetest/out/f-one`). Check with 0.3.9 first, then fix
+- [ ] Setup assistant with the filament library: look at it in the hidden window, for the Vyper and the U1
+- [ ] The GNOME 49 runtime is out of support since 2026-10-18: move to a newer one
 - [ ] Test print of the body: 1, 2, 3 colored walls and several colored layers over white, and a Benchy
 - [ ] Mixing at top and bottom faces by stacking layers after their TD (transition depth). Start: Kromacut `autoPaintModel.ts` `calculateTransitionThickness` (AGPL-3.0)
 

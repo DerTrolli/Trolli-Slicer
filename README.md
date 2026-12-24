@@ -12,7 +12,7 @@ Not affiliated with Snapmaker. Licensed under AGPL-3.0, like the projects it is 
 - To-do list and research: [trolli/docs](trolli/docs)
 - Build and test scripts: [trolli/tools](trolli/tools)
 
-**Status:** 0.3.9 is the last finished version, 0.4.0 is in preparation. Points marked 0.4.0 below are not in 0.3.9. Test results of the finished build: TODO-0.4.0
+**Status:** 0.4.0, built on 2026-12-24. 47 automatic tests passed, 20 projects sliced and checked by script, started and sliced in a hidden window. Not printed yet.
 
 ---
 
@@ -116,7 +116,8 @@ The original can already mix filaments and print a simple gradient. That part co
 ## Not tested, known limits
 
 - **Only the Snapmaker U1 is used for real prints.** Other printers, including the repaired ones, are not tested on a real printer.
-- **0.4.0 on the real printer:** TODO-0.4.0
+- **0.4.0 on the real printer:** no print yet.
+- **Raft together with "no sparse layers" on the prime tower:** the nozzle can dip into the tower (0.85 mm in a test Benchy with a raft of 3 layers). Not solved. Without a raft it does not happen in any test.
 - **None of the Bambu Lab presets** is recorded as test-printed.
 - **Gradients take long and need a lot of filament** for the prime tower.
 - **More trips through open air than the original:** 3,508 against 2,283 in the six cubes with 0.3.9. That can leave strings.

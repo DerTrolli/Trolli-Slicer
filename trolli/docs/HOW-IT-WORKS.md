@@ -65,7 +65,18 @@ To be exact about it:
 - **Starting with the colour already in use is not our idea.** The original did that already. New is that two rounds became one.
 - **A second change in 0.3.9 saved trips, not colour changes.** Each colour now finishes one cube before it goes to the next. Trips through open air fell from 5,465 to 3,508. The original needs only 2,283, so here we are still worse.
 - **Another infill change went the other way.** When the infill began to follow the gradient in 0.3.7, the changes on these cubes went up a little, from 793 to 806.
-- **Version 0.4.0 on the same cubes:** TODO-0.4.0 (colour changes, tower, time)
+- **Version 0.4.0 on the same cubes:** still 541 changes and the same tower, but 5 h 18 min instead of 5 h 32 min, because the ways are shorter.
+
+### The four Benchies
+
+The same project of four small boats in a rainbow gradient, sliced with two of our versions:
+
+| | 0.3.5 | 0.4.0 |
+|---|---|---|
+| Colour changes | 1,366 | 926 |
+| Plastic in the boats | 47.5 g | 47.4 g |
+| Plastic in the cleaning tower | 43.7 g | 30.0 g |
+| Estimated print time | 12 h 51 min | 9 h 40 min |
 
 There is one risk. The infill of one colour can now be printed before the upper walls of the next. We have to look at prints to see whether infill colour gets into the walls.
 
@@ -82,7 +93,7 @@ Version 0.3.6 changed two things:
 
 On the six cubes, the stops on the visible wall fell from 16,248 to 1,012, compared with version 0.3.5. That is counted in the G-code. The cubes printed after that already looked better to me than the first ones. A print of the old and the new version side by side is still missing. Very short pieces, under about 3 mm, can hide only one of their two ends.
 
-Version 0.4.0 goes one step further. The rest of the inner wall is printed directly before its outer wall and leads right to it. The nozzle does not pull back the filament and does not travel in between. Result: TODO-0.4.0
+Version 0.4.0 goes one step further. The rest of the inner wall is printed directly before its outer wall and leads right to it. The nozzle does not pull back the filament and does not travel in between. Result on the six cubes: 11,444 stops with pulling back became 9,066, about a fifth less. All lines get the same amount of plastic as before.
 
 ## The prime tower
 
@@ -94,7 +105,7 @@ What was improved:
 
 - **Fewer changes need less tower.** That is the drop from 10.6 to 7.2 m of filament above.
 - **The nozzle no longer dips into the fresh tower.** On the six cubes this happened 182 times with the original slicer, 97 times with 0.3.7 and not once with 0.3.9.
-- **Shorter ways in 0.4.0.** After a change, the raised nozzle goes straight over the tower instead of around it. The object nearest to the tower is printed last. Saved: TODO-0.4.0
+- **Shorter ways in 0.4.0.** After a change, the raised nozzle goes straight over the tower instead of around it. The object nearest to the tower is printed last. On the six cubes the extra way around the tower fell from 10.9 m to 1.6 m.
 
 There is also something you can save with settings alone. For four small boats, the well-known "Benchy" test model, less cleaning per change brought the tower from 42 g down to 22 g. That was only sliced. A print has to show whether the colours stay clean.
 
@@ -125,7 +136,7 @@ Things we took back or got wrong:
 - **The bumps.** The proof is a cube printed with the old and the new version side by side.
 - **Strings on the outside**, because of the many trips through open air.
 - **Very thin lines.** About 9 per cent of the printed length in the gradient cubes is only 0.04 mm high. Thicker might look cleaner, or coarser.
-- **The solid body inside**, on a print: TODO-0.4.0
+- **The solid body inside**, on a print. So far it was only sliced.
 - **Other printers.** Only the Snapmaker U1 is really tested.
 - **Three changes per layer instead of four** may be possible, at least for upright gradients. That is an idea for later.
 
@@ -149,7 +160,7 @@ Things we took back or got wrong:
 | 0.3.7 | The inside follows the gradient | Cubes sliced against 0.3.6, hidden screen; six cubes printed, photos showed strings in the infill |
 | 0.3.8 | Bambu Lab filaments, uploads that survive weak Wi-Fi | Benchy sliced; never installed on its own, its changes are part of 0.3.9 |
 | 0.3.9 | Fewer colour changes, see-through values, gradients across flat faces, security fixes | 47 automatic tests, eight projects checked move by move, ten upload cases with a simulated printer, hidden screen; not printed when its changelog entry was written |
-| 0.4.0 | Solid body inside (off by default), shorter ways, repaired profiles for other printers | TODO-0.4.0 |
+| 0.4.0 | Solid body inside (off by default), shorter ways, repaired profiles for other printers | 47 automatic tests, one independent check of all changes, 20 projects sliced and compared with 0.3.9, hidden screen; not printed yet |
 
 ## Short answers to likely questions
 
