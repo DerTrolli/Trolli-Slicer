@@ -78,6 +78,10 @@ struct MixedFilament
 
     static constexpr float k_default_gradient_dominant = 0.8f;  // Dominant component ratio
     static constexpr float k_default_gradient_minority = 0.2f;  // Minority component ratio
+    // Trolli Slicer: new gradients begin and end with one filament alone. 0.99 is the most the project file can hold;
+    // gradient_course() takes it as 1.
+    static constexpr float k_pure_gradient_dominant    = 0.99f;
+    static constexpr float k_pure_gradient_minority    = 0.01f;
     static constexpr float k_min_gradient_difference   = 0.05f; // Minimum difference for valid gradient
     
     bool  gradient_enabled = false;
@@ -566,9 +570,23 @@ inline std::vector<unsigned int> gradient_stop_ids(const MixedFilament& mf, size
     return ids;
 }
 
-inline bool is_multi_stop_gradient(const MixedFilament& mf, size_t num_physical)
+// Trolli Slicer: the course of such a gradient over a length of 1 mm, straight up from 0. The caller sets where it really
+// starts and how long it is. Not valid() if the row is not a height gradient.
+inline MixedGradient::GradientCourse gradient_course(const MixedFilament& mf, size_t num_physical)
 {
-    return gradient_stop_ids(mf, num_physical).size() >= 3;
+    MixedGradient::GradientCourse course;
+    course.stops = gradient_stop_ids(mf, num_physical);
+    if (course.stops.size() == 2) {
+        // The row stores the share of component_a at both ends, at most 0.99 (what older versions can read). That counts
+        // as pure. Mixes made before 0.3.0 run from 0.8 to 0.2 and keep doing so.
+        course.share_first = 1. - double(std::max(mf.gradient_start, mf.gradient_end));
+        course.share_last  = 1. - double(std::min(mf.gradient_start, mf.gradient_end));
+        if (course.share_first < 0.015)
+            course.share_first = 0.;
+        if (course.share_last > 0.985)
+            course.share_last = 1.;
+    }
+    return course;
 }
 
 } // namespace Slic3r

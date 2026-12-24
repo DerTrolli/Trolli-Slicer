@@ -369,6 +369,7 @@ static std::vector<LocalZWipeTowerToolchange> collect_local_z_wipe_tower_toolcha
         chains[chain_idx].push_back(pass_state_idx);
     }
 
+    const auto pass_order = [&pass_states](size_t idx) { return pass_states[idx].pass_ref->plan->dependency_order; };
     for (std::vector<size_t> &chain : chains) {
         std::sort(chain.begin(), chain.end(), [&pass_states](size_t lhs_idx, size_t rhs_idx) {
             const SubLayerPlan &lhs = *pass_states[lhs_idx].pass_ref->plan;
@@ -381,8 +382,7 @@ static std::vector<LocalZWipeTowerToolchange> collect_local_z_wipe_tower_toolcha
         });
         for (size_t chain_pos = 0; chain_pos < chain.size(); ++chain_pos)
             pass_states[chain[chain_pos]].chain_pos = chain_pos;
-        if (!chain.empty())
-            pass_states[chain.front()].ready = true;
+        LocalZOrderOptimizer::release_next_passes(chain, pass_states, pass_order);
     }
 
     auto pass_contains_extruder = [](const PassState &pass_state, unsigned int extruder_id) {
@@ -485,10 +485,7 @@ static std::vector<LocalZWipeTowerToolchange> collect_local_z_wipe_tower_toolcha
             pass_state.completed = true;
             ++completed_passes;
 
-            const std::vector<size_t> &chain = chains[pass_state.chain_idx];
-            const size_t next_chain_pos = pass_state.chain_pos + 1;
-            if (next_chain_pos < chain.size())
-                pass_states[chain[next_chain_pos]].ready = true;
+            LocalZOrderOptimizer::release_next_passes(chains[pass_state.chain_idx], pass_states, pass_order);
         }
     }
 
@@ -2344,6 +2341,14 @@ void  PrintObject::copy_layers_from_shared_object()
 
         firstLayerObjSliceByVolume = m_shared_object->firstLayerObjSlice();
         firstLayerObjSliceByGroups = m_shared_object->firstLayerObjGroups();
+
+        // Trolli Slicer: an identical copy of an object only gets its layers from here. Without the passes of its gradients
+        // it would print them as plain stripes.
+        clear_local_z_plan();
+        if (!m_shared_object->m_gradient_filaments.empty()) {
+            set_local_z_plan(m_shared_object->m_local_z_intervals, m_shared_object->m_local_z_sublayer_plan);
+            m_gradient_filaments = m_shared_object->m_gradient_filaments;
+        }
     }
 }
 

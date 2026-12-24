@@ -12,7 +12,6 @@
 #include "slic3r/GUI/NotificationManager.hpp"
 #include "slic3r/GUI/GUI.hpp"
 #include "slic3r/GUI/Gizmos/GLGizmosCommon.hpp"
-#include "libslic3r/GradientField.hpp"
 #include "libslic3r/PresetBundle.hpp"
 #include "libslic3r/MixedFilament.hpp"
 #include "libslic3r/MixedGradient.hpp"
@@ -463,7 +462,7 @@ void GLGizmoMmuSegmentation::on_render_input_window(float x, float y, float bott
 {
     if (!m_c->selection_info()->model_object()) return;
 
-    const float approx_height = m_imgui->scaled(is_gradient_filament(selected_filament_id()) ? 27.0f : 22.0f);
+    const float approx_height = m_imgui->scaled(is_gradient_filament(selected_filament_id()) ? 24.5f : 22.0f);
     y = std::min(y, std::max(bottom_limit - approx_height, 0.f));
     GizmoImguiSetNextWIndowPos(x, y, ImGuiCond_Always);
 
@@ -707,7 +706,7 @@ void GLGizmoMmuSegmentation::on_render_input_window(float x, float y, float bott
 
         if (const unsigned int filament_id = selected_filament_id(); is_gradient_filament(filament_id))
             // window_width is about twice what the panel really uses; text that wide would stretch it over the model
-            render_gradient_info(filament_id, std::min(window_width, m_imgui->scaled(18.f)), max_tooltip_width);
+            render_gradient_info(filament_id, std::min(window_width, m_imgui->scaled(18.f)));
     }
 
     m_imgui->text(m_desc.at("tool_type"));
@@ -1012,7 +1011,7 @@ std::vector<ColorRGBA> GLGizmoMmuSegmentation::build_ebt_colors(int volume_extru
     return ebt_colors;
 }
 
-// --- Trolli Slicer: gradients locked to the model ---
+// --- Trolli Slicer: gradients ---
 
 unsigned int GLGizmoMmuSegmentation::selected_filament_id() const
 {
@@ -1029,71 +1028,19 @@ bool GLGizmoMmuSegmentation::is_gradient_filament(unsigned int filament_id) cons
     return mixed != nullptr && !gradient_stop_ids(*mixed, num_physical).empty();
 }
 
-bool GLGizmoMmuSegmentation::lock_gradients(ModelObject &object) const
-{
-    return lock_painted_gradients(object, [this](int state) { return state > 0 && is_gradient_filament(static_cast<unsigned int>(state)); });
-}
-
-void GLGizmoMmuSegmentation::realign_gradient(unsigned int filament_id)
-{
-    FinishPaintingInteraction();
-    ModelObject *mo = m_c->selection_info()->model_object();
-    if (mo == nullptr)
-        return;
-
-    Plater::TakeSnapshot snapshot(wxGetApp().plater(), "Re-align gradient", UndoRedo::SnapshotType::GizmoAction);
-    for (ModelVolume *mv : mo->volumes) {
-        if (!mv->is_model_part())
-            continue;
-        MixedGradient::Anchors anchors = MixedGradient::parse_anchors(mv->mmu_segmentation_facets.gradient_anchors());
-        if (anchors.erase(int(filament_id)) > 0)
-            mv->mmu_segmentation_facets.set_gradient_anchors(MixedGradient::format_anchors(anchors));
-    }
-    lock_gradients(*mo);
-    m_parent.post_event(SimpleEvent(EVT_GLCANVAS_SCHEDULE_BACKGROUND_PROCESS));
-    m_parent.set_as_dirty();
-}
-
 // Says which way the selected gradient runs. Both ends are also marked with a line on the model.
-void GLGizmoMmuSegmentation::render_gradient_info(unsigned int filament_id, float wrap_width, float max_tooltip_width)
+void GLGizmoMmuSegmentation::render_gradient_info(unsigned int filament_id, float wrap_width)
 {
-    const ModelObject   *mo     = m_c->selection_info()->model_object();
-    const PresetBundle  *bundle = wxGetApp().preset_bundle;
-    const int            instance_idx = m_parent.get_selection().get_instance_idx();
-    if (mo == nullptr || bundle == nullptr || instance_idx < 0 || size_t(instance_idx) >= mo->instances.size())
-        return;
+    const PresetBundle  *bundle       = wxGetApp().preset_bundle;
     const size_t         num_physical = static_cast<size_t>(std::max(wxGetApp().filaments_cnt(), 0));
-    const MixedFilament *mixed        = bundle->mixed_filaments.mixed_filament_from_id(filament_id, num_physical);
+    const MixedFilament *mixed        = bundle == nullptr ? nullptr : bundle->mixed_filaments.mixed_filament_from_id(filament_id, num_physical);
     if (mixed == nullptr)
         return;
 
     std::string stops;
     for (const unsigned int id : gradient_stop_ids(*mixed, num_physical))
         stops += (stops.empty() ? "" : " > ") + std::to_string(id);
-
-    // Asked from the preview, so that text and picture agree. Without a ramp there (layers that cannot be mixed) nothing is known.
-    const std::vector<GradientPreview::Slot> slots = GradientPreview::build_slots(m_extruders_colors);
-    const int                                slot  = GradientPreview::slot_of_state(slots, filament_id);
-    GradientPreview::Ramp                    ramp;
-    if (slot > 0)
-        ramp = GradientPreview::object_ramps(*mo, instance_idx, mo->instances[instance_idx]->get_transformation().get_matrix(), slots)[size_t(slot) - 1];
-
-    wxString text = wxString::Format(_L("Gradient: filaments %s from bottom to top."), wxString(stops));
-    if (ramp.locked && !ramp.upright)
-        text = wxString::Format(_L("Gradient: filaments %s, turned with the model."), wxString(stops));
-    text += " ";
-    if (ramp.painted && !ramp.locked)
-        text += _L("It does not turn with the model yet.");
-    else
-        text += _L("A painted gradient turns with the model.");
-    m_imgui->text_wrapped(text, wrap_width);
-
-    // Nothing to do before it is painted, or while it runs straight up already.
-    const bool can_realign = slot == 0 || (ramp.painted && !(ramp.locked && ramp.upright));
-    if (m_imgui->button(_L("Re-align gradient to the bed"), ImVec2(0.f, 0.f), can_realign))
-        realign_gradient(filament_id);
-    if (ImGui::IsItemHovered())
-        m_imgui->tooltip(_L("Makes the painted gradient run from bottom to top as the object stands now, and locks it to the model that way."), max_tooltip_width);
+    m_imgui->text_wrapped(wxString::Format(_L("Gradient: filaments %s from bottom to top."), wxString(stops)), wrap_width);
     ImGui::Dummy(ImVec2(0.0f, ImGui::GetFontSize() * 0.1));
 }
 
@@ -1108,8 +1055,6 @@ void GLGizmoMmuSegmentation::update_model_object()
         ++idx;
         updated |= mv->mmu_segmentation_facets.set(*m_triangle_selectors[idx].get());
     }
-    // Trolli Slicer: a gradient is locked to the model when it is first painted. Same undo step as the paint.
-    updated |= lock_gradients(*mo);
 
     if (updated) {
         const size_t num_physical = static_cast<size_t>(std::max(wxGetApp().filaments_cnt(), 0));

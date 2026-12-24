@@ -1,91 +1,315 @@
-// Trolli Slicer: gradients with more than two filaments, and on thin layers.
+// Trolli Slicer: colour gradients of 2 to 4 filaments: where which filament belongs, and how the layers print it.
 #include <catch2/catch_test_macros.hpp>
 
 #include "libslic3r/MixedGradient.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <string>
-#include <utility>
 #include <vector>
 
 using namespace Slic3r;
 
-TEST_CASE("Multi-stop gradient: only neighbouring colours mix", "[MixedGradient]")
+namespace {
+
+MixedGradient::GradientCourse make_course(int colours, double length_mm, bool circular = false, bool repeating = false)
 {
-    const std::vector<unsigned int> ids{ 3, 1, 4 };
-
-    MixedGradient::Sample s = MixedGradient::sample(ids, 0.);
-    REQUIRE(s.lower == 3);
-    REQUIRE(s.upper == 1);
-    REQUIRE(s.share_upper < 0.001);
-
-    s = MixedGradient::sample(ids, 0.25); // middle of the first stretch
-    REQUIRE(s.lower == 3);
-    REQUIRE(s.upper == 1);
-    REQUIRE(std::abs(s.share_upper - 0.5) < 0.001);
-
-    s = MixedGradient::sample(ids, 0.5); // the middle colour is pure
-    REQUIRE(s.lower == 1);
-    REQUIRE(s.upper == 1);
-
-    s = MixedGradient::sample(ids, 0.75);
-    REQUIRE(s.lower == 1);
-    REQUIRE(s.upper == 4);
-    REQUIRE(std::abs(s.share_upper - 0.5) < 0.001);
-
-    s = MixedGradient::sample(ids, 1.);
-    REQUIRE(s.upper == 4);
-    REQUIRE(s.share_upper > 0.999);
+    MixedGradient::GradientCourse course;
+    course.length_mm = length_mm;
+    course.circular  = circular;
+    course.repeating = repeating;
+    for (int i = 0; i < colours; ++i)
+        course.stops.push_back(unsigned(i + 1));
+    return course;
 }
 
-TEST_CASE("Multi-stop gradient: the upper share never falls within one stretch", "[MixedGradient]")
+using Shares = std::array<double, 5>; // by filament id
+
+Shares wanted_shares(const MixedGradient::GradientCourse &course, double s)
 {
-    const std::vector<unsigned int> ids{ 1, 2, 3, 4 };
-    MixedGradient::Sample           before = MixedGradient::sample(ids, 0.);
-    for (int i = 1; i <= 1000; ++i) {
-        const MixedGradient::Sample s = MixedGradient::sample(ids, i / 1000.);
-        REQUIRE(s.lower >= before.lower);
-        if (s.lower == before.lower && s.upper == before.upper)
-            REQUIRE(s.share_upper >= before.share_upper - 1e-9);
-        before = s;
+    Shares       shares{};
+    const long   k     = course.segment_at(s);
+    const double share = course.share_to(s, k);
+    shares[course.from(k)] += 1. - share;
+    shares[course.to(k)] += share;
+    return shares;
+}
+
+Shares printed_shares(const MixedGradient::Cut &cut)
+{
+    Shares shares{};
+    if (cut.whole)
+        shares[cut.upper] = 1.;
+    else {
+        shares[cut.lower] += cut.lower_share;
+        shares[cut.upper] += 1. - cut.lower_share;
     }
-    REQUIRE(before.upper == 4);
+    return shares;
 }
 
-TEST_CASE("Thin layers: which layer heights cannot be split", "[MixedGradient]")
+} // namespace
+
+TEST_CASE("Gradient course: pure colours at the right heights", "[MixedGradient]")
 {
-    REQUIRE(MixedGradient::too_thin_to_split(0.08, 0.04));
-    REQUIRE(MixedGradient::too_thin_to_split(0.10, 0.04));
-    REQUIRE_FALSE(MixedGradient::too_thin_to_split(0.12, 0.04));
-    REQUIRE_FALSE(MixedGradient::too_thin_to_split(0.20, 0.04));
+    // three filaments over 40 mm, starting 5 mm above the bed
+    MixedGradient::GradientCourse course = make_course(3, 40.);
+    course.origin_mm = 5.;
+    REQUIRE(course.segments() == 2);
+    REQUIRE(wanted_shares(course, course.s_at(9., 9., 5.))[1] > 0.999);
+    REQUIRE(wanted_shares(course, course.s_at(0., 0., 25.))[2] > 0.999);
+    REQUIRE(wanted_shares(course, course.s_at(0., 0., 45.))[3] > 0.999);
+    // half way between two of them
+    const Shares half = wanted_shares(course, course.s_at(0., 0., 15.));
+    REQUIRE(std::abs(half[1] - 0.5) < 1e-9);
+    REQUIRE(std::abs(half[2] - 0.5) < 1e-9);
+    // beyond both ends the colour stays
+    REQUIRE(wanted_shares(course, course.s_at(0., 0., -100.))[1] > 0.999);
+    REQUIRE(wanted_shares(course, course.s_at(0., 0., 500.))[3] > 0.999);
 }
 
-TEST_CASE("Thin layers: whole layers follow the share", "[MixedGradient]")
+TEST_CASE("Gradient course: circle and repeat", "[MixedGradient]")
 {
-    // a gradient from 80 % down to 20 % of the first colour over 300 layers
-    const int layers = 300;
-    double    balance = 0.;
-    int       first_low = 0, first_high = 0, first_all = 0;
-    for (int i = 0; i < layers; ++i) {
-        const double t     = (2. * i + 1.) / (2. * layers);
-        const bool   first = MixedGradient::pick_first(MixedGradient::two_colour_share(0.8, 0.2, t), balance);
-        first_all += first;
-        if (i < 100)
-            first_low += first;
-        if (i >= 200)
-            first_high += first;
+    // blue at 0, red at 10, blue at 20 mm, and again
+    const MixedGradient::GradientCourse two = make_course(2, 20., true, true);
+    for (const double z : {0., 20., 40., -20.})
+        REQUIRE(wanted_shares(two, two.s_at(0., 0., z))[1] > 0.999);
+    for (const double z : {10., 30., -10.})
+        REQUIRE(wanted_shares(two, two.s_at(0., 0., z))[2] > 0.999);
+
+    // three filaments: 0, 6.67, 13.33 and back at 20 mm
+    const MixedGradient::GradientCourse three = make_course(3, 20., true, true);
+    REQUIRE(wanted_shares(three, three.s_at(0., 0., 20. / 3.))[2] > 0.999);
+    REQUIRE(wanted_shares(three, three.s_at(0., 0., 40. / 3.))[3] > 0.999);
+    REQUIRE(wanted_shares(three, three.s_at(0., 0., 20.))[1] > 0.999);
+
+    // a circle without repeat ends on its first filament and stays there
+    const MixedGradient::GradientCourse once = make_course(2, 20., true, false);
+    REQUIRE(wanted_shares(once, once.s_at(0., 0., 20.))[1] > 0.999);
+    REQUIRE(wanted_shares(once, once.s_at(0., 0., 99.))[1] > 0.999);
+}
+
+TEST_CASE("Gradient course: along any direction", "[MixedGradient]")
+{
+    MixedGradient::GradientCourse course = make_course(2, 10.);
+    const double                  r      = std::sqrt(0.5);
+    course.dir = {r, 0., r};
+    REQUIRE(std::abs(course.s_at(5. * r, 77., 5. * r) - 0.5) < 1e-9);
+}
+
+TEST_CASE("Gradient course: neighbours only, and every share changes smoothly", "[MixedGradient]")
+{
+    for (int colours = 2; colours <= 4; ++colours)
+        for (const bool circular : {false, true})
+            for (const bool repeating : {false, true}) {
+                if (repeating && !circular)
+                    continue; // jumps back to the first filament on purpose
+                const MixedGradient::GradientCourse course = make_course(colours, 20., circular, repeating);
+                Shares                              before = wanted_shares(course, course.s_at(0., 0., -50.));
+                for (int i = 1; i <= 100000; ++i) {
+                    const Shares now = wanted_shares(course, course.s_at(0., 0., -50. + i * 0.001));
+                    double       sum = 0.;
+                    for (size_t f = 1; f < now.size(); ++f) {
+                        sum += now[f];
+                        REQUIRE(std::abs(now[f] - before[f]) < 0.001 * double(colours) / 20. + 1e-9);
+                    }
+                    REQUIRE(std::abs(sum - 1.) < 1e-9);
+                    before = now;
+                }
+            }
+}
+
+TEST_CASE("Gradient course: damaged input gives no crash", "[MixedGradient]")
+{
+    MixedGradient::GradientCourse course = make_course(2, 10.);
+    REQUIRE(course.segment_at(std::nan("")) == 0);
+    REQUIRE(course.segment_at(INFINITY) == 0);
+    REQUIRE(MixedGradient::sample(course, std::nan("")).first == 1);
+    course.stops = {1};
+    REQUIRE_FALSE(course.valid());
+    REQUIRE(MixedGradient::sample(course, 0.5).first == 0);
+    REQUIRE(MixedGradient::cut_at(course, 0.5, 0.2, MixedGradient::PassLimits(0.2, 0.04, 0.16), 0.5).upper == 0);
+    course.stops     = {1, 2};
+    course.length_mm = 0.;
+    REQUIRE_FALSE(course.valid());
+}
+
+TEST_CASE("Gradient picture: pure at every colour, neighbours in between", "[MixedGradient]")
+{
+    const MixedGradient::GradientCourse course = make_course(3, 1.);
+    for (const double s : {0., 0.02, 0.98, 1., 1.02, 1.98, 2.})
+        REQUIRE(MixedGradient::sample(course, s).first == MixedGradient::sample(course, s).second);
+    REQUIRE(MixedGradient::sample(course, 1.).first == 2);
+    const MixedGradient::Sample s = MixedGradient::sample(course, 1.25);
+    REQUIRE(s.first == 2);
+    REQUIRE(s.second == 3);
+    REQUIRE(std::abs(s.share_second - 0.25) < 1e-9);
+
+    // a mix saved by an older version: 20 % to 80 %, never pure
+    MixedGradient::GradientCourse old = make_course(2, 1.);
+    old.share_first = 0.2;
+    old.share_last  = 0.8;
+    REQUIRE(std::abs(MixedGradient::sample(old, 0.).share_second - 0.2) < 1e-9);
+    REQUIRE(std::abs(MixedGradient::sample(old, 1.).share_second - 0.8) < 1e-9);
+}
+
+TEST_CASE("Pass limits: which layers can be split, and how far", "[MixedGradient]")
+{
+    REQUIRE_FALSE(MixedGradient::PassLimits(0.05, 0.04, 0.16).split);
+    REQUIRE_FALSE(MixedGradient::PassLimits(0.08, 0.04, 0.16).split);
+    REQUIRE_FALSE(MixedGradient::PassLimits(0.10, 0.04, 0.16).split);
+    for (const auto &[height, smallest] : std::vector<std::pair<double, double>>{
+             {0.12, 0.04}, {0.16, 0.04}, {0.20, 0.04}, {0.24, 0.08}, {0.28, 0.12}, {0.32, 0.16}, {0.36, 0.18}}) {
+        const MixedGradient::PassLimits limits(height, 0.04, 0.16);
+        REQUIRE(limits.split);
+        REQUIRE(std::abs(limits.smallest - smallest) < 1e-9);
     }
-    REQUIRE(std::abs(first_all - 150) <= 1);
-    REQUIRE(std::abs(first_low - 70) <= 1);
-    REQUIRE(std::abs(first_high - 30) <= 1);
+    REQUIRE(std::abs(MixedGradient::PassLimits(0.36, 0.04, 0.).smallest - 0.04) < 1e-9); // no upper limit
+}
 
-    balance = 0.;
-    for (int i = 0; i < 10; ++i)
-        REQUIRE(MixedGradient::pick_first(1., balance));
-    balance = 0.;
-    for (int i = 0; i < 10; ++i)
-        REQUIRE_FALSE(MixedGradient::pick_first(0., balance));
+TEST_CASE("Layers: only passes the printer can do, and no pointless ones", "[MixedGradient]")
+{
+    for (const double height : {0.08, 0.12, 0.16, 0.20, 0.24, 0.28, 0.32}) {
+        const MixedGradient::PassLimits limits(height, 0.04, 0.16);
+        for (int colours = 2; colours <= 4; ++colours) {
+            const MixedGradient::GradientCourse course = make_course(colours, 20., true, true);
+            for (size_t layer = 0; layer < 3000; ++layer) {
+                const double             s   = course.s_at(0., 0., (double(layer) + 0.5) * height);
+                const MixedGradient::Cut cut = MixedGradient::cut_at(course, s, height, limits, MixedGradient::layer_threshold(layer));
+                REQUIRE(cut.upper >= 1);
+                if (cut.whole) {
+                    REQUIRE(cut.main_filament() == cut.upper);
+                    continue;
+                }
+                REQUIRE(limits.split);
+                REQUIRE(cut.lower >= 1);
+                REQUIRE(cut.lower != cut.upper);
+                REQUIRE(cut.lower_share * height >= 0.04 - 1e-9);
+                REQUIRE((1. - cut.lower_share) * height >= 0.04 - 1e-9);
+                REQUIRE(cut.lower_share * height <= 0.16 + 1e-9);
+                REQUIRE((1. - cut.lower_share) * height <= 0.16 + 1e-9);
+                REQUIRE(cut.main_filament() == (cut.lower_share > 0.5 ? cut.lower : cut.upper));
+            }
+        }
+    }
+}
+
+TEST_CASE("Layers: averaged over 2 mm they print the wanted colour", "[MixedGradient]")
+{
+    // the limits of the owner's test plan (6.1): no 2 mm step more than 10 points off, 3 on average
+    for (const double height : {0.08, 0.12, 0.16, 0.20, 0.24, 0.28})
+        for (int colours = 2; colours <= 4; ++colours)
+            for (const bool circular : {false, true}) {
+                const MixedGradient::GradientCourse course = make_course(colours, 20., circular, circular);
+                const MixedGradient::PassLimits     limits(height, 0.04, 0.16);
+                const size_t                        window = size_t(std::lround(2. / height));
+                const size_t                        layers = size_t(20. / height);
+                double                              sum_error = 0., worst = 0.;
+                size_t                              count = 0;
+                for (size_t first = 0; first + window <= layers; first += window) {
+                    Shares wanted{}, printed{};
+                    for (size_t layer = first; layer < first + window; ++layer) {
+                        const double s = course.s_at(0., 0., (double(layer) + 0.5) * height);
+                        const Shares w = wanted_shares(course, s);
+                        const Shares p = printed_shares(
+                            MixedGradient::cut_at(course, s, height, limits, MixedGradient::layer_threshold(layer)));
+                        for (size_t f = 1; f < w.size(); ++f) {
+                            wanted[f] += w[f] / double(window);
+                            printed[f] += p[f] / double(window);
+                        }
+                    }
+                    for (int f = 1; f <= colours; ++f) {
+                        worst = std::max(worst, std::abs(wanted[f] - printed[f]));
+                        sum_error += std::abs(wanted[f] - printed[f]);
+                        ++count;
+                    }
+                }
+                REQUIRE(worst < 0.10);
+                REQUIRE(sum_error / double(count) < 0.03);
+            }
+}
+
+TEST_CASE("Layers: both ends of a gradient are pure", "[MixedGradient]")
+{
+    const MixedGradient::GradientCourse course = make_course(2, 27.);
+    const MixedGradient::PassLimits     limits(0.2, 0.04, 0.16);
+    const auto                          share_of_first = [&](size_t from, size_t to) {
+        double sum = 0.;
+        for (size_t layer = from; layer < to; ++layer)
+            sum += printed_shares(MixedGradient::cut_at(course, course.s_at(0., 0., (double(layer) + 0.5) * 0.2), 0.2, limits,
+                                                        MixedGradient::layer_threshold(layer)))[1];
+        return sum / double(to - from);
+    };
+    REQUIRE(share_of_first(0, 10) > 0.9);
+    REQUIRE(share_of_first(125, 135) < 0.1);
+    REQUIRE(std::abs(share_of_first(62, 73) - 0.5) < 0.05);
+}
+
+TEST_CASE("Layers: very short gradients", "[MixedGradient]")
+{
+    // 1 to 5 layers: every layer has a filament of the gradient, the ends are the right ones
+    for (int colours = 2; colours <= 4; ++colours)
+        for (int layers = 1; layers <= 5; ++layers) {
+            const MixedGradient::GradientCourse course = make_course(colours, 0.2 * layers);
+            const MixedGradient::PassLimits     limits(0.2, 0.04, 0.16);
+            for (int layer = 0; layer < layers; ++layer) {
+                const MixedGradient::Cut cut = MixedGradient::cut_at(course, course.s_at(0., 0., (layer + 0.5) * 0.2), 0.2, limits,
+                                                                     MixedGradient::layer_threshold(size_t(layer)));
+                REQUIRE(cut.main_filament() >= 1);
+                REQUIRE(cut.main_filament() <= unsigned(colours));
+            }
+        }
+}
+
+TEST_CASE("Layers: the pass height does not jump where the filament pair changes", "[MixedGradient]")
+{
+    // Threshold 0: never a whole layer except in the pure stretch. Three filaments in a circle are the hard case.
+    for (int colours = 2; colours <= 4; ++colours) {
+        const MixedGradient::GradientCourse course = make_course(colours, 20., true, true);
+        const MixedGradient::PassLimits     limits(0.2, 0.04, 0.16);
+        for (long border = -7; border <= 7; ++border) {
+            const MixedGradient::Cut before = MixedGradient::cut_at(course, double(border) - 0.05, 0.2, limits, 0.);
+            const MixedGradient::Cut after  = MixedGradient::cut_at(course, double(border) + 0.05, 0.2, limits, 0.);
+            REQUIRE_FALSE(before.whole);
+            REQUIRE_FALSE(after.whole);
+            REQUIRE(std::abs(before.lower_share - after.lower_share) < 1e-9);
+            // the filament of the border is in the same pass on both sides
+            const unsigned int shared = course.from(border);
+            REQUIRE((before.lower == shared) == (after.lower == shared));
+            REQUIRE((before.upper == shared) == (after.upper == shared));
+        }
+    }
+}
+
+TEST_CASE("Tilted passes: the same shares as flat ones, continuous over all segments", "[MixedGradient]")
+{
+    for (int colours = 2; colours <= 4; ++colours) {
+        const MixedGradient::GradientCourse course = make_course(colours, 50., true, true);
+        const MixedGradient::PassLimits     limits(0.2, 0.04, 0.16);
+        const auto                          surface_at = [&](double x) {
+            MixedGradient::PassSurface surface;
+            surface.gx       = double(course.segments()) / 50.;
+            surface.height   = 0.2;
+            surface.smallest = limits.smallest;
+            surface.segment  = course.segment_at(surface.gx * x);
+            return surface;
+        };
+        double before = surface_at(-60.).bottom_height(-60., 0.);
+        for (int i = -59999; i <= 60000; ++i) {
+            const double                     x       = 0.001 * i;
+            const MixedGradient::PassSurface surface = surface_at(x);
+            const double                     bottom  = surface.bottom_height(x, 17.);
+            REQUIRE(bottom >= 0.04 - 1e-9);
+            REQUIRE(bottom <= 0.16 + 1e-9);
+            REQUIRE(std::abs(bottom - before) <= 0.001 * surface.steepness() + 1e-9);
+            before = bottom;
+            if (i % 97 == 0) {
+                const MixedGradient::Cut cut = MixedGradient::cut_at(course, surface.gx * x, 0.2, limits, 0.);
+                if (!cut.whole)
+                    REQUIRE(std::abs(cut.lower_share * 0.2 - bottom) < 1e-9);
+            }
+        }
+    }
 }
 
 TEST_CASE("Gradient lock: directions survive writing and reading", "[MixedGradient]")
@@ -126,121 +350,4 @@ TEST_CASE("Gradient lock: damaged entries are skipped, the others stay", "[Mixed
     REQUIRE(read.size() == 1);
     REQUIRE(read.count(6) == 1);
     REQUIRE(read.at(6)[1] == 1.);
-}
-
-namespace {
-
-// 50 mm of gradient along x, a 0.2 mm layer, passes of 0.04 to 0.16 mm
-MixedGradient::PassSurface make_surface(int colours)
-{
-    MixedGradient::PassSurface surface;
-    surface.gx      = 1. / 50.;
-    surface.colours = colours;
-    surface.z0      = 3.;
-    surface.height  = 0.2;
-    surface.min_h   = 0.04;
-    surface.max_h   = 0.16;
-    return surface;
-}
-
-// share of every stop at gradient position t, from the pass share and the filament pair of the segment
-std::array<double, 4> stop_shares(const MixedGradient::PassSurface &surface, int segment, double t)
-{
-    std::array<double, 4> shares{};
-    const auto [lower, upper] = MixedGradient::segment_filaments(segment);
-    shares[lower] += surface.bottom_share(t);
-    shares[upper] += 1. - surface.bottom_share(t);
-    return shares;
-}
-
-} // namespace
-
-TEST_CASE("Tilted passes: continuous and within the limits", "[MixedGradient]")
-{
-    for (int colours = 2; colours <= 4; ++colours) {
-        const MixedGradient::PassSurface surface = make_surface(colours);
-        const int                        steps   = 6000; // hits the segment borders of 3 and 4 colours exactly
-        // the steepest slope is one full layer height per segment
-        const double largest_step = surface.height * double(colours - 1) / steps + 1e-9;
-        double       before       = surface.bottom_height(0., 0.);
-        for (int i = -100; i <= steps + 100; ++i) { // also beyond both ends of the gradient
-            const double x      = 50. * i / steps;
-            const double bottom = surface.bottom_height(x, 17.);
-            REQUIRE(bottom >= surface.min_h - 1e-9);
-            REQUIRE(bottom <= surface.max_h + 1e-9);
-            REQUIRE(surface.height - bottom >= surface.min_h - 1e-9);
-            REQUIRE(surface.height - bottom <= surface.max_h + 1e-9);
-            REQUIRE(std::abs(bottom - before) <= largest_step);
-            before = bottom;
-        }
-    }
-}
-
-TEST_CASE("Tilted passes: both ends of the gradient", "[MixedGradient]")
-{
-    // two filaments: the upper pass goes from 80 % to 20 % of the layer
-    const MixedGradient::PassSurface two = make_surface(2);
-    REQUIRE(std::abs(two.bottom_height(0., 0.) - 0.04) < 1e-9);
-    REQUIRE(std::abs(two.bottom_height(25., 0.) - 0.10) < 1e-9);
-    REQUIRE(std::abs(two.bottom_height(50., 0.) - 0.16) < 1e-9);
-
-    // the other way round
-    MixedGradient::PassSurface reversed = two;
-    std::swap(reversed.start, reversed.end);
-    REQUIRE(std::abs(reversed.bottom_height(0., 0.) - 0.16) < 1e-9);
-    REQUIRE(std::abs(reversed.bottom_height(50., 0.) - 0.04) < 1e-9);
-
-    // three and four: the first and the last stop are as pure as the pass limits allow
-    for (int colours = 3; colours <= 4; ++colours) {
-        const MixedGradient::PassSurface surface = make_surface(colours);
-        REQUIRE(std::abs(stop_shares(surface, 0, 0.)[0] - 1.) < 1e-9);
-        REQUIRE(std::abs(stop_shares(surface, colours - 2, 1.)[colours - 1] - 1.) < 1e-9);
-        REQUIRE(std::abs(surface.bottom_height(0., 0.) - 0.04) < 1e-9); // stop 0 is the upper pass
-        const bool last_is_lower = MixedGradient::segment_filaments(colours - 2).first == colours - 1;
-        REQUIRE(std::abs(surface.bottom_height(50., 0.) - (last_is_lower ? 0.16 : 0.04)) < 1e-9);
-    }
-}
-
-TEST_CASE("Tilted passes: a layer too thick for two passes is split evenly", "[MixedGradient]")
-{
-    for (int colours = 2; colours <= 4; ++colours) {
-        MixedGradient::PassSurface surface = make_surface(colours);
-        surface.height = 0.36; // more than twice the 0.16 mm limit
-        for (int i = 0; i <= 50; ++i)
-            REQUIRE(std::abs(surface.bottom_height(double(i), 0.) - 0.18) < 1e-9);
-        // exactly two full passes still fit
-        surface.height = 0.32;
-        for (int i = 0; i <= 50; ++i)
-            REQUIRE(std::abs(surface.bottom_height(double(i), 0.) - 0.16) < 1e-9);
-        // without an upper limit only the lower one counts
-        surface.height = 0.36;
-        surface.max_h  = 0.;
-        REQUIRE(std::abs(surface.bottom_height(colours == 2 ? -1. : 0., 0.) - (colours == 2 ? 0.2 * 0.36 : 0.04)) < 1e-9);
-    }
-}
-
-TEST_CASE("Filament pairs: neighbours only, and every stop fades continuously", "[MixedGradient]")
-{
-    REQUIRE(MixedGradient::segment_filaments(0) == std::make_pair(1, 0));
-    REQUIRE(MixedGradient::segment_filaments(1) == std::make_pair(1, 2));
-    REQUIRE(MixedGradient::segment_filaments(2) == std::make_pair(3, 2));
-
-    for (int colours = 3; colours <= 4; ++colours) {
-        const MixedGradient::PassSurface surface = make_surface(colours);
-        // the shared stop is printed by the same pass on both sides of a border, and it is pure there
-        for (int border = 1; border + 1 < colours; ++border) {
-            const double                t      = double(border) / double(colours - 1);
-            const std::array<double, 4> before = stop_shares(surface, border - 1, t - 1e-7);
-            const std::array<double, 4> after  = stop_shares(surface, border, t + 1e-7);
-            for (int stop = 0; stop < 4; ++stop)
-                REQUIRE(std::abs(before[stop] - after[stop]) < 1e-5);
-            REQUIRE(before[border] > 1. - 1e-5);
-        }
-        // half way through a segment both neighbours have the same share
-        for (int segment = 0; segment + 1 < colours; ++segment) {
-            const std::array<double, 4> middle = stop_shares(surface, segment, (segment + 0.5) / double(colours - 1));
-            REQUIRE(std::abs(middle[segment] - 0.5) < 1e-9);
-            REQUIRE(std::abs(middle[segment + 1] - 0.5) < 1e-9);
-        }
-    }
 }

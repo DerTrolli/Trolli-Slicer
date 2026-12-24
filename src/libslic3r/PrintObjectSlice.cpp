@@ -1949,14 +1949,12 @@ struct LocalZActivePair
     unsigned int component_b = 0;
     int          mix_b_percent = 50;
     bool         uses_layer_cycle_sequence = false;
-    // Trolli Slicer: both passes of this layer print the same filament (component_a == component_b).
-    bool         single_filament = false;
 
     bool valid_pair(size_t num_physical) const
     {
         return component_a > 0 && component_a <= num_physical &&
                component_b > 0 && component_b <= num_physical &&
-               (component_a != component_b || single_filament);
+               component_a != component_b;
     }
 };
 
@@ -3063,42 +3061,10 @@ static bool append_fixed_masks_for_pass(
     return appended;
 }
 
-// Trolli Slicer: a painted gradient whose locked direction is tilted against the bed, so one layer needs different mixes
-// from place to place.
-struct TiltedGradientRow
-{
-    size_t                    row_idx  = 0;
-    unsigned int              state_id = 0;
-    GradientField             field;
-    std::vector<unsigned int> stops; // bottom to top
-};
-
-// The part of a layer where lo <= gx * x + gy * y + c <= hi (positions in mm).
-static ExPolygons clip_to_gradient_band(const ExPolygons &area, double gx, double gy, double c, double lo, double hi)
-{
-    const double slope = std::hypot(gx, gy);
-    if (area.empty() || slope <= 0. || hi <= lo)
-        return {};
-    constexpr double far_mm = 2000.;
-    const double     nx = gx / slope, ny = gy / slope;
-    const double     from = std::clamp((lo - c) / slope, -far_mm, far_mm);
-    const double     to   = std::clamp((hi - c) / slope, -far_mm, far_mm);
-    if (to <= from)
-        return {};
-    const auto corner = [&](double along, double across) {
-        return Point::new_scale(along * nx - across * ny, along * ny + across * nx);
-    };
-    const Polygon band{Points{corner(from, -far_mm), corner(to, -far_mm), corner(to, far_mm), corner(from, far_mm)}};
-    return intersection_ex(area, Polygons{band});
-}
-
 template<typename ThrowOnCancel>
-static void build_local_z_plan(PrintObject &print_object, const std::vector<std::vector<ExPolygons>> &all_segmentation, ThrowOnCancel throw_on_cancel)
+static void build_local_z_plan(PrintObject &print_object, const std::vector<std::vector<ExPolygons>> &segmentation, ThrowOnCancel throw_on_cancel)
 {
     print_object.clear_local_z_plan();
-
-    // tilted locked gradients are taken out of this copy and planned on their own
-    std::vector<std::vector<ExPolygons>> segmentation = all_segmentation;
 
     const Print *print = print_object.print();
     const std::string object_name = print_object.model_object() ? print_object.model_object()->name : std::string("<unknown>");
@@ -3161,9 +3127,6 @@ static void build_local_z_plan(PrintObject &print_object, const std::vector<std:
     std::vector<uint8_t>                   row_uses_direct_multicolor_solver(mixed_rows.size(), uint8_t(0));
     if (local_z_direct_multicolor && preferred_a <= EPSILON && preferred_b <= EPSILON) {
         for (size_t row_idx = 0; row_idx < mixed_rows.size(); ++row_idx) {
-            // Trolli Slicer: a gradient over 3 or more filaments is not a constant blend of them.
-            if (is_multi_stop_gradient(mixed_rows[row_idx], num_physical))
-                continue;
             if (local_z_direct_multicolor_row(mixed_rows[row_idx],
                                               num_physical,
                                               &row_direct_component_ids[row_idx],
@@ -3216,7 +3179,7 @@ static void build_local_z_plan(PrintObject &print_object, const std::vector<std:
     std::vector<std::vector<LocalZActivePair>> row_pair_cycles(mixed_rows.size());
     std::vector<uint8_t>                       row_uses_layer_cycle_pair(mixed_rows.size(), uint8_t(0));
     for (size_t row_idx = 0; row_idx < mixed_rows.size(); ++row_idx) {
-        if (row_uses_direct_multicolor_solver[row_idx] != 0 || is_multi_stop_gradient(mixed_rows[row_idx], num_physical))
+        if (row_uses_direct_multicolor_solver[row_idx] != 0)
             continue;
         row_pair_cycles[row_idx] = build_local_z_pair_cycle_for_row(mixed_rows[row_idx], num_physical);
         if (!row_pair_cycles[row_idx].empty())
@@ -3262,47 +3225,6 @@ static void build_local_z_plan(PrintObject &print_object, const std::vector<std:
     // into one another.
     std::vector<uint8_t> row_active_prev_layer(mixed_rows.size(), uint8_t(0));
 
-    // Trolli Slicer: painted gradients locked to the model. Upside down, the usual bed-height gradient just runs the other
-    // way. Tilted, the mix changes across each layer too, and the row gets its own two passes further down.
-    std::vector<TiltedGradientRow> tilted_rows;
-    std::vector<uint8_t>           row_reversed(mixed_rows.size(), uint8_t(0));
-    if (const ModelObject *model_object = print_object.model_object()) {
-        std::vector<BoundingBox>  row_bbox(mixed_rows.size());
-        std::vector<unsigned int> row_state(mixed_rows.size(), 0u);
-        for (const std::vector<ExPolygons> &layer_segmentation : segmentation)
-            for (size_t channel_idx = 0; channel_idx < layer_segmentation.size(); ++channel_idx) {
-                const unsigned int state_id = segmentation_channel_filament_id(channel_idx);
-                if (layer_segmentation[channel_idx].empty() || !mixed_mgr.is_mixed(state_id, num_physical))
-                    continue;
-                const int mixed_idx = mixed_mgr.mixed_index_from_filament_id(state_id, num_physical);
-                if (mixed_idx < 0 || size_t(mixed_idx) >= mixed_rows.size())
-                    continue;
-                row_state[size_t(mixed_idx)] = state_id;
-                row_bbox[size_t(mixed_idx)].merge(get_extents(layer_segmentation[channel_idx]));
-            }
-        for (size_t row_idx = 0; row_idx < mixed_rows.size(); ++row_idx) {
-            const std::vector<unsigned int> stops = gradient_stop_ids(mixed_rows[row_idx], num_physical);
-            if (stops.empty() || row_state[row_idx] == 0 || !local_z_eligible_mixed_row(mixed_rows[row_idx]))
-                continue;
-            const GradientField field =
-                painted_gradient_field(*model_object, print_object.trafo_centered(), int(row_state[row_idx]));
-            if (!field.valid)
-                continue;
-            // how much of the gradient lies across a single layer of the painted area
-            const Point  size   = row_bbox[row_idx].size();
-            const double across = std::abs(field.g.x()) * unscale<double>(size.x()) + std::abs(field.g.y()) * unscale<double>(size.y());
-            const double slope  = std::hypot(field.g.x(), field.g.y());
-            if (across > 0.02 && slope > 0.02 * field.g.norm())
-                tilted_rows.push_back({row_idx, row_state[row_idx], field, stops});
-            else if (field.g.z() < 0.)
-                row_reversed[row_idx] = uint8_t(1);
-        }
-        for (std::vector<ExPolygons> &layer_segmentation : segmentation)
-            for (const TiltedGradientRow &row : tilted_rows)
-                if (row.state_id < layer_segmentation.size())
-                    layer_segmentation[row.state_id].clear();
-    }
-
     std::vector<std::vector<int>> per_row_gradient_layers(mixed_rows.size());
     for (size_t scan_layer = 0; scan_layer < segmentation.size(); ++scan_layer) {
         std::vector<uint8_t> row_active_scan(mixed_rows.size(), uint8_t(0));
@@ -3331,44 +3253,26 @@ static void build_local_z_plan(PrintObject &print_object, const std::vector<std:
         layers = fill_continuous_layer_range(layers);
     }
 
-    // Height of a layer within the painted range of a gradient row, 0..1, or -1 outside it.
-    auto gradient_progress_for_row = [&](size_t row_idx, size_t layer_id) -> double {
-        if (row_idx >= mixed_rows.size()) return -1.0;
+    auto effective_gradient_heights_for_row = [&](size_t row_idx, size_t layer_id, double base_height,
+                                                  double &h_a_out, double &h_b_out) -> bool {
+        if (row_idx >= mixed_rows.size() || base_height <= EPSILON) return false;
         const MixedFilament &mf = mixed_rows[row_idx];
-        if (!mf.gradient_enabled || mf.component_a == mf.component_b) return -1.0;
+        if (!mf.gradient_enabled || mf.component_a == mf.component_b) return false;
         const auto &layers = per_row_gradient_layers[row_idx];
-        if (layers.empty()) return -1.0;
+        if (layers.empty()) return false;
         const int li    = int(layer_id);
         const int first = layers.front();
         const int last  = layers.back();
-        if (li < first || li > last) return -1.0;
+        if (li < first || li > last) return false;
         const int idx = li - first;  // Index within the gradient run (0-based)
         const int N = last - first + 1;  // Total number of layers in the run
         const double t = (N > 0) ? (2.0 * double(idx) + 1.0) / (2.0 * double(N)) : 0.5;
-        return row_reversed[row_idx] != 0 ? 1.0 - t : t;
-    };
-
-    // Trolli Slicer: rows whose filaments or shares are decided layer by layer (3 or more filaments, or a layer too
-    // thin to split). Their entry is filled for the current layer and overrides the linear two-filament heights.
-    struct GradientStep { bool valid = false; double h_a = 0.0; double h_b = 0.0; };
-    std::vector<GradientStep> gradient_steps(mixed_rows.size());
-    std::vector<double>       row_whole_layer_balance(mixed_rows.size(), 0.0);
-
-    auto effective_gradient_heights_for_row = [&](size_t row_idx, size_t layer_id, double base_height,
-                                                  double &h_a_out, double &h_b_out) -> bool {
-        if (base_height <= EPSILON) return false;
-        const double t = gradient_progress_for_row(row_idx, layer_id);
-        if (t < 0.0) return false;
-        if (gradient_steps[row_idx].valid) {
-            h_a_out = gradient_steps[row_idx].h_a;
-            h_b_out = gradient_steps[row_idx].h_b;
-            return true;
-        }
-        const MixedFilament &mf = mixed_rows[row_idx];
+        
         // Linear interpolation: r1 = start + (end - start) * t
         // gradient_start and gradient_end define the range for component A
         // For gradient A→B: start=0.9, end=0.1 means A goes from 90% to 10%
-        const double r_a = MixedGradient::two_colour_share(double(mf.gradient_start), double(mf.gradient_end), t);
+        double r_a = double(mf.gradient_start) + (double(mf.gradient_end) - double(mf.gradient_start)) * t;
+        r_a = std::max(0.01, std::min(0.99, r_a));
         h_a_out = r_a * base_height;
         h_b_out = (1.0 - r_a) * base_height;
         return true;
@@ -3379,10 +3283,7 @@ static void build_local_z_plan(PrintObject &print_object, const std::vector<std:
 
         const Layer &layer = *print_object.get_layer(int(layer_id));
         LocalZInterval interval;
-        // Trolli Slicer: the G-code export looks intervals up by Layer::id(), which also counts the raft layers. With the
-        // plain index, an object on a raft prints its passes at the height of a layer further up. Plain colour mixes have
-        // the same fault; they keep the index, because projects without gradients have to slice exactly as before.
-        interval.layer_id           = has_gradient_row ? size_t(layer.id()) : layer_id;
+        interval.layer_id           = layer_id;
         interval.z_lo               = layer.print_z - layer.height;
         interval.z_hi               = layer.print_z;
         interval.base_height        = layer.height;
@@ -3446,52 +3347,6 @@ static void build_local_z_plan(PrintObject &print_object, const std::vector<std:
                 : row_cadence_index[row_idx];
             row_active_pairs[row_idx] =
                 derive_local_z_active_pair(mixed_rows[row_idx], row_pair_cycles[row_idx], num_physical, cadence_index);
-        }
-        std::fill(gradient_steps.begin(), gradient_steps.end(), GradientStep{});
-        for (size_t row_idx = 0; row_idx < row_active_this_layer.size(); ++row_idx) {
-            if (row_active_this_layer[row_idx] == 0 || row_uses_direct_multicolor_solver[row_idx] != 0)
-                continue;
-            const double t = gradient_progress_for_row(row_idx, layer_id);
-            if (t < 0.0 || interval.base_height <= EPSILON)
-                continue;
-            const MixedFilament            &mf    = mixed_rows[row_idx];
-            const std::vector<unsigned int> stops = gradient_stop_ids(mf, num_physical);
-            const bool multi_stop = stops.size() >= 3;
-            const bool thin       = preferred_a <= EPSILON && preferred_b <= EPSILON &&
-                                    MixedGradient::too_thin_to_split(interval.base_height, mixed_lower);
-            if (!multi_stop && !thin)
-                continue; // two filaments on a layer that can be split: the linear heights
-
-            LocalZActivePair pair    = row_active_pairs[row_idx];
-            double           share_a = MixedGradient::two_colour_share(double(mf.gradient_start), double(mf.gradient_end), t);
-            if (multi_stop) {
-                // only the two neighbouring colours of this height, the lower one in the place of component A
-                const MixedGradient::Sample sample = MixedGradient::sample(stops, t);
-                pair.component_a = sample.lower;
-                pair.component_b = sample.upper;
-                share_a          = 1.0 - sample.share_upper;
-                pair.mix_b_percent = std::clamp(int(std::lround(100.0 * sample.share_upper)), 0, 100);
-            }
-            unsigned int single = 0;
-            if (pair.component_a == pair.component_b || share_a >= 1.0)
-                single = pair.component_a;
-            else if (share_a <= 0.0)
-                single = pair.component_b;
-            else if (thin)
-                single = MixedGradient::pick_first(share_a, row_whole_layer_balance[row_idx]) ? pair.component_a : pair.component_b;
-
-            GradientStep step;
-            step.valid = true;
-            if (single != 0) {
-                pair.component_a = pair.component_b = single;
-                pair.single_filament = true;
-                step.h_a = step.h_b = 0.5 * interval.base_height;
-            } else {
-                step.h_a = share_a * interval.base_height;
-                step.h_b = (1.0 - share_a) * interval.base_height;
-            }
-            row_active_pairs[row_idx] = pair;
-            gradient_steps[row_idx]   = step;
         }
         if (dominant_mixed_idx < mixed_rows.size()) {
             const LocalZActivePair &dominant_pair = row_active_pairs[dominant_mixed_idx];
@@ -4287,108 +4142,6 @@ static void build_local_z_plan(PrintObject &print_object, const std::vector<std:
         }
 
         row_active_prev_layer = row_active_this_layer;
-        // Trolli Slicer: the passes of the tilted gradients of this layer. The lower pass prints first at a height that
-        // follows the gradient across the layer, the upper pass fills up to the top of the layer.
-        // The first layer stays in one piece, as for every other mix: a pass of 0.04 mm would not stick to the bed.
-        if (!tilted_rows.empty() && layer_id > 0 && interval.base_height > EPSILON && layer_id < all_segmentation.size()) {
-            SubLayerPlan lower, upper;
-            lower.painted_masks_by_extruder.assign(num_physical, ExPolygons());
-            upper.painted_masks_by_extruder.assign(num_physical, ExPolygons());
-            ExPolygons tilted_area;
-            const bool thin = preferred_a <= EPSILON && preferred_b <= EPSILON &&
-                              MixedGradient::too_thin_to_split(interval.base_height, mixed_lower);
-            const double z_mid = layer.slice_z;
-
-            for (const TiltedGradientRow &row : tilted_rows) {
-                if (row.state_id >= all_segmentation[layer_id].size() || all_segmentation[layer_id][row.state_id].empty())
-                    continue;
-                const ExPolygons    &area = all_segmentation[layer_id][row.state_id];
-                const MixedFilament &mf   = mixed_rows[row.row_idx];
-
-                MixedGradient::PassSurface surface;
-                surface.gx      = row.field.g.x();
-                surface.gy      = row.field.g.y();
-                surface.c       = row.field.g.z() * z_mid + row.field.c;
-                surface.colours = int(row.stops.size());
-                surface.start   = mf.gradient_start;
-                surface.end     = mf.gradient_end;
-                surface.z0      = interval.z_lo;
-                surface.height  = interval.base_height;
-                surface.min_h   = mixed_lower;
-                surface.max_h   = mixed_upper;
-
-                // one stretch of the gradient per neighbouring pair of filaments
-                const int segments = std::max(1, surface.colours - 1);
-                for (int k = 0; k < segments; ++k) {
-                    unsigned int bottom = mf.component_b;
-                    unsigned int top    = mf.component_a;
-                    if (surface.colours > 2) {
-                        const std::pair<int, int> stop = MixedGradient::segment_filaments(k);
-                        bottom = row.stops[size_t(stop.first)];
-                        top    = row.stops[size_t(stop.second)];
-                    }
-                    if (bottom == 0 || bottom > num_physical || top == 0 || top > num_physical)
-                        continue;
-                    const double from = double(k) / double(segments);
-                    const double to   = double(k + 1) / double(segments);
-                    const double lo   = k == 0 ? -1e6 : from;
-                    const double hi   = k == segments - 1 ? 1e6 : to;
-                    const ExPolygons part = clip_to_gradient_band(area, surface.gx, surface.gy, surface.c, lo, hi);
-                    if (part.empty())
-                        continue;
-                    append(tilted_area, part);
-
-                    if (!thin) {
-                        append(lower.painted_masks_by_extruder[bottom - 1], part);
-                        append(upper.painted_masks_by_extruder[top - 1], part);
-                        lower.gradient_regions.push_back({part, surface});
-                        upper.gradient_regions.push_back({part, surface});
-                        continue;
-                    }
-                    // Too thin for two unequal passes: print each place of this layer in one filament, and move the
-                    // border between the two from layer to layer so that the shares average out to the gradient.
-                    const double u       = std::fmod(double(layer_id + 1) * 0.6180339887498949, 1.0);
-                    const double share_0 = 1. - surface.bottom_share(from);
-                    const double share_1 = 1. - surface.bottom_share(to);
-                    auto put = [&](unsigned int filament, const ExPolygons &masks) {
-                        append(lower.painted_masks_by_extruder[filament - 1], masks);
-                        append(upper.painted_masks_by_extruder[filament - 1], masks);
-                    };
-                    if ((share_0 > u) == (share_1 > u))
-                        put(share_0 > u ? top : bottom, part);
-                    else {
-                        const double border = from + (u - share_0) / (share_1 - share_0) * (to - from);
-                        put(share_0 > u ? top : bottom, clip_to_gradient_band(part, surface.gx, surface.gy, surface.c, -1e6, border));
-                        put(share_1 > u ? top : bottom, clip_to_gradient_band(part, surface.gx, surface.gy, surface.c, border, 1e6));
-                    }
-                }
-            }
-
-            if (!tilted_area.empty()) {
-                tilted_area = union_ex(tilted_area);
-                for (size_t plan_idx = interval.first_sublayer_idx; plan_idx < plans.size(); ++plan_idx)
-                    plans[plan_idx].base_masks = diff_ex(plans[plan_idx].base_masks, tilted_area);
-                const double middle = interval.z_lo + 0.5 * interval.base_height;
-                SubLayerPlan *passes[2] = {&lower, &upper};
-                for (size_t pass = 0; pass < 2; ++pass) {
-                    SubLayerPlan &plan    = *passes[pass];
-                    plan.layer_id         = layer_id;
-                    plan.pass_index       = pass;
-                    plan.split_interval   = true;
-                    plan.z_lo             = pass == 0 ? interval.z_lo : middle;
-                    plan.z_hi             = pass == 0 ? middle : interval.z_hi;
-                    plan.print_z          = plan.z_hi;
-                    plan.flow_height      = 0.5 * interval.base_height; // nominal; the real height follows gradient_regions
-                    plan.dependency_order = pass;
-                    plan.fixed_painted_masks_by_extruder.assign(num_physical, ExPolygons());
-                    plans.emplace_back(std::move(plan));
-                    ++interval.sublayer_count;
-                }
-                interval.has_mixed_paint = true;
-                interval.sublayer_height = std::min(interval.sublayer_height, 0.5 * interval.base_height);
-            }
-        }
-
         intervals.emplace_back(std::move(interval));
     }
 
@@ -4423,6 +4176,232 @@ static void build_local_z_plan(PrintObject &print_object, const std::vector<std:
                                    << " plans=" << plans.size()
                                    << " mixed_intervals=" << mixed_intervals;
     }
+}
+
+// ---- Trolli Slicer: height gradients ----
+
+// Adds the passes of the gradients to the plan of the object. `masks[i]` are the areas of courses[i] in each layer.
+template<typename ThrowOnCancel>
+static void add_gradient_passes(PrintObject                                       &print_object,
+                                const std::vector<unsigned int>                   &filament_ids,
+                                const std::vector<MixedGradient::GradientCourse>  &courses,
+                                const std::vector<std::vector<ExPolygons>>        &masks,
+                                ThrowOnCancel                                      throw_on_cancel)
+{
+    const Print              *print        = print_object.print();
+    const DynamicPrintConfig &full_cfg     = print->full_print_config();
+    const PrintConfig        &print_cfg    = print->config();
+    const size_t              num_physical = print_cfg.filament_colour.size();
+    // Belongs to a group of its own, away from those of the mixed rows and of the whole-object fixed passes.
+    const size_t              dependency_group = print->mixed_filament_manager().mixed_filaments().size() + 2;
+    const double min_pass = std::max(0.01, double(float_from_full_config(full_cfg, "mixed_filament_height_lower_bound",
+                                                                         coordf_t(print_cfg.mixed_filament_height_lower_bound.value))));
+    const double max_pass = std::max(min_pass, double(float_from_full_config(full_cfg, "mixed_filament_height_upper_bound",
+                                                                             coordf_t(print_cfg.mixed_filament_height_upper_bound.value))));
+
+    // What the stock planner made for the other mixes: one interval per layer, or nothing at all.
+    const std::vector<LocalZInterval> stock_intervals = print_object.local_z_intervals();
+    const std::vector<SubLayerPlan>   stock_plans     = print_object.local_z_sublayer_plan();
+    const bool                        has_stock       = stock_intervals.size() == print_object.layer_count();
+
+    std::vector<LocalZInterval>    intervals;
+    std::vector<SubLayerPlan>      plans;
+    PrintObject::GradientFilaments whole_layer_filaments;
+    size_t                         split_layers = 0, whole_layers = 0;
+    intervals.reserve(print_object.layer_count());
+
+    for (size_t layer_id = 0; layer_id < print_object.layer_count(); ++layer_id) {
+        throw_on_cancel();
+        const Layer &layer = *print_object.get_layer(int(layer_id));
+        const double z_lo  = layer.print_z - layer.height;
+
+        LocalZInterval            interval;
+        std::vector<SubLayerPlan> layer_plans;
+        if (has_stock) {
+            interval           = stock_intervals[layer_id];
+            const size_t first = std::min(interval.first_sublayer_idx, stock_plans.size());
+            const size_t count = std::min(interval.sublayer_count, stock_plans.size() - first);
+            layer_plans.assign(stock_plans.begin() + first, stock_plans.begin() + first + count);
+        } else {
+            interval.z_lo            = z_lo;
+            interval.z_hi            = layer.print_z;
+            interval.base_height     = layer.height;
+            interval.sublayer_height = layer.height;
+            // everything that is not a gradient, in one piece
+            SubLayerPlan base;
+            base.layer_id    = layer_id;
+            base.z_lo        = z_lo;
+            base.z_hi        = layer.print_z;
+            base.print_z     = layer.print_z;
+            base.flow_height = layer.height;
+            base.painted_masks_by_extruder.assign(num_physical, ExPolygons());
+            base.fixed_painted_masks_by_extruder.assign(num_physical, ExPolygons());
+            layer_plans.emplace_back(std::move(base));
+        }
+        // The G-code export looks intervals up by Layer::id(), which also counts the raft layers.
+        interval.layer_id = size_t(layer.id());
+
+        const size_t first_gradient_plan = layer_plans.size();
+        // One pass for all gradients that print at the same height.
+        auto add_pass = [&](double from, double to, unsigned int filament, const ExPolygons &area) {
+            auto it = std::find_if(layer_plans.begin() + first_gradient_plan, layer_plans.end(), [from, to](const SubLayerPlan &plan) {
+                return std::abs(plan.z_lo - from) < EPSILON && std::abs(plan.z_hi - to) < EPSILON;
+            });
+            if (it == layer_plans.end()) {
+                SubLayerPlan plan;
+                plan.layer_id       = layer_id;
+                plan.split_interval = true;
+                plan.z_lo           = from;
+                plan.z_hi           = to;
+                plan.print_z        = to;
+                plan.flow_height    = to - from;
+                plan.painted_masks_by_extruder.assign(num_physical, ExPolygons());
+                plan.fixed_painted_masks_by_extruder.assign(num_physical, ExPolygons());
+                it = layer_plans.insert(layer_plans.end(), std::move(plan));
+            }
+            append(it->painted_masks_by_extruder[filament - 1], area);
+        };
+
+        const MixedGradient::PassLimits limits(layer.height, min_pass, max_pass);
+        for (size_t i = 0; i < courses.size(); ++i) {
+            const MixedGradient::GradientCourse &course = courses[i];
+            // Every gradient runs straight up for now, so the whole layer has one position: that of its middle.
+            const MixedGradient::Cut cut = MixedGradient::cut_at(course, course.s_at(0., 0., layer.slice_z), layer.height, limits,
+                                                                 MixedGradient::layer_threshold(layer_id));
+            const unsigned int       main_filament = cut.main_filament();
+            if (main_filament == 0 || main_filament > num_physical)
+                continue;
+            whole_layer_filaments[filament_ids[i]].emplace_back(layer.print_z, main_filament);
+
+            // The first layer stays in one piece, as for every other mix: a pass of 0.04 mm would not stick to the bed.
+            // It prints on the normal way, in the filament above.
+            const ExPolygons &area = masks[i][layer_id];
+            if (layer_id == 0 || area.empty() || layer.height <= EPSILON)
+                continue;
+            if (cut.whole) {
+                add_pass(z_lo, layer.print_z, cut.upper, area);
+                ++whole_layers;
+            } else {
+                const double middle = z_lo + cut.lower_share * layer.height;
+                add_pass(z_lo, middle, cut.lower, area);
+                add_pass(middle, layer.print_z, cut.upper, area);
+                ++split_layers;
+            }
+        }
+
+        if (layer_plans.size() > first_gradient_plan) {
+            interval.has_mixed_paint = true;
+            for (size_t i = first_gradient_plan; i < layer_plans.size(); ++i) {
+                interval.sublayer_height = std::min(interval.sublayer_height, layer_plans[i].flow_height);
+                for (ExPolygons &area : layer_plans[i].painted_masks_by_extruder)
+                    if (area.size() > 1)
+                        area = union_ex(area);
+            }
+            // All passes of this layer print from the lowest to the highest, those of other mixes included. Otherwise the
+            // nozzle could run into a neighbouring pass that is higher already. Passes at the same height may change places
+            // to save tool changes.
+            std::vector<double> heights;
+            for (const SubLayerPlan &plan : layer_plans)
+                if (plan.split_interval)
+                    heights.emplace_back(plan.print_z);
+            std::sort(heights.begin(), heights.end());
+            heights.erase(std::unique(heights.begin(), heights.end(), [](double a, double b) { return std::abs(a - b) < EPSILON; }),
+                          heights.end());
+            for (size_t i = 0; i < layer_plans.size(); ++i) {
+                SubLayerPlan &plan = layer_plans[i];
+                plan.pass_index    = i;
+                if (!plan.split_interval)
+                    continue;
+                plan.dependency_group = dependency_group;
+                plan.dependency_order = size_t(std::lower_bound(heights.begin(), heights.end(), plan.print_z - EPSILON) - heights.begin());
+            }
+        }
+
+        interval.first_sublayer_idx = plans.size();
+        interval.sublayer_count     = layer_plans.size();
+        append(plans, std::move(layer_plans));
+        intervals.emplace_back(std::move(interval));
+    }
+
+    print_object.set_local_z_plan(std::move(intervals), std::move(plans));
+    print_object.set_gradient_filaments(std::move(whole_layer_filaments));
+    export_local_z_plan_debug(print_object, min_pass, max_pass);
+    BOOST_LOG_TRIVIAL(info) << "Gradient plan built"
+                            << " object=" << (print_object.model_object() ? print_object.model_object()->name : std::string("<unknown>"))
+                            << " gradients=" << courses.size()
+                            << " split_layers=" << split_layers
+                            << " whole_layers=" << whole_layers;
+}
+
+// Plans the passes of all colour mixes of an object. Height gradients are planned here, everything else by the stock
+// planner above. `segmentation`: for every layer the areas of each filament id.
+template<typename ThrowOnCancel>
+static void plan_mixed_layers(PrintObject &print_object, std::vector<std::vector<ExPolygons>> segmentation, ThrowOnCancel throw_on_cancel)
+{
+    const Print       *print        = print_object.print();
+    const ModelObject *model_object = print_object.model_object();
+
+    std::vector<unsigned int>                   filament_ids;
+    std::vector<MixedGradient::GradientCourse>  courses;
+    std::vector<std::vector<ExPolygons>>        masks;
+    if (print != nullptr && model_object != nullptr && segmentation.size() == print_object.layer_count() && !segmentation.empty()) {
+        const MixedFilamentManager &mixed_mgr    = print->mixed_filament_manager();
+        const size_t                num_physical = print->config().filament_colour.size();
+        size_t                      num_channels = 0;
+        for (const std::vector<ExPolygons> &layer_segmentation : segmentation)
+            num_channels = std::max(num_channels, layer_segmentation.size());
+
+        for (size_t channel_idx = num_physical + 1; channel_idx < num_channels; ++channel_idx) {
+            const unsigned int   filament_id = segmentation_channel_filament_id(channel_idx);
+            const MixedFilament *mixed       = mixed_mgr.mixed_filament_from_id(filament_id, num_physical);
+            if (mixed == nullptr || !local_z_eligible_mixed_row(*mixed))
+                continue;
+            MixedGradient::GradientCourse course = gradient_course(*mixed, num_physical);
+            if (course.stops.size() < 2)
+                continue;
+
+            std::vector<ExPolygons> areas(segmentation.size());
+            int                     first_layer = -1, last_layer = -1;
+            for (size_t layer_id = 0; layer_id < segmentation.size(); ++layer_id)
+                if (channel_idx < segmentation[layer_id].size() && !segmentation[layer_id][channel_idx].empty()) {
+                    areas[layer_id] = std::move(segmentation[layer_id][channel_idx]);
+                    segmentation[layer_id][channel_idx].clear();
+                    if (first_layer < 0)
+                        first_layer = int(layer_id);
+                    last_layer = int(layer_id);
+                }
+            if (first_layer < 0)
+                continue;
+
+            // From the lowest to the highest point that prints in this filament. slice_z counts from the bed, like the
+            // positions of trafo_centered(); what is below the bed is not printed.
+            const Layer &first = *print_object.get_layer(first_layer);
+            const Layer &last  = *print_object.get_layer(last_layer);
+            double       lo    = first.slice_z - 0.5 * first.height;
+            double       hi    = last.slice_z + 0.5 * last.height;
+            if (const auto extent = gradient_extent(*model_object, print_object.trafo_centered(), filament_id, Vec3d::UnitZ())) {
+                lo = std::max(0., extent->first);
+                hi = extent->second;
+            } // else: only a modifier brings this filament into the object, and the layers above are all there is to know
+            course.origin_mm = lo;
+            course.length_mm = std::max(hi - lo, 0.01);
+
+            filament_ids.emplace_back(filament_id);
+            courses.emplace_back(std::move(course));
+            masks.emplace_back(std::move(areas));
+        }
+    }
+
+    if (courses.empty()) {
+        build_local_z_plan(print_object, segmentation, throw_on_cancel);
+        return;
+    }
+    // Gradients need two passes per layer even when the setting for it is off; the other mixes do not.
+    if (bool_from_full_config(print->full_print_config(), "dithering_local_z_mode", print->config().dithering_local_z_mode.value))
+        build_local_z_plan(print_object, segmentation, throw_on_cancel);
+    else
+        print_object.clear_local_z_plan();
+    add_gradient_passes(print_object, filament_ids, courses, masks, throw_on_cancel);
 }
 
 template<typename ThrowOnCancel>
@@ -5600,7 +5579,7 @@ void PrintObject::slice_volumes()
         apply_mixed_component_surface_offsets(*this, mm_segmentation);
         std::vector<std::vector<ExPolygons>> local_z_segmentation =
             local_z_planner_segmentation_with_whole_object_mixed_wall(*this, mm_segmentation, !local_z_whole_objects_enabled);
-        build_local_z_plan(*this, local_z_segmentation, [print]() { print->throw_if_canceled(); });
+        plan_mixed_layers(*this, std::move(local_z_segmentation), [print]() { print->throw_if_canceled(); });
         apply_mm_segmentation(*this, std::move(mm_segmentation), [print]() { print->throw_if_canceled(); });
     }
 
@@ -5610,7 +5589,7 @@ void PrintObject::slice_volumes()
         std::vector<std::vector<ExPolygons>> whole_object_local_z_segmentation =
             whole_object_local_z_segmentation_by_mixed_wall(*this, !local_z_whole_objects_enabled);
         if (!whole_object_local_z_segmentation.empty())
-            build_local_z_plan(*this, whole_object_local_z_segmentation, [print]() { print->throw_if_canceled(); });
+            plan_mixed_layers(*this, std::move(whole_object_local_z_segmentation), [print]() { print->throw_if_canceled(); });
     }
 
     // Is any ModelVolume fuzzy skin painted?

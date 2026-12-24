@@ -43,6 +43,11 @@ unsigned int resolve_mixed_with_layer_heights(const MixedFilamentManager *mixed_
     if (!(mixed_mgr && mixed_mgr->is_mixed(filament_id_1based, num_physical)))
         return filament_id_1based;
 
+    // Trolli Slicer: a height gradient has one main filament on every layer, not an alternation of all of them.
+    if (current_object != nullptr)
+        if (const unsigned int filament = current_object->gradient_filament(filament_id_1based, layer_print_z); filament > 0)
+            return filament;
+
     const MixedFilament *mixed_row = mixed_mgr->mixed_filament_from_id(filament_id_1based, num_physical);
 
     // Z-direction gradient short-circuits the legacy A/B layer cycle below: the

@@ -1,23 +1,20 @@
 #pragma once
 
+// Trolli Slicer: colour gradients of the Color Mixing "Gradient" mode, 2 to 4 filaments. Plain standard C++, so that the
+// maths tests (tests/libslic3r/test_mixed_gradient.cpp) cover it without the slicer. The slicer, the mix window and the
+// 3D preview all use GradientCourse, so they agree.
+//
+// The idea of a pure stretch around every colour (PURE_SHARE) comes from Snapmaker Orca 2.5.0-alpha (branch release_2.5.0,
+// commit 1dbede2154, src/libslic3r/MixedFilament/GradientPreview.cpp, sample_mixed_gradient), AGPL-3.0.
+
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <locale>
 #include <map>
 #include <sstream>
 #include <string>
-#include <utility>
-
-// Trolli Slicer: height gradients of the Color Mixing "Gradient" mode with more than two filaments, and on layers too
-// thin to split. Plain standard C++, so trolli/tools/tests can check it without the slicer.
-//
-// sample() is ported from Snapmaker Orca 2.5.0-alpha (branch release_2.5.0, commit 1dbede2154,
-// src/libslic3r/MixedFilament/GradientPreview.cpp, sample_mixed_gradient), AGPL-3.0, with evenly spaced stops.
-
-#include <algorithm>
-#include <cmath>
-#include <cstddef>
 #include <vector>
 
 namespace Slic3r {
@@ -25,71 +22,159 @@ namespace MixedGradient {
 
 inline constexpr size_t MAX_COLOURS = 4;
 
-// Full width, as a share of the whole gradient, over which a middle colour is printed pure.
-inline constexpr double SOLID_WINDOW = 0.03;
+// Shares of a filament below this are not printed: 2 % would be one visible stripe every few millimetres.
+inline constexpr double PURE_SHARE = 0.03;
 
-// What one height of the gradient is made of: `share_upper` of colour `upper`, the rest of colour `lower`.
-// A pure colour has lower == upper.
-struct Sample
+inline long floor_mod(long value, long n)
 {
-    unsigned int lower       = 0;
-    unsigned int upper       = 0;
-    double       share_upper = 0.;
+    const long rest = value % n;
+    return rest < 0 ? rest + n : rest;
+}
+
+// ---- What a gradient looks like in space ---------------------------------------------------------------------------
+// The position along the gradient is counted in segments, s. One segment blends one filament into the next: at whole
+// numbers of s a filament is pure. All positions are in mm.
+
+struct GradientCourse
+{
+    std::array<double, 3>     dir{0., 0., 1.};   // unit vector, in the frame being sliced or drawn
+    double                    origin_mm = 0.;    // dir . p where the gradient starts
+    double                    length_mm = 1.;    // of one repeat, or of the whole gradient without repeat
+    bool                      circular  = false; // blends back to the first filament at its end
+    bool                      repeating = false; // goes on beyond length_mm in both directions
+    std::vector<unsigned int> stops;             // filament ids, 1-based, 2 to MAX_COLOURS, from the start to the end
+    // Older mixes of two filaments run from 20 % to 80 % only: the share of the second filament at both ends.
+    double                    share_first = 0.;
+    double                    share_last  = 1.;
+
+    bool valid() const { return stops.size() >= 2 && length_mm > 0.; }
+    long segments() const { return long(circular ? stops.size() : stops.size() - 1); }
+
+    // Not limited to the gradient; the functions below do that.
+    double s_at(double x, double y, double z) const
+    {
+        return (dir[0] * x + dir[1] * y + dir[2] * z - origin_mm) / length_mm * double(segments());
+    }
+
+    // The segment s lies in. It keeps counting through all repeats and may be negative.
+    long segment_at(double s) const
+    {
+        if (!std::isfinite(s))
+            return 0;
+        const long k = long(std::floor(s));
+        return repeating ? k : std::clamp(k, 0L, segments() - 1);
+    }
+
+    unsigned int from(long segment) const { return stops[size_t(floor_mod(segment, long(stops.size())))]; }
+    unsigned int to(long segment) const { return stops[size_t(floor_mod(segment + 1, long(stops.size())))]; }
+
+    // Share of to(segment) at s, the rest is from(segment).
+    double share_to(double s, long segment) const
+    {
+        const double u = std::isfinite(s) ? std::clamp(s - double(segment), 0., 1.) : 0.;
+        return share_first + (share_last - share_first) * u;
+    }
 };
 
-// ids are the filament ids from the bottom of the gradient to its top; t is the height as 0..1. Only two neighbouring
-// colours are ever mixed.
-inline Sample sample(const std::vector<unsigned int> &ids, double t)
+// The two filaments at one position. A pure colour has first == second.
+struct Sample
 {
-    const size_t n = ids.size();
-    if (n == 0)
+    unsigned int first        = 0;
+    unsigned int second       = 0;
+    double       share_second = 0.;
+};
+
+// What the eye sees at s, averaged over a few layers. Used by the pictures; the slicer uses cut_at() below.
+inline Sample sample(const GradientCourse &course, double s)
+{
+    if (!course.valid())
         return {};
-    if (n == 1)
-        return { ids.front(), ids.front(), 0. };
-    t = std::isfinite(t) ? std::clamp(t, 0., 1.) : 0.;
+    const long   k     = course.segment_at(s);
+    const double share = course.share_to(s, k);
+    if (share < PURE_SHARE)
+        return {course.from(k), course.from(k), 0.};
+    if (share > 1. - PURE_SHARE)
+        return {course.to(k), course.to(k), 0.};
+    return {course.from(k), course.to(k), share};
+}
 
-    const double span       = 1. / double(n - 1);
-    const double half_solid = std::min(0.5 * SOLID_WINDOW, 0.5 * span);
-    for (size_t colour = 1; colour + 1 < n; ++colour)
-        if (std::abs(t - double(colour) * span) <= half_solid)
-            return { ids[colour], ids[colour], 0. };
+// ---- How a layer prints a share ------------------------------------------------------------------------------------
+// A layer is split into two passes of different thickness, one filament each. The limits of a pass limit the share: with
+// passes of 0.04 to 0.16 mm, a layer of 0.2 mm can do 20 % to 80 %. Everything beyond is spread over the layers.
 
-    for (size_t i = 0; i + 1 < n; ++i) {
-        const double lo = double(i) * span + (i > 0 ? half_solid : 0.);
-        const double hi = double(i + 1) * span - (i + 2 < n ? half_solid : 0.);
-        if (t > hi && i + 2 < n)
-            continue;
-        const double midpoint = (double(i) + 0.5) * span;
-        const double share    = t <= midpoint ? 0.5 * (t - lo) / (midpoint - lo) : 0.5 + 0.5 * (t - midpoint) / (hi - midpoint);
-        return { ids[i], ids[i + 1], std::clamp(share, 0., 1.) };
+struct PassLimits
+{
+    bool   split    = false; // the layer can be printed in two passes
+    double smallest = 0.;    // height of the thinnest pass (mm)
+
+    PassLimits() = default;
+    PassLimits(double layer_height, double min_pass, double max_pass)
+    {
+        // Close to twice the thinnest pass only about 50/50 is left (0.08 mm with 0.04 mm passes). Two passes for that
+        // would cost time and win nothing: whole layers do it as well.
+        if (layer_height <= 0. || layer_height - 2. * min_pass < 0.25 * layer_height)
+            return;
+        split = true;
+        // A layer too thick for two passes within the limits is split evenly.
+        smallest = std::min(std::max(min_pass, max_pass > 0. ? layer_height - max_pass : 0.), 0.5 * layer_height);
     }
-    return { ids.back(), ids.back(), 0. };
+};
+
+// A number between 0 and 1 for every layer. Any few layers in a row have theirs spread evenly (golden ratio).
+inline double layer_threshold(size_t layer_id)
+{
+    return std::fmod(double(layer_id + 1) * 0.6180339887498949, 1.);
 }
 
-// The share of the lower of two filaments over the height, for the two-colour gradient the slicer already had:
-// linear from `start` to `end`.
-inline double two_colour_share(double start, double end, double t)
+// What one layer prints at one position. `whole`: one pass of full height in `upper`. Otherwise `lower` prints first,
+// lower_share of the layer thick, and `upper` fills up to the top of the layer.
+struct Cut
 {
-    return std::clamp(start + (end - start) * t, 0.01, 0.99);
-}
+    bool         whole       = true;
+    unsigned int lower       = 0;
+    unsigned int upper       = 0;
+    double       lower_share = 0.;
 
-// A layer is split into two passes of at least `min_pass` each, so a thin layer can only be split near the middle
-// (0.08 mm with 0.04 mm passes: 50/50 and nothing else). Below this, whole layers are given to one colour or the other.
-inline bool too_thin_to_split(double layer_height, double min_pass)
-{
-    return layer_height - 2. * min_pass < 0.25 * layer_height;
-}
+    // the filament with the larger share of this layer
+    unsigned int main_filament() const { return !whole && lower_share > 0.5 ? lower : upper; }
+};
 
-// Spreads whole layers so that their running share follows `share_first`. `balance` starts at 0 and is carried from
-// layer to layer. Returns true if this layer gets the first colour.
-inline bool pick_first(double share_first, double &balance)
+// Where the wanted share is outside of what two passes can do, some layers print the nearest possible split and the
+// others are pure, so that they average out to the wanted share. `threshold` is layer_threshold() of the layer.
+inline Cut cut_at(const GradientCourse &course, double s, double layer_height, const PassLimits &limits, double threshold)
 {
-    balance += std::clamp(share_first, 0., 1.);
-    if (balance >= 0.5 - 1e-9) {
-        balance -= 1.;
-        return true;
-    }
-    return false;
+    Cut cut;
+    if (!course.valid())
+        return cut;
+    const long         k     = course.segment_at(s);
+    const double       share = course.share_to(s, k);
+    const unsigned int from = course.from(k), to = course.to(k);
+    const auto         pure = [&cut](unsigned int filament) {
+        cut.upper = filament;
+        return cut;
+    };
+    if (share < PURE_SHARE)
+        return pure(from);
+    if (share > 1. - PURE_SHARE)
+        return pure(to);
+    if (!limits.split)
+        return pure(share > threshold ? to : from);
+
+    const double least = limits.smallest / layer_height;
+    if (share < least * threshold)
+        return pure(from);
+    if (1. - share < least * threshold)
+        return pure(to);
+    // Every second segment turns the two around. The filament that two segments share then stays in the same pass, and the
+    // height of the passes changes smoothly from one segment to the next. This has to count through all repeats: a circle
+    // of three filaments has an odd number of segments.
+    const double printed = std::clamp(share, least, 1. - least);
+    const bool   to_first = floor_mod(k, 2) == 0;
+    cut.whole       = false;
+    cut.lower       = to_first ? to : from;
+    cut.upper       = to_first ? from : to;
+    cut.lower_share = to_first ? printed : 1. - printed;
+    return cut;
 }
 
 // ---- Gradient locked to the model ---------------------------------------------------------------------------------
@@ -129,46 +214,33 @@ inline std::string format_anchors(const Anchors &anchors)
     return out.str();
 }
 
-// The two passes of one tilted layer. Positions are in mm in the coordinates the object was sliced in.
-// The lower pass is bottom_height(x, y) thick and prints at z0 + that; the upper pass fills up to z0 + height.
+// ---- Tilted gradients ----------------------------------------------------------------------------------------------
+// The two passes of a layer the gradient runs across at an angle, in one segment. The lower pass is bottom_height(x, y)
+// thick and prints that high above z0, the upper pass fills up to z0 + height.
+// Not used yet: until gradients can turn with the model, every gradient runs straight up and its passes are flat.
 struct PassSurface
 {
-    double gx = 0., gy = 0., c = 0.;  // gradient position t = gx * x + gy * y + c (0 = start, 1 = end of the gradient)
-    double start = 0.8, end = 0.2;    // two filaments: share of the upper pass filament at t = 0 and t = 1
-    int    colours = 2;               // 2 to 4 filaments
-    double z0 = 0., height = 0.;      // the layer
-    double min_h = 0., max_h = 0.;    // limits of either pass
+    double gx = 0., gy = 0., c = 0.;         // s = gx * x + gy * y + c
+    long   segment    = 0;
+    double share_first = 0., share_last = 1.; // see GradientCourse
+    double z0 = 0., height = 0.;             // the layer
+    double smallest = 0.;                    // see PassLimits
 
-    double t_at(double x, double y) const { return std::clamp(gx * x + gy * y + c, 0., 1.); }
-
-    // Share of the lower pass filament. With 3 or 4 filaments it zigzags 0 -> 1 -> 0, so that the pass height stays
-    // continuous where the pair of filaments changes (see segment_filaments()).
-    double bottom_share(double t) const
+    bool operator==(const PassSurface &o) const
     {
-        if (colours <= 2)
-            return 1. - two_colour_share(start, end, t);
-        const double f = std::clamp(t, 0., 1.) * double(colours - 1);
-        const int    k = std::min(int(f), colours - 2);
-        const double u = f - double(k);
-        return (k % 2 == 0) ? u : 1. - u;
+        return gx == o.gx && gy == o.gy && c == o.c && segment == o.segment && share_first == o.share_first &&
+               share_last == o.share_last && z0 == o.z0 && height == o.height && smallest == o.smallest;
     }
 
     double bottom_height(double x, double y) const
     {
-        const double lo = std::min(min_h, 0.5 * height);
-        const double hi = std::max(lo, std::min(max_h > 0. ? max_h : height, height - lo));
-        const double least = std::max(lo, height - hi);
-        if (least > hi)
-            return 0.5 * height; // a layer too thick for two passes within the limits: split it evenly
-        return std::clamp(bottom_share(t_at(x, y)) * height, least, hi);
+        const double u     = std::clamp(gx * x + gy * y + c - double(segment), 0., 1.);
+        const double share = share_first + (share_last - share_first) * u;
+        return std::clamp((floor_mod(segment, 2) == 0 ? share : 1. - share) * height, smallest, height - smallest);
     }
+    // highest change of the pass height per mm
+    double steepness() const { return std::hypot(gx, gy) * height * std::abs(share_last - share_first); }
 };
-
-// Which two stops (indices into the bottom-to-top list) print segment k of a 3 or 4 colour gradient: lower pass, upper pass.
-inline std::pair<int, int> segment_filaments(int k)
-{
-    return (k % 2 == 0) ? std::make_pair(k + 1, k) : std::make_pair(k, k + 1);
-}
 
 } // namespace MixedGradient
 } // namespace Slic3r

@@ -1,5 +1,6 @@
 #include "GCodeWriter.hpp"
 #include "CustomGCode.hpp"
+#include "Exception.hpp"
 #include <algorithm>
 #include <iomanip>
 #include <iostream>
@@ -581,7 +582,10 @@ std::string GCodeWriter::toolchange(unsigned int extruder_id)
 {
     // set the new extruder
 	auto it_extruder = Slic3r::lower_bound_by_predicate(m_extruders.begin(), m_extruders.end(), [extruder_id](const Extruder &e) { return e.id() < extruder_id; });
-    assert(it_extruder != m_extruders.end() && it_extruder->id() == extruder_id);
+    // Trolli Slicer: release builds have no assert, and the wrong tool would print, or worse.
+    if (it_extruder == m_extruders.end() || it_extruder->id() != extruder_id)
+        throw Slic3r::SlicingError("Filament " + std::to_string(extruder_id + 1) +
+                                   " is needed for this print, but it is missing in the list of filaments that print. Please report this with your project file.");
     m_extruder = &*it_extruder;
 
     // return the toolchange command

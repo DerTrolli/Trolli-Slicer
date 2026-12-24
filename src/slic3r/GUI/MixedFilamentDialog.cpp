@@ -928,21 +928,23 @@ void MixedFilamentDialog::build_ui()
             wxAutoBufferedPaintDC dc(m_preview_panel);
             if (m_current_mode == MODE_GRADIENT && m_filament_rows.size() >= 2) {
                 wxSize sz = m_preview_panel->GetClientSize();
-                // Positions in `colours`, from the bottom of the gradient to its top
+                // Positions in `colours` + 1, from the bottom of the gradient to its top
                 std::vector<unsigned int> stops;
                 std::vector<wxColour>     colours;
                 for (int i = 0; i < (int)m_filament_rows.size(); ++i) {
                     int idx = std::max(0, std::min(get_filament_index(i), (int)m_filament_colours.size()-1));
-                    stops.push_back((unsigned int)i);
+                    stops.push_back((unsigned int)i + 1);
                     colours.push_back(parse_mixed_color(m_filament_colours[idx]));
                 }
+                MixedGradient::GradientCourse course;
+                course.stops = stops;
                 wxImage img(sz.GetWidth(), sz.GetHeight());
                 unsigned char* data = img.GetData();
                 // Vertical gradient: bottom (t=0) = first row, top (t=1) = last row, with the slicer's own formula
                 for (int y = 0; y < sz.GetHeight(); ++y) {
                     float t = (sz.GetHeight() > 1) ? 1.0f - float(y) / float(sz.GetHeight() - 1) : 0.5f;
-                    const MixedGradient::Sample mix = MixedGradient::sample(stops, t);
-                    wxColour c = blend_pair_filament_mixer(colours[mix.lower], colours[mix.upper], float(mix.share_upper));
+                    const MixedGradient::Sample mix = MixedGradient::sample(course, t * float(course.segments()));
+                    wxColour c = blend_pair_filament_mixer(colours[mix.first - 1], colours[mix.second - 1], float(mix.share_second));
                     for (int x = 0; x < sz.GetWidth(); ++x) {
                         int idx = (y * sz.GetWidth() + x) * 3;
                         data[idx]   = c.Red();
@@ -3463,22 +3465,20 @@ void MixedFilamentDialog::collect_result()
         m_result.gradient_enabled = true;
         
         // Gradient direction mapping:
-        // Direction 0: A→B (component_a starts dominant at 80%, ends at 20%)
-        //              gradient_start=0.8, gradient_end=0.2 (start > end)
-        // Direction 1: B→A (component_a starts at 20%, ends dominant at 80%)
-        //              gradient_start=0.2, gradient_end=0.8 (start < end)
+        // Direction 0: A→B (component_a starts pure, ends at nothing): gradient_start > gradient_end
+        // Direction 1: B→A (component_a starts at nothing, ends pure): gradient_start < gradient_end
         // 
         // The gradient_start/end values represent the ratio of component_a.
         // Component_b ratio is always (1 - component_a_ratio).
         
         if (m_gradient_direction == 0) {
             // A→B: component_a goes from dominant to minority
-            m_result.gradient_start = MixedFilament::k_default_gradient_dominant;
-            m_result.gradient_end   = MixedFilament::k_default_gradient_minority;
+            m_result.gradient_start = MixedFilament::k_pure_gradient_dominant;
+            m_result.gradient_end   = MixedFilament::k_pure_gradient_minority;
         } else {
             // B→A: component_a goes from minority to dominant
-            m_result.gradient_start = MixedFilament::k_default_gradient_minority;
-            m_result.gradient_end   = MixedFilament::k_default_gradient_dominant;
+            m_result.gradient_start = MixedFilament::k_pure_gradient_minority;
+            m_result.gradient_end   = MixedFilament::k_pure_gradient_dominant;
         }
         
         // Mid-blend layer ratio (50%) keeps non-gradient consumers consistent.

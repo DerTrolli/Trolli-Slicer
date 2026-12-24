@@ -4272,7 +4272,8 @@ static inline void apply_local_z_flow_height_override(ExtrusionPath& path, const
     path.height = float(flow_height_override);
 }
 
-// Trolli Slicer: one of the two passes of a layer whose painted gradient is tilted against the bed. The lower pass is
+// Trolli Slicer: not used until gradients can turn with the model (all of them run straight up, with flat passes).
+// One of the two passes of a layer whose painted gradient is tilted against the bed. The lower pass is
 // MixedGradient::PassSurface::bottom_height() thick and prints that high above the bottom of the layer, the upper pass
 // fills up to the flat top of the layer. All points are slice coordinates of the object, as in the extrusion paths.
 // A plan without gradient_regions prints at its own flat height; it is wrapped as well when it follows a tilted pass, whose
@@ -4307,8 +4308,7 @@ struct GCode::LocalZGradient
         ExPolygons covered, masks;
         for (const LocalZGradientRegion& region : plan.gradient_regions) {
             const MixedGradient::PassSurface& s = region.surface;
-            m_steepness   = std::max(m_steepness, std::hypot(s.gx, s.gy) * s.height *
-                                                    (s.colours > 2 ? double(s.colours - 1) : std::abs(s.end - s.start)));
+            m_steepness = std::max(m_steepness, s.steepness());
             BoundingBox bbox = get_extents(region.area);
             bbox.offset(scale_(MASK_OVERLAP));
             m_bboxes.emplace_back(bbox);
@@ -4320,10 +4320,7 @@ struct GCode::LocalZGradient
             append(masks, by_extruder);
         const MixedGradient::PassSurface& first = plan.gradient_regions.front().surface;
         m_uniform = std::all_of(plan.gradient_regions.begin(), plan.gradient_regions.end(), [&first](const LocalZGradientRegion& region) {
-                        const MixedGradient::PassSurface& s = region.surface;
-                        return s.gx == first.gx && s.gy == first.gy && s.c == first.c && s.start == first.start && s.end == first.end &&
-                               s.colours == first.colours && s.z0 == first.z0 && s.height == first.height && s.min_h == first.min_h &&
-                               s.max_h == first.max_h;
+                        return region.surface == first;
                     }) &&
                     area(diff_ex(masks, covered)) < scale_(0.1) * scale_(0.1);
     }
@@ -6267,6 +6264,9 @@ LayerResult GCode::process_layer(const Print& print,
 
         if (layer_to_print.object_layer != nullptr) {
             const Layer& layer = *layer_to_print.object_layer;
+            // Trolli Slicer: what a gradient prints with outside of its passes depends on the object.
+            const_cast<LayerTools&>(layer_tools).current_object =
+                layer_to_print.original_object != nullptr ? layer_to_print.original_object : layer_to_print.object();
             LocalZLayerContext* local_z_ctx =
                 (local_z_perimeter_phase_b_enabled && layer_to_print_idx < local_z_layer_contexts.size() && local_z_layer_contexts[layer_to_print_idx].enabled)
                     ? &local_z_layer_contexts[layer_to_print_idx]
@@ -6587,6 +6587,8 @@ LayerResult GCode::process_layer(const Print& print,
             } // for regions
         }
     } // for objects
+
+    const_cast<LayerTools&>(layer_tools).current_object = nullptr;
 
     if (local_z_perimeter_phase_b_enabled) {
         for (size_t layer_to_print_idx = 0; layer_to_print_idx < local_z_layer_contexts.size(); ++layer_to_print_idx) {
@@ -6915,6 +6917,7 @@ LayerResult GCode::process_layer(const Print& print,
                 chains[chain_idx].push_back(pass_state_idx);
             }
 
+            const auto pass_order = [&pass_states](size_t idx) { return pass_states[idx].pass_ref->bucket->plan->dependency_order; };
             for (std::vector<size_t>& chain : chains) {
                 std::sort(chain.begin(), chain.end(), [&pass_states](size_t lhs_idx, size_t rhs_idx) {
                     const SubLayerPlan& lhs = *pass_states[lhs_idx].pass_ref->bucket->plan;
@@ -6927,8 +6930,7 @@ LayerResult GCode::process_layer(const Print& print,
                 });
                 for (size_t chain_pos = 0; chain_pos < chain.size(); ++chain_pos)
                     pass_states[chain[chain_pos]].chain_pos = chain_pos;
-                if (!chain.empty())
-                    pass_states[chain.front()].ready = true;
+                LocalZOrderOptimizer::release_next_passes(chain, pass_states, pass_order);
             }
 
             auto pass_contains_extruder = [](const PassState& pass_state, unsigned int extruder_id) {
@@ -7047,10 +7049,7 @@ LayerResult GCode::process_layer(const Print& print,
                     pass_state.completed = true;
                     ++completed_passes;
 
-                    const std::vector<size_t>& chain = chains[pass_state.chain_idx];
-                    const size_t next_chain_pos = pass_state.chain_pos + 1;
-                    if (next_chain_pos < chain.size())
-                        pass_states[chain[next_chain_pos]].ready = true;
+                    LocalZOrderOptimizer::release_next_passes(chains[pass_state.chain_idx], pass_states, pass_order);
                 }
 
                 simulated_active_extruder = chosen_extruder;

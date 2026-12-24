@@ -23,7 +23,9 @@
 
 #include <Eigen/Geometry>
 
+#include <algorithm>
 #include <functional>
+#include <map>
 #include <set>
 #include <vector>
 
@@ -73,7 +75,8 @@ struct LocalZInterval
     size_t sublayer_count { 0 };
 };
 
-// Trolli Slicer: part of a tilted gradient layer, whose pass heights change from place to place.
+// Trolli Slicer: part of a tilted gradient layer, whose pass heights change from place to place. Not planned yet, see
+// MixedGradient::PassSurface.
 struct LocalZGradientRegion
 {
     ExPolygons                 area;
@@ -475,6 +478,21 @@ public:
     {
         m_local_z_intervals.clear();
         m_local_z_sublayer_plan.clear();
+        m_gradient_filaments.clear();
+    }
+    // Trolli Slicer: what a gradient prints with where a layer is not split into two passes: the first layer, infill, top
+    // and bottom faces. For every gradient filament id the physical filament (both 1-based) of each layer, by print_z.
+    using GradientFilaments = std::map<unsigned int, std::vector<std::pair<double, unsigned int>>>;
+    void         set_gradient_filaments(GradientFilaments filaments) { m_gradient_filaments = std::move(filaments); }
+    // 0 if this object has no such gradient
+    unsigned int gradient_filament(unsigned int filament_id, double print_z) const
+    {
+        const auto it = m_gradient_filaments.find(filament_id);
+        if (it == m_gradient_filaments.end() || it->second.empty())
+            return 0;
+        const auto layer = std::lower_bound(it->second.begin(), it->second.end(), print_z - EPSILON,
+                                            [](const std::pair<double, unsigned int>& entry, double z) { return entry.first < z; });
+        return layer == it->second.end() ? it->second.back().second : layer->second;
     }
 
     size_t          support_layer_count() const { return m_support_layers.size(); }
@@ -625,6 +643,7 @@ private:
     SupportLayerPtrs                        m_support_layers;
     std::vector<LocalZInterval>             m_local_z_intervals;
     std::vector<SubLayerPlan>               m_local_z_sublayer_plan;
+    GradientFilaments                       m_gradient_filaments;
     // BBS
     std::shared_ptr<TreeSupportData>        m_tree_support_preview_cache;
 

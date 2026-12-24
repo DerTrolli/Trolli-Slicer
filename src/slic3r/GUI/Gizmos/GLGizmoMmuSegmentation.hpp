@@ -152,12 +152,10 @@ private:
     // Colours by painted state: the volume's own filament, then all filaments.
     std::vector<ColorRGBA> build_ebt_colors(int volume_extruder_id) const;
 
-    // Trolli Slicer: a gradient painted on the model is locked to it (see libslic3r/GradientField.hpp).
+    // Trolli Slicer: gradients
     unsigned int selected_filament_id() const;                      // 0 = none
     bool         is_gradient_filament(unsigned int filament_id) const;
-    bool         lock_gradients(ModelObject &object) const;         // true if a lock changed
-    void         realign_gradient(unsigned int filament_id);        // lock it to "up" as the object stands now
-    void         render_gradient_info(unsigned int filament_id, float wrap_width, float max_tooltip_width);
+    void         render_gradient_info(unsigned int filament_id, float wrap_width);
 
     // Filament remapping methods
     void remap_filament_assignments();

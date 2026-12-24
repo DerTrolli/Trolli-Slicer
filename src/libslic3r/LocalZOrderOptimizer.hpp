@@ -66,6 +66,22 @@ inline std::vector<size_t> order_pass_group(const std::vector<std::vector<unsign
     return ordered;
 }
 
+// Trolli Slicer: marks the next passes of a dependency chain as ready: all unfinished ones of the lowest order left. The
+// passes of a mixed row all have an order of their own, so for them this is simply the next pass. Passes of gradients
+// that print at the same height share one and may print in any sequence.
+// `chain` holds indices into `states`, sorted by order_of(index).
+template<typename PassStates, typename OrderOf>
+inline void release_next_passes(const std::vector<size_t> &chain, PassStates &states, OrderOf order_of)
+{
+    const auto next = std::find_if(chain.begin(), chain.end(), [&states](size_t idx) { return !states[idx].completed; });
+    if (next == chain.end())
+        return;
+    const size_t order = order_of(*next);
+    for (auto it = next; it != chain.end() && order_of(*it) == order; ++it)
+        if (!states[*it].completed)
+            states[*it].ready = true;
+}
+
 } // namespace LocalZOrderOptimizer
 } // namespace Slic3r
 
