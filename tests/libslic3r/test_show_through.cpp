@@ -1,4 +1,5 @@
-#include <catch2/catch.hpp>
+// Trolli Slicer: when a filament that shines through is worth a hint.
+#include <catch2/catch_test_macros.hpp>
 
 #include "libslic3r/ShowThrough.hpp"
 
@@ -6,7 +7,6 @@
 
 using namespace Slic3r::ShowThrough;
 
-// Trolli Slicer: when a filament that shines through is worth a hint.
 
 static Plastic plastic(const char *hex, double td)
 {
