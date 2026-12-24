@@ -263,7 +263,7 @@ int MixedFilamentDialog::max_filaments_for_mode(int mode) const
 void MixedFilamentDialog::build_ui()
 {
     m_mode_btn_selected = m_current_mode;
-    if (m_result.gradient_circular)
+    if (m_result.gradient_circular || m_result.gradient_repeat_mm > 0.f)
         m_gradient_repeat_mm = m_result.gradient_repeat_mm;
     if (const PresetBundle* bundle = wxGetApp().preset_bundle)
         if (const auto* height = bundle->prints.get_edited_preset().config.option<ConfigOptionFloat>("layer_height"); height != nullptr && height->value > 0.)
@@ -1954,7 +1954,10 @@ void MixedFilamentDialog::build_gradient_repeat_card(wxSizer* parent_sizer)
         wxString value = field->GetValue();
         value.Replace(",", ".");
         double mm = 0.;
-        m_gradient_repeat_mm = value.ToCDouble(&mm) ? MixedFilament::clamp_gradient_repeat(float(mm)) : 0.f;
+        if (value.Trim().Trim(false).empty())
+            m_gradient_repeat_mm = 0.f;
+        else if (value.ToCDouble(&mm)) // else: not a number (yet), the last one counts and comes back when the field is left
+            m_gradient_repeat_mm = MixedFilament::clamp_gradient_repeat(float(mm));
         update_preview();
         update_compatibility_warning();
     });

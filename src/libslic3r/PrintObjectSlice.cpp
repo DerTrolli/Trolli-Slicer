@@ -4524,6 +4524,10 @@ static void plan_mixed_layers(PrintObject &print_object, std::vector<std::vector
                     lo = lo > extent->first + 1. ? lo : extent->first;
                     hi = hi < extent->second - 1. ? hi : extent->second;
                 }
+                // Where a repeating gradient starts decides about all of its colours: at the end of the part or of the paint, as
+                // the 3D view shows it, also when a modifier or a negative part takes that end away.
+                if (course.repeating)
+                    lo = course.upright() && direction.z() > 0. ? std::max(0., extent->first) : extent->first;
             } // else: only a modifier brings this filament into the object, and the layers above are all there is to know
             course.set_range(lo, hi);
 
