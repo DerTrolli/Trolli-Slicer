@@ -4656,6 +4656,10 @@ static std::unique_ptr<ExtrusionEntityCollection> clip_extrusion_collection_for_
                 out->append(std::move(complete));
                 continue;
             }
+            // only the loop knows which wall it is, the patterns with a filament per wall need that
+            if (loop->inset_idx >= 0)
+                for (ExtrusionPath& path : clipped_paths)
+                    path.inset_idx = loop->inset_idx;
             // A cut loop has its ends at the borders. It must not be opened at the seam as well: begin near it instead.
             ExtrusionLoop seam_loop   = *loop;
             Point         seam_anchor = loop->first_point();
@@ -7877,7 +7881,10 @@ void GCode::extrude_loop(
     for (const ExtrusionPath& path : paths) {
         if (!path.is_force_no_extrusion()) {
             double path_length = unscale<double>(path.length()); // path length in mm
-            weighted_sum_mm3_per_mm += path.mm3_per_mm * path_length;
+            // Trolli Slicer: a gradient changes the flow along the path, its nominal value is far off
+            const double gradient_ratio = m_local_z_gradient != nullptr && EXTRUDER_CONFIG(adaptive_pressure_advance) ?
+                m_local_z_gradient->measure(path.polyline, path.height, 0.).mean_ratio : 1.;
+            weighted_sum_mm3_per_mm += path.mm3_per_mm * gradient_ratio * path_length;
             total_multipath_length += path_length;
         }
     }
@@ -8014,7 +8021,10 @@ void GCode::extrude_multi_path(GCodeString &gcode, ExtrusionMultiPath multipath,
     for (const ExtrusionPath& path : multipath.paths) {
         if (!path.is_force_no_extrusion()) {
             double path_length = unscale<double>(path.length()); // path length in mm
-            weighted_sum_mm3_per_mm += path.mm3_per_mm * path_length;
+            // Trolli Slicer: a gradient changes the flow along the path, its nominal value is far off
+            const double gradient_ratio = m_local_z_gradient != nullptr && EXTRUDER_CONFIG(adaptive_pressure_advance) ?
+                m_local_z_gradient->measure(path.polyline, path.height, 0.).mean_ratio : 1.;
+            weighted_sum_mm3_per_mm += path.mm3_per_mm * gradient_ratio * path_length;
             total_multipath_length += path_length;
         }
     }
