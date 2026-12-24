@@ -116,3 +116,94 @@ TEST_CASE("Loop pieces: what may not be turned around is not", "[LocalZLoopPiece
     REQUIRE(runs.front().front().first_point() == a.first_point());
     REQUIRE(LocalZLoopPieces::join({}).empty());
 }
+
+namespace {
+
+double plastic(const std::vector<LocalZLoopPieces::Run> &runs)
+{
+    double sum = 0.;
+    for (const LocalZLoopPieces::Run &run : runs)
+        for (const ExtrusionPath &path : run.paths)
+            sum += path.total_volume();
+    return sum;
+}
+
+LocalZLoopPieces::Run piece(ExtrusionPath path, int wall)
+{
+    path.inset_idx = wall;
+    return {ExtrusionPaths{std::move(path)}, wall};
+}
+
+} // namespace
+
+TEST_CASE("Loop pieces: the outer wall begins and ends on the inner one", "[LocalZLoopPieces]")
+{
+    for (const double length : {0.5, 1., 2., 3., 6., 9., 40.})
+        for (int directions = 0; directions < 4; ++directions) {
+            // borders at x = 0 and x = length
+            std::vector<LocalZLoopPieces::Run> runs = {piece(wall({{0, 0.43}, {length, 0.43}}, 0.45f, erPerimeter), 1), piece(wall({{0, 0}, {length, 0}}), 0)};
+            if (directions & 1)
+                LocalZLoopPieces::reverse_run(runs[0].paths);
+            if (directions & 2)
+                LocalZLoopPieces::reverse_run(runs[1].paths);
+            const double before = plastic(runs);
+            LocalZLoopPieces::end_inside(runs);
+            const LocalZLoopPieces::Run &outer = runs.back();
+            REQUIRE(outer.wall == 0);
+            const bool one_end = length < 2.6; // too short for both
+            REQUIRE(outer.ends_inside);
+            require_continuous(outer.paths);
+            REQUIRE(outer.paths.front().role() == erPerimeter);
+            REQUIRE(outer.paths.back().role() == (one_end ? erExternalPerimeter : erPerimeter));
+            REQUIRE(runs.size() == (length < 9.5 ? 1 : 2)); // a short inner wall is taken along
+            REQUIRE(std::abs(plastic(runs) / before - 1.) < (one_end ? 0.04 : 0.02));
+            for (const LocalZLoopPieces::Run &run : runs)
+                for (const ExtrusionPath &path : run.paths)
+                    for (const Point &p : path.polyline.points) {
+                        REQUIRE(unscale<double>(p.x()) > -1e-3);
+                        REQUIRE(unscale<double>(p.x()) < length + 1e-3);
+                        REQUIRE(unscale<double>(p.y()) > -1e-3);
+                        REQUIRE(unscale<double>(p.y()) < 0.431);
+                    }
+            // the visible line still reaches the borders
+            double x0 = 1e9, x1 = -1e9;
+            for (const ExtrusionPath &path : outer.paths)
+                for (const Point &p : path.polyline.points)
+                    if (p.y() == 0) {
+                        x0 = std::min(x0, unscale<double>(p.x()));
+                        x1 = std::max(x1, unscale<double>(p.x()));
+                    }
+            REQUIRE(x0 < 0.09);
+            REQUIRE(x1 > length - 0.09);
+        }
+}
+
+TEST_CASE("Loop pieces: without an inner wall beside it the outer one stays as it is", "[LocalZLoopPieces]")
+{
+    const ExtrusionPath outer = wall({{0, 0}, {20, 0}});
+    // too far away; leading the other way; the third wall; not there
+    for (const LocalZLoopPieces::Run &other : {piece(wall({{0, 1}, {20, 1}}), 1), piece(wall({{-20, 0.43}, {0, 0.43}}), 1), piece(wall({{0, 0.43}, {20, 0.43}}), 2),
+                                               piece(ExtrusionPath(erPerimeter), 1)}) {
+        std::vector<LocalZLoopPieces::Run> runs = {other, piece(outer, 0)};
+        LocalZLoopPieces::end_inside(runs);
+        REQUIRE(runs.back().paths.size() == 1);
+        REQUIRE(runs.back().paths.front().polyline.points == outer.polyline.points);
+        REQUIRE_FALSE(runs.back().ends_inside);
+    }
+}
+
+TEST_CASE("Loop pieces: around corners, with several lines, one inner wall between two outer ones", "[LocalZLoopPieces]")
+{
+    // inner wall with a corner and an overhang in it, its two ends serve different outer walls
+    ExtrusionPath first = wall({{0, 0.43}, {1, 0.43}, {1.5, 0.43}}, 0.45f, erPerimeter), second = wall({{1.5, 0.43}, {5, 0.43}, {5, 8}}, 0.45f, erOverhangPerimeter);
+    first.inset_idx = second.inset_idx = 1;
+    std::vector<LocalZLoopPieces::Run> runs = {{{first, second}, 1}, piece(wall({{0, 0}, {4, 0}}), 0), piece(wall({{4.57, 8}, {4.57, 4}}), 0)};
+    const double before = plastic(runs);
+    LocalZLoopPieces::end_inside(runs);
+    REQUIRE(runs.size() == 3);
+    for (const LocalZLoopPieces::Run &run : runs)
+        require_continuous(run.paths);
+    REQUIRE(runs[1].ends_inside);
+    REQUIRE(runs[2].ends_inside);
+    REQUIRE(std::abs(plastic(runs) / before - 1.) < 0.02);
+}

@@ -4629,6 +4629,7 @@ static std::unique_ptr<ExtrusionEntityCollection> clip_extrusion_collection_for_
 
     auto out = std::make_unique<ExtrusionEntityCollection>();
     out->no_sort = source.no_sort;
+    std::vector<LocalZLoopPieces::Run> cut_walls;
 
     ExtrusionEntityCollection flattened = source.flatten(false);
     for (const ExtrusionEntity* entity : flattened.entities) {
@@ -4667,16 +4668,34 @@ static std::unique_ptr<ExtrusionEntityCollection> clip_extrusion_collection_for_
                 (*seam_placer)(*loop, seam_loop, seam_anchor);
             std::vector<ExtrusionPaths> runs = LocalZLoopPieces::join(std::move(clipped_paths));
             LocalZLoopPieces::order(runs, seam_anchor);
-            for (ExtrusionPaths& run : runs) {
-                if (run.size() == 1)
-                    out->append(std::move(run.front()));
-                else
-                    out->append(ExtrusionMultiPath(run));
-            }
+            const int wall = loop->inset_idx >= 0 ? loop->inset_idx : loop->role() == erExternalPerimeter ? 0 : 1;
+            for (ExtrusionPaths& run : runs)
+                cut_walls.push_back({std::move(run), wall, out->entities.size()});
         } else {
             // Fallback for unknown entity subclasses: keep behavior unchanged for now.
             if (include_masks == nullptr && exclude_masks == nullptr && flow_height_override <= EPSILON)
                 out->append(*entity);
+        }
+    }
+
+    if (!cut_walls.empty()) {
+        LocalZLoopPieces::end_inside(cut_walls);
+        ExtrusionEntitiesPtr whole = std::move(out->entities);
+        out->entities.clear();
+        size_t next = 0;
+        for (size_t i = 0; i <= whole.size(); ++i) {
+            for (; next < cut_walls.size() && cut_walls[next].position == i; ++next) {
+                ExtrusionPaths& run = cut_walls[next].paths;
+                if (run.size() == 1) {
+                    out->append(std::move(run.front()));
+                } else {
+                    ExtrusionMultiPath line(run);
+                    line.inset_idx = cut_walls[next].wall;
+                    out->append(std::move(line));
+                }
+            }
+            if (i < whole.size())
+                out->entities.emplace_back(whole[i]);
         }
     }
 

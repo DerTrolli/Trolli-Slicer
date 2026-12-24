@@ -7,6 +7,7 @@
 #include "../ExtrusionEntity.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 #include <utility>
@@ -131,6 +132,234 @@ inline void order(std::vector<ExtrusionPaths> &runs, const Point &start)
         }
         current = runs[i].back().last_point();
     }
+}
+
+// ---- Ends on the inner wall ----
+//
+// Where the colour of a wall changes, the line has to stop, and every stop leaves a small bulge. Behind the outer wall nobody
+// sees it. So the outer wall takes over the last millimetres of the wall next to it: the nozzle begins on the inner wall, moves
+// out at the border while it prints, and goes back in at the other end. No plastic is added, the inner wall gives what the way
+// across needs. The wipe goes back over the end of the line, so it is on the inner wall as well.
+
+struct Run
+{
+    ExtrusionPaths paths;
+    int            wall        = -1;    // 0 is the outer wall
+    size_t         position    = 0;     // place in the print order, for the caller
+    bool           ends_inside = false; // out: begins or ends on the wall next to it
+};
+
+constexpr double INSIDE_LENGTH     = 3.;  // mm on the inner wall, more than a usual wipe
+constexpr double INSIDE_MIN_LENGTH = 0.8; // mm, below that only one end of the outer wall goes inside
+constexpr double INSIDE_SHORTEST   = 0.15; // mm, not worth it below
+constexpr double INSIDE_MIN_REST   = 2.;  // mm, a shorter rest of the inner wall is taken along
+constexpr double BORDER_DISTANCE   = 0.2; // line widths between the border and the corner of the outer wall
+constexpr double CROSSING_SHIFT    = 1.05; // line widths along the wall on the way across. Then its plastic is what the two ends leave out.
+
+// Cuts `distance` (scaled) off the front of a run and returns it. The run has to be longer.
+inline ExtrusionPaths take_front(ExtrusionPaths &run, double distance)
+{
+    ExtrusionPaths front;
+    while (!run.empty() && distance > 0.) {
+        const double length = run.front().length();
+        if (length <= distance + 1. && run.size() > 1) {
+            distance -= length;
+            front.emplace_back(std::move(run.front()));
+            run.erase(run.begin());
+            continue;
+        }
+        ExtrusionPath &path = run.front();
+        path.polyline.fitting_result.clear();
+        Points &points = path.polyline.points;
+        Points  head{points.front()};
+        bool    rest = false;
+        for (size_t i = 1; i < points.size(); ++i) {
+            const Vec2d  step = (points[i] - points[i - 1]).cast<double>();
+            const double l    = step.norm();
+            if (l > distance) {
+                const Point cut = points[i - 1] + Point((step * (distance / l)).cast<coord_t>());
+                if (cut != head.back())
+                    head.emplace_back(cut);
+                points.erase(points.begin(), points.begin() + i);
+                if (points.front() != cut)
+                    points.insert(points.begin(), cut);
+                rest = points.size() >= 2;
+                break;
+            }
+            distance -= l;
+            head.emplace_back(points[i]);
+        }
+        if (head.size() >= 2) {
+            Polyline line;
+            line.points = std::move(head);
+            front.emplace_back(std::move(line), path);
+        }
+        if (!rest)
+            run.erase(run.begin());
+        break;
+    }
+    return front;
+}
+
+inline void reverse_run(ExtrusionPaths &run)
+{
+    for (ExtrusionPath &path : run)
+        path.reverse();
+    std::reverse(run.begin(), run.end());
+}
+
+// The point `distance` (scaled) behind the front of the run, or its end.
+inline Point point_at(const ExtrusionPaths &run, double distance)
+{
+    for (const ExtrusionPath &path : run)
+        for (size_t i = 1; i < path.polyline.points.size(); ++i) {
+            const Vec2d  step = (path.polyline.points[i] - path.polyline.points[i - 1]).cast<double>();
+            const double l    = step.norm();
+            if (l >= distance && l > 0.)
+                return path.polyline.points[i - 1] + Point((step * (distance / l)).cast<coord_t>());
+            distance -= l;
+        }
+    return run.back().last_point();
+}
+
+inline void end_inside(std::vector<Run> &runs)
+{
+    struct End
+    {
+        size_t run      = size_t(-1);
+        bool   back     = false;
+        double cut_away = 0.; // scaled, what the inner wall leaves out at the border
+        double hook     = 0.; // scaled, what the outer wall takes over
+        bool   valid() const { return run != size_t(-1); }
+    };
+    std::vector<double> length(runs.size());
+    std::vector<bool>   reversible(runs.size()), used_front(runs.size(), false), used_back(runs.size(), false);
+    // both walls as if they began at the border: [front, back]
+    std::vector<std::array<Point, 2>> tip(runs.size());
+    std::vector<std::array<Vec2d, 2>> direction(runs.size());
+    for (size_t i = 0; i < runs.size(); ++i) {
+        ExtrusionPaths &run = runs[i].paths;
+        length[i]           = length_of(run);
+        if (length[i] <= 0. || std::any_of(run.begin(), run.end(), [](const ExtrusionPath &path) { return path.polyline.points.size() < 2; }))
+            continue; // stays as it is: reversible is false
+        reversible[i] = std::all_of(run.begin(), run.end(), [](const ExtrusionPath &path) { return path.can_reverse() && !path.is_force_no_extrusion(); });
+        const double look = std::min(scale_(1.), length[i]);
+        tip[i]       = {run.front().first_point(), run.back().last_point()};
+        direction[i] = {(point_at(run, look) - tip[i][0]).cast<double>().normalized(),
+                        (point_at(run, length[i] - look) - tip[i][1]).cast<double>().normalized()};
+    }
+
+    std::vector<std::array<End, 2>> ends(runs.size());
+    for (size_t i = 0; i < runs.size(); ++i) {
+        if (runs[i].wall != 0 || !reversible[i])
+            continue;
+        const double width = scale_(std::max(runs[i].paths.front().width, runs[i].paths.back().width));
+        if (width <= 0. || length[i] < 4. * BORDER_DISTANCE * width)
+            continue;
+        for (int side = 0; side < 2; ++side) {
+            End    best;
+            double best_distance = std::numeric_limits<double>::max();
+            for (size_t j = 0; j < runs.size(); ++j) {
+                if (runs[j].wall != 1 || !reversible[j])
+                    continue;
+                for (int other = 0; other < 2; ++other) {
+                    if (other == 0 ? used_front[j] : used_back[j])
+                        continue;
+                    const Vec2d  way    = (tip[j][other] - tip[i][side]).cast<double>();
+                    const Vec2d &along  = direction[i][side];
+                    const double ahead  = way.dot(along);
+                    const double beside = std::abs(way.x() * along.y() - way.y() * along.x());
+                    // side by side, leading away from the border in the same direction
+                    if (beside < 0.5 * width || beside > 1.6 * width || std::abs(ahead) > 2.5 * width || along.dot(direction[j][other]) < 0.8 ||
+                        way.norm() >= best_distance)
+                        continue;
+                    best_distance = way.norm();
+                    best.run      = j;
+                    best.back     = other == 1;
+                    best.cut_away = std::max(0., (BORDER_DISTANCE + CROSSING_SHIFT) * width - ahead);
+                }
+            }
+            if (best.valid()) {
+                (best.back ? used_back : used_front)[best.run] = true;
+                ends[i][side] = best;
+            }
+        }
+    }
+
+    // How much every inner run can give.
+    for (size_t j = 0; j < runs.size(); ++j) {
+        std::vector<End*> users;
+        double            left = length[j];
+        for (std::array<End, 2> &pair : ends)
+            for (End &end : pair)
+                if (end.valid() && end.run == j) {
+                    users.emplace_back(&end);
+                    left -= end.cut_away;
+                }
+        if (users.empty())
+            continue;
+        if (left < scale_(INSIDE_MIN_LENGTH) * double(users.size())) {
+            // Too short for all ends. One is better than none: the whole inner wall, then the outer one, without a stop between them.
+            for (size_t k = 1; k < users.size(); ++k)
+                *users[k] = End();
+            End &end     = *users.front();
+            end.cut_away = std::min(end.cut_away, 0.5 * length[j]);
+            end.hook     = length[j] - end.cut_away;
+            if (end.hook < scale_(INSIDE_SHORTEST))
+                end = End();
+            continue;
+        }
+        double hook = std::min(scale_(INSIDE_LENGTH), left / double(users.size()));
+        if (left - hook * double(users.size()) < scale_(INSIDE_MIN_REST))
+            hook = left / double(users.size());
+        for (End *end : users)
+            end->hook = hook;
+    }
+
+    for (size_t i = 0; i < runs.size(); ++i)
+        for (int side = 0; side < 2; ++side) {
+            const End end = ends[i][side];
+            if (!end.valid())
+                continue;
+            ExtrusionPaths &outer = runs[i].paths, &inner = runs[end.run].paths;
+            if (outer.empty() || inner.empty())
+                continue;
+            // both from the border on
+            if (side == 1)
+                reverse_run(outer);
+            if (end.back)
+                reverse_run(inner);
+            const double width    = scale_(outer.front().width);
+            const double corner   = BORDER_DISTANCE * width;
+            const double cut_away = end.cut_away;
+            const double mm3_out  = outer.front().mm3_per_mm, mm3_in = inner.front().mm3_per_mm;
+            take_front(outer, corner);
+            if (cut_away > 0.)
+                take_front(inner, cut_away);
+            // the last user takes all there is, the calculated length may miss a few units
+            const bool     all  = length_of(inner) - end.hook < scale_(0.05);
+            ExtrusionPaths hook = all ? std::move(inner) : take_front(inner, end.hook);
+            if (all)
+                inner.clear();
+            if (!inner.empty() && end.back)
+                reverse_run(inner);
+            if (!hook.empty() && !outer.empty()) {
+                reverse_run(hook); // towards the border
+                ExtrusionPath across(Polyline(hook.back().last_point(), outer.front().first_point()), outer.front());
+                across.inset_idx = hook.back().inset_idx;
+                const double way = across.length();
+                if (way > 1.) {
+                    // as much plastic as the two ends leave out
+                    across.mm3_per_mm = mm3_out * std::clamp((corner * mm3_out + cut_away * mm3_in) / (way * mm3_out), 0.3, 1.2);
+                    hook.emplace_back(std::move(across));
+                }
+                outer.insert(outer.begin(), std::make_move_iterator(hook.begin()), std::make_move_iterator(hook.end()));
+                runs[i].ends_inside = true;
+            }
+            if (side == 1)
+                reverse_run(outer);
+        }
+    runs.erase(std::remove_if(runs.begin(), runs.end(), [](const Run &run) { return run.paths.empty(); }), runs.end());
 }
 
 } // namespace LocalZLoopPieces
