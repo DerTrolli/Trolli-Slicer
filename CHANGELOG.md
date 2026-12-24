@@ -17,7 +17,7 @@ The internal compatibility version of the profiles and project files is still Sn
 
 **Installed versions (2026-12-24):** only 0.3.5 (branch `trolli`) is installed; the 0.3.4, 0.3.3, 0.3.2, 0.3.1, 0.3.0, 0.2.0 and 0.1.5 installer bundles are kept locally, so each can be put back.
 
-## 0.3.6 (2026-12-24; fewer bulges at colour changes, larger mixing window)
+## 0.3.6 (built, sliced, measured and installed 2026-12-24; fewer bulges at colour changes, larger mixing window)
 
 - Mixing window: opens larger (560 x 900, before 380 x 666), can be resized, and remembers its size. Cards and the picture of the gradient grow with it. Cut-off texts ("Filament", "Repeat and", "Mix") should be whole.
 - Gradient: drag a filament by the dots or the name in front of it to change the order.
@@ -29,6 +29,11 @@ The internal compatibility version of the profiles and project files is still Sn
   - Where the colour really changes, the outer wall begins and ends on the inner wall next to it: the nozzle starts there, moves out while it prints and goes back in at the other end, and the wipe follows on the inner wall too. The outer wall takes over the last 3 mm of the inner one for that, so no plastic is added. Pieces shorter than about 3 mm hide one of their two ends. It needs at least two walls.
   - Measured with 0.3.5 against the new code (same project, same settings), stops on the visible wall: six cubes 16,248 -> 1,012, leaning cubes 19,448 -> 1,892, four Benchys 37,078 -> 3,838. Estimated print time 7 h 2 -> 6 h 28, 6 h 53 -> 6 h 13, 11 h 26 -> 10 h 16. Wall plastic per layer and colour the same within 0.1 %, no nozzle move below printed plastic, never more tool changes. A model without mixed colours gives the same G-code.
   - No scarf seam in gradient passes, and no "wipe before external loop" in the lower one: both would need a nozzle height they do not know.
+
+Tested
+- 10 automatic tests of the wall pieces, the gradient tests, two code reviews. The finished build gives the same G-code as the tested code.
+- On a hidden screen: start, the owner's six cubes, all four tabs of the mixing window, dragging a filament, slicing and preview.
+- Not tested: resizing the mixing window by hand, reopening at the last size, a double click on a file while the slicer is open, and a real print.
 
 ## 0.3.5 (built, tested and installed 2026-12-24; Device page and print pictures)
 

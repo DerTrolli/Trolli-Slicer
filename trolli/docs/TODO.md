@@ -4,7 +4,7 @@ Last updated 2026-12-24. The source now lives in this private repository.
 
 ## 1. Current state
 
-Installed: 0.3.5 (steps 1 to 5 of the gradient plan, working Device page), sliced and measured, first prints running; see `CHANGELOG.md`. The gradient brush of 0.2.0 is gone. Section 2 below is history: the plan that counts has five steps.
+Installed: 0.3.6 (fewer stops on visible walls, larger mixing window), sliced and measured, first print with it on 2026-12-24; see `CHANGELOG.md`. The gradient brush of 0.2.0 is gone. Section 2 below is history: the plan that counts has five steps.
 
 ### Gradient plan
 
@@ -15,7 +15,7 @@ Installed: 0.3.5 (steps 1 to 5 of the gradient plan, working Device page), slice
 - [ ] Step 5: every painted line with its own start and end (0.3.4: built, sliced and measured; waits for a print)
 - [ ] First print of a gradient. Then judge bottom faces with short repeats (up to 45 points off on the first layer, because a piece of line there is at least 3 mm long)
 - [ ] Wording in the paint tool: "turned with the model. It turns with the model."
-- [ ] Next version, code written on 2026-12-24, build only after the owner's feedback on the six printed cubes:
+- [ ] 0.3.6, built and installed on 2026-12-24, still to confirm by the owner's prints and use:
   - mixing window larger, resizable, remembers its size; drag filaments into order
   - second start hands the file to the open window (valid D-Bus name in `InstanceCheck.cpp`), `file://` addresses become paths (`FileUri.hpp`)
   - to test on the hidden screen, with the owner's slicer closed: all four tabs of the mixing window at the smallest and a large size, dragging up and down with 2 to 6 filaments, reopening at the last size, double click on a project with the slicer closed and open (file name with spaces)
