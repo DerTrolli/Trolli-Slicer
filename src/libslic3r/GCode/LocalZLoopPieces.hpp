@@ -154,7 +154,7 @@ constexpr double INSIDE_MIN_LENGTH = 0.8; // mm, below that only one end of the 
 constexpr double INSIDE_SHORTEST   = 0.15; // mm, not worth it below
 constexpr double INSIDE_MIN_REST   = 2.;  // mm, a shorter rest of the inner wall is taken along
 constexpr double BORDER_DISTANCE   = 0.2; // line widths between the border and the corner of the outer wall
-constexpr double CROSSING_SHIFT    = 1.05; // line widths along the wall on the way across. Then its plastic is what the two ends leave out.
+constexpr double CROSSING_SHIFT    = 1.05; // line widths along the wall on the way across, at a border square to the wall
 
 // Cuts `distance` (scaled) off the front of a run and returns it. The run has to be longer.
 inline ExtrusionPaths take_front(ExtrusionPaths &run, double distance)
@@ -273,10 +273,17 @@ inline void end_inside(std::vector<Run> &runs)
                     if (beside < 0.5 * width || beside > 1.6 * width || std::abs(ahead) > 2.5 * width || along.dot(direction[j][other]) < 0.8 ||
                         way.norm() >= best_distance)
                         continue;
+                    // the next stripe of the same colour is not beside this one
+                    if (ahead >= length[i] || ahead + length[j] <= 0.)
+                        continue;
                     best_distance = way.norm();
                     best.run      = j;
                     best.back     = other == 1;
-                    best.cut_away = std::max(0., (BORDER_DISTANCE + CROSSING_SHIFT) * width - ahead);
+                    // The way across has to hold what is left out: corner + cut_away = its length. With a slanted border the
+                    // inner wall reaches further (ahead < 0) or less far than the outer one.
+                    const double corner = BORDER_DISTANCE * width;
+                    best.cut_away = ahead <= 0. ? (beside * beside + ahead * ahead - 2. * ahead * corner) / (4. * corner - 2. * ahead) :
+                                                  std::max(0., (BORDER_DISTANCE + CROSSING_SHIFT) * width - ahead);
                 }
             }
             if (best.valid()) {
@@ -350,7 +357,7 @@ inline void end_inside(std::vector<Run> &runs)
                 const double way = across.length();
                 if (way > 1.) {
                     // as much plastic as the two ends leave out
-                    across.mm3_per_mm = mm3_out * std::clamp((corner * mm3_out + cut_away * mm3_in) / (way * mm3_out), 0.3, 1.2);
+                    across.mm3_per_mm = mm3_out * std::clamp((corner * mm3_out + cut_away * mm3_in) / (way * mm3_out), 0.1, 1.2);
                     hook.emplace_back(std::move(across));
                 }
                 outer.insert(outer.begin(), std::make_move_iterator(hook.begin()), std::make_move_iterator(hook.end()));

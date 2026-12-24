@@ -207,3 +207,29 @@ TEST_CASE("Loop pieces: around corners, with several lines, one inner wall betwe
     REQUIRE(runs[2].ends_inside);
     REQUIRE(std::abs(plastic(runs) / before - 1.) < 0.02);
 }
+
+TEST_CASE("Loop pieces: slanted borders cost no plastic", "[LocalZLoopPieces]")
+{
+    for (const double ahead : {-1., -0.8, -0.4, -0.1, 0., 0.1, 0.3, 0.6, 1.}) {
+        std::vector<LocalZLoopPieces::Run> runs = {piece(wall({{ahead, 0.43}, {20 + ahead, 0.43}}, 0.45f, erPerimeter), 1), piece(wall({{0, 0}, {20, 0}}), 0)};
+        const double before = plastic(runs);
+        LocalZLoopPieces::end_inside(runs);
+        REQUIRE(runs.back().ends_inside);
+        require_continuous(runs.back().paths);
+        REQUIRE(runs.back().paths.front().role() == erPerimeter);
+        REQUIRE(runs.back().paths.back().role() == erPerimeter);
+        REQUIRE(std::abs(plastic(runs) - before) < 0.08 * 0.12); // 0.12 mm of the line
+        for (const ExtrusionPath &path : runs.back().paths)
+            for (const Point &p : path.polyline.points) // inside the slanted borders
+                REQUIRE(unscale<double>(p.x()) > ahead * unscale<double>(p.y()) / 0.43 - 1e-3);
+    }
+}
+
+TEST_CASE("Loop pieces: the next stripe of the same colour is another wall", "[LocalZLoopPieces]")
+{
+    std::vector<LocalZLoopPieces::Run> runs = {piece(wall({{1, 0.43}, {1.5, 0.43}}, 0.45f, erPerimeter), 1), piece(wall({{-1, 0.43}, {-0.5, 0.43}}, 0.45f, erPerimeter), 1),
+                                               piece(wall({{0, 0}, {0.5, 0}}), 0)};
+    LocalZLoopPieces::end_inside(runs);
+    REQUIRE(runs.size() == 3);
+    REQUIRE_FALSE(runs.back().ends_inside);
+}

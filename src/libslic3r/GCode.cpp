@@ -4616,7 +4616,8 @@ static std::unique_ptr<ExtrusionEntityCollection> clip_extrusion_collection_for_
     const ExPolygons*                include_masks,
     const ExPolygons*                exclude_masks,
     const double                     flow_height_override,
-    const LocalZLoopSeamPlacer*      seam_placer = nullptr)
+    const LocalZLoopSeamPlacer*      seam_placer = nullptr,
+    const bool                       ends_inside = true)
 {
     if (source.entities.empty())
         return nullptr;
@@ -4679,7 +4680,8 @@ static std::unique_ptr<ExtrusionEntityCollection> clip_extrusion_collection_for_
     }
 
     if (!cut_walls.empty()) {
-        LocalZLoopPieces::end_inside(cut_walls);
+        if (ends_inside)
+            LocalZLoopPieces::end_inside(cut_walls);
         ExtrusionEntitiesPtr whole = std::move(out->entities);
         out->entities.clear();
         size_t next = 0;
@@ -6406,7 +6408,10 @@ LayerResult GCode::process_layer(const Print& print,
                                                                                      nullptr,
                                                                                      base_exclude_masks,
                                                                                      0.,
-                                                                                     &local_z_loop_seam_placer);
+                                                                                     &local_z_loop_seam_placer,
+                                                                                         // with a filament per wall the walls must not share a line
+                                                                                         entity_type != ObjectByExtruder::Island::Region::PERIMETERS ||
+                                                                                             grouped_manual_pattern_mixed_filament_id(entity_type, *extrusions, region) == 0);
                             if (!clipped_base)
                                 continue;
                             const LocalZPathHeightStats base_height_stats = collect_local_z_path_height_stats(*clipped_base);
