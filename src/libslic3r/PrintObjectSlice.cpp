@@ -4374,14 +4374,15 @@ static void plan_mixed_layers(PrintObject &print_object, std::vector<std::vector
                 continue;
 
             // From the lowest to the highest point that prints in this filament. slice_z counts from the bed, like the
-            // positions of trafo_centered(); what is below the bed is not printed.
+            // positions of trafo_centered(); what is below the bed is not printed, nor is what negative parts or modifiers
+            // take away. Only the layers know about those. They may reach further than the paint, so they only narrow it.
             const Layer &first = *print_object.get_layer(first_layer);
             const Layer &last  = *print_object.get_layer(last_layer);
             double       lo    = first.slice_z - 0.5 * first.height;
             double       hi    = last.slice_z + 0.5 * last.height;
             if (const auto extent = gradient_extent(*model_object, print_object.trafo_centered(), filament_id, Vec3d::UnitZ())) {
-                lo = std::max(0., extent->first);
-                hi = extent->second;
+                lo = std::max({0., lo, extent->first});
+                hi = std::min(hi, extent->second);
             } // else: only a modifier brings this filament into the object, and the layers above are all there is to know
             course.origin_mm = lo;
             course.length_mm = std::max(hi - lo, 0.01);

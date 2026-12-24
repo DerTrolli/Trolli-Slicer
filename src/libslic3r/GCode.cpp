@@ -2946,11 +2946,8 @@ void GCode::_do_export(Print& print, GCodeOutputStream& file, ThumbnailsGenerato
         // Use the extruder IDs collected from Regions.
         std::vector<unsigned int> sequential_extruders = print.extruders();
         // Trolli Slicer: for a colour mix that list holds the number of the mix, not the filaments it is printed with, and
-        // the writer cannot switch to a filament it does not know. Only for gradients, so that everything else stays as it was.
-        const std::vector<MixedFilament>& mixed_rows = print.mixed_filament_manager().mixed_filaments();
-        if (std::any_of(mixed_rows.begin(), mixed_rows.end(), [&print](const MixedFilament& row) {
-                return !gradient_stop_ids(row, print.config().filament_colour.size()).empty();
-            })) {
+        // the writer cannot switch to a filament it does not know.
+        if (!print.mixed_filament_manager().mixed_filaments().empty()) {
             for (const PrintObject* object : print.objects())
                 append(sequential_extruders, ToolOrdering(*object, (unsigned int) -1).all_extruders());
             sort_remove_duplicates(sequential_extruders);

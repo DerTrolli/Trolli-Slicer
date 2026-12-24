@@ -121,6 +121,8 @@ public:
     bool                        preserve_extruder_order = false;
     // Purge overrides disable Local-Z emission for the entire shared print layer.
     bool                        has_local_z_subdivision = false;
+    // Trolli Slicer: the passes of a gradient on this layer change tools, see fill_wipe_tower_partitions().
+    bool                        has_gradient_toolchange = false;
     // If per layer extruder switches are inserted by the G-code preview slider, this value contains the new (1 based) extruder, with which the whole object layer is being printed with.
     // If not overriden, it is set to 0.
     unsigned int 				extruder_override = 0;

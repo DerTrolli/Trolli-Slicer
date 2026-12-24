@@ -85,3 +85,14 @@ Still to check: the upstream Full Spectrum source (does its "spatial gradient" a
 - The camera is not announced by the printer's Moonraker; not confirmed whether it can be reached while it is active.
 - The gradient preview range (older gradient filament) is accurate to about one layer and refreshes when a stroke ends.
 - Gradient brush: flat tops and bottoms show a hard colour edge; layers in a gradient need two tools (longer prints); a painted gradient is changed by repainting, not by editing; short gradients look coarser; each colour pair uses 7 of the 64 filament slots; not tried on the real printer.
+
+## After the gradient is finished (all steps of the gradient plan), not before
+
+Decided by the owner on 2026-12-24, from the GPU slicing research. In this order:
+
+1. **Skip the "curled wall" estimate when no setting uses it** (OrcaSlicer PR 16113, merged there). About 9% faster on a real multi-plate project, G-code should stay the same.
+2. **Small speed fixes that already exist:** OrcaSlicer PR 16183, Bambu Studio PR 13817 (many small islands per layer; not reviewed upstream yet, compare G-code before and after), OrcaSlicer PR 16733 (objects with thousands of parts).
+3. **Move the fork to Snapmaker Orca 2.5.0** once it is stable. Brings Clipper2 (faster outlines) and makes later ports easier. Big: 42 of the fork's 62 changed code files changed there too, the gradient files most of all.
+4. **Faster tree supports** (OrcaSlicer PRs 17250 and 17248, then 17249). Wanted: the owner prints with tree supports almost all the time. Measured upstream on a Clipper2 base, so after 3. Check first which tree style is used: these are for the non-organic styles.
+
+GPU slicing: dropped. No existing code makes slicing faster.

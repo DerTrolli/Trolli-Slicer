@@ -578,9 +578,10 @@ inline MixedGradient::GradientCourse gradient_course(const MixedFilament& mf, si
     course.stops = gradient_stop_ids(mf, num_physical);
     if (course.stops.size() == 2) {
         // The row stores the share of component_a at both ends, at most 0.99 (what older versions can read). That counts
-        // as pure. Mixes made before 0.3.0 run from 0.8 to 0.2 and keep doing so.
-        course.share_first = 1. - double(std::max(mf.gradient_start, mf.gradient_end));
-        course.share_last  = 1. - double(std::min(mf.gradient_start, mf.gradient_end));
+        // as pure. Mixes made before 0.3.0 run from 0.8 to 0.2 and keep doing so until they are saved in the dialog again.
+        const bool turned = mf.gradient_start < mf.gradient_end; // then component_a is the second stop, not the first
+        course.share_first = turned ? double(mf.gradient_start) : 1. - double(mf.gradient_start);
+        course.share_last  = turned ? double(mf.gradient_end) : 1. - double(mf.gradient_end);
         if (course.share_first < 0.015)
             course.share_first = 0.;
         if (course.share_last > 0.985)

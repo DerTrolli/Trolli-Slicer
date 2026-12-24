@@ -716,6 +716,7 @@ void ToolOrdering::collect_local_z_layers(const PrintObject& object)
         if (std::any_of(plans.begin() + first, plans.begin() + first + count, [](const SubLayerPlan& plan) { return plan.split_interval; }))
             this->tools_for_layer(layer->print_z).has_local_z_subdivision = true;
 
+        std::vector<unsigned int> layer_extruders;
         for (size_t plan_idx = first; plan_idx < first + count; ++plan_idx) {
             const SubLayerPlan& plan = plans[plan_idx];
             if (!plan.split_interval)
@@ -723,8 +724,12 @@ void ToolOrdering::collect_local_z_layers(const PrintObject& object)
             for (const std::vector<ExPolygons>* masks_by_extruder : {&plan.painted_masks_by_extruder, &plan.fixed_painted_masks_by_extruder})
                 for (size_t extruder_id = 0; extruder_id < masks_by_extruder->size(); ++extruder_id)
                     if (!(*masks_by_extruder)[extruder_id].empty())
-                        m_local_z_extruders.emplace_back((unsigned int) extruder_id);
+                        layer_extruders.emplace_back((unsigned int) extruder_id);
         }
+        sort_remove_duplicates(layer_extruders);
+        if (object.has_gradient_filaments() && layer_extruders.size() > 1)
+            this->tools_for_layer(layer->print_z).has_gradient_toolchange = true;
+        append(m_local_z_extruders, std::move(layer_extruders));
         sort_remove_duplicates(m_local_z_extruders);
     }
 }
@@ -1104,6 +1109,10 @@ void ToolOrdering::fill_wipe_tower_partitions(const PrintConfig &config, coordf_
                 -- lt.wipe_tower_partitions;
             last_extruder = lt.extruders.back();
         }
+        // Trolli Slicer: `extruders` holds only the main filament of a gradient, which changes once or twice in the whole
+        // print. Its passes change tools on nearly every layer and need the tower up to the last of them.
+        if (lt.has_gradient_toolchange)
+            lt.wipe_tower_partitions = std::max(lt.wipe_tower_partitions, size_t(1));
     }
 
     // Propagate the wipe tower partitions down to support the upper partitions by the lower partitions.

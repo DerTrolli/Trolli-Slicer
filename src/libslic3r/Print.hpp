@@ -484,6 +484,7 @@ public:
     // and bottom faces. For every gradient filament id the physical filament (both 1-based) of each layer, by print_z.
     using GradientFilaments = std::map<unsigned int, std::vector<std::pair<double, unsigned int>>>;
     void         set_gradient_filaments(GradientFilaments filaments) { m_gradient_filaments = std::move(filaments); }
+    bool         has_gradient_filaments() const { return !m_gradient_filaments.empty(); }
     // 0 if this object has no such gradient
     unsigned int gradient_filament(unsigned int filament_id, double print_z) const
     {

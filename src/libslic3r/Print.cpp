@@ -2344,8 +2344,7 @@ void  PrintObject::copy_layers_from_shared_object()
 
         // Trolli Slicer: an identical copy of an object only gets its layers from here. Without the passes of its gradients
         // it would print them as plain stripes.
-        clear_local_z_plan();
-        if (!m_shared_object->m_gradient_filaments.empty()) {
+        if (has_gradient_filaments() || m_shared_object->has_gradient_filaments()) {
             set_local_z_plan(m_shared_object->m_local_z_intervals, m_shared_object->m_local_z_sublayer_plan);
             m_gradient_filaments = m_shared_object->m_gradient_filaments;
         }

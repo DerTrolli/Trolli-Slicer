@@ -1,0 +1,170 @@
+#!/usr/bin/env python3
+"""Variants of a project with gradient cubes, and a check of the sliced colour share against the wanted one.
+
+  gradient_cubes.py make base.3mf out.3mf [--stops 3,1,2] [--ends 0.99,0.01] [--set layer_height=0.12] [--zscale 0.5]
+                    [--copy] [--turn 30] [--fixed]
+  gradient_cubes.py check out.3mf plate.gcode [--csv prefix]
+
+The base project has objects whose names contain "Assign" (assigned to the gradient row) and "Painted" (painted with it), both
+27 mm cubes. "make" writes out.3mf.expect.json with the bed area of each cube and the course; "check" reads it.
+  --copy   an identical copy of the assigned cube as an object of its own
+  --fixed  the assigned cube uses a plain 50/50 mix instead of the gradient (its share must then stay at 50 %)
+"""
+import argparse
+import csv
+import json
+import re
+import sys
+import zipfile
+from collections import defaultdict
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from measure_colour_share import wall_moves  # noqa: E402
+
+HALF = 13.5
+
+
+def make(args):
+    with zipfile.ZipFile(args.base) as z:
+        files = {i.filename: z.read(i.filename) for i in z.infolist()}
+    cfg = json.loads(files["Metadata/project_settings.config"])
+    rows = cfg["mixed_filament_definitions"].split(";")
+    row = next(i for i, r in enumerate(rows) if ",cm3," in r)
+    parts = rows[row].split(",")
+    stops = [int(s) for s in args.stops.split(",")]
+    start, end = (float(v) for v in args.ends.split(","))
+    parts[0], parts[1] = str(stops[0]), str(stops[1])
+    parts = [("g" + ("".join(map(str, stops)) if len(stops) > 2 else "")) if re.fullmatch(r"g[\d/]*", p) else p for p in parts]
+    parts = [f"r1/{start:.4f}/{end:.4f}" if p.startswith("r1/") else p for p in parts]
+    rows[row] = ",".join(parts)
+    physical = len(cfg["filament_colour"])
+    if args.fixed:
+        rows.append("1,2,1,1,50,0,g,w,m0,z0,xa0,xb0,d0,o0,u900,cm0")
+    cfg["mixed_filament_definitions"] = ";".join(rows)
+    for item in args.set:
+        key, value = item.split("=", 1)
+        if key not in cfg:
+            sys.exit(f"unknown setting {key}")
+        cfg[key] = [value] * len(cfg[key]) if isinstance(cfg[key], list) else value
+    files["Metadata/project_settings.config"] = json.dumps(cfg, indent=4).encode()
+
+    model = files["3D/3dmodel.model"].decode()
+    settings = files["Metadata/model_settings.config"].decode()
+    names = dict(re.findall(r'<object id="(\d+)">\s*<metadata key="name" value="([^"]*)"', settings))
+    if args.fixed:
+        oid = next(o for o, n in names.items() if "Assign" in n)
+        settings = re.sub(rf'(<object id="{oid}">.*?key="extruder" value=")\d+', rf"\g<1>{physical + len(rows)}", settings, count=1, flags=re.S)
+    if args.copy:
+        oid = next(o for o, n in names.items() if "Assign" in n)
+        block = re.search(rf'  <object id="{oid}" .*?</object>\n', model, re.S).group(0)
+        clone = block.replace(f'<object id="{oid}"', '<object id="98"', 1).replace("0000-b206", "0099-b206").replace("61cb", "61cc")
+        model = model.replace(block, block + clone)
+        item = re.search(rf'  <item objectid="{oid}".*?/>\n', model).group(0)
+        copied = re.sub(r'transform="1 0 0 0 1 0 0 0 1 (\S+) (\S+)', lambda m: f'transform="1 0 0 0 1 0 0 0 1 {m[1]} {float(m[2]) + 60:.4f}', item)
+        copied = copied.replace(f'objectid="{oid}"', 'objectid="98"').replace("b1ec", "b1ed")
+        model = model.replace(item, item + copied)
+        block = re.search(rf'  <object id="{oid}">.*?</object>\n', settings, re.S).group(0)
+        settings = settings.replace(block, block + block.replace(f'<object id="{oid}">', '<object id="98">').replace("Assign", "Copied Assign"))
+        inst = re.search(rf'    <model_instance>\s*<metadata key="object_id" value="{oid}"/>.*?</model_instance>\n', settings, re.S).group(0)
+        settings = settings.replace(inst, inst + inst.replace(f'value="{oid}"', 'value="98"').replace('"identify_id" value="', '"identify_id" value="9'))
+        names["98"] = "Copied Assign"
+
+    import math
+    ca, sa = math.cos(math.radians(args.turn)), math.sin(math.radians(args.turn))
+    boxes = {}
+
+    def place(m):
+        oid, x, y = m[2], float(m[3]), float(m[4])
+        name = names[oid]
+        kind = "copy" if name.startswith("Copied") else "assigned" if "Assign" in name else "painted" if "Painted" in name else None
+        # turned around the Y axis: the top edge of a turned cube is a line, so the ends of the gradient are thin
+        h = HALF * args.zscale
+        lift = abs(sa) * HALF + abs(ca) * h
+        if kind:
+            reach = abs(ca) * HALF + abs(sa) * h + 2
+            boxes[kind] = [x - reach, x + reach, y - HALF - 2, y + HALF + 2, 2 * lift]
+        s = args.zscale
+        return f'{m[1]}transform="{ca:.6f} 0 {-sa:.6f} 0 1 0 {sa * s:.6f} 0 {ca * s:.6f} {x} {y} {lift:.6f}"'
+
+    model = re.sub(r'(<item objectid="(\d+)"[^>]*?)transform="1 0 0 0 1 0 0 0 1 (\S+) (\S+) [\d.]+"', place, model)
+    files["3D/3dmodel.model"] = model.encode()
+    files["Metadata/model_settings.config"] = settings.encode()
+    with zipfile.ZipFile(args.out, "w", zipfile.ZIP_DEFLATED) as z:
+        for name, data in files.items():
+            z.writestr(name, data)
+    order = stops if start >= end or len(stops) > 2 else stops[::-1]
+    lo, hi = (0.0, 1.0) if len(stops) > 2 else (1 - max(start, end), 1 - min(start, end))
+    lo, hi = (0.0 if lo < 0.015 else lo), (1.0 if hi > 0.985 else hi)
+    json.dump({"boxes": boxes, "stops": order, "first": lo, "last": hi, "fixed": args.fixed, "raft": float(cfg.get("raft_layers", 0)) > 0,
+               "first_layer": float(cfg["initial_layer_print_height"])}, open(args.out + ".expect.json", "w"), indent=1)
+
+
+def wanted(expect, t):
+    """share of each filament at t = 0..1 of the way up"""
+    stops, n = expect["stops"], len(expect["stops"])
+    share = defaultdict(float)
+    s = min(max(t, 0.0), 1.0) * (n - 1)
+    k = min(int(s), n - 2)
+    u = s - k
+    if n == 2:
+        u = expect["first"] + (expect["last"] - expect["first"]) * u
+    share[stops[k]] += 1 - u
+    share[stops[k + 1]] += u
+    return share
+
+
+def check(args):
+    expect = json.load(open(args.project + ".expect.json"))
+    moves = list(wall_moves(args.gcode))
+    ok = True
+    for kind, (x0, x1, y0, y1, height) in expect["boxes"].items():
+        mine = [m for m in moves if x0 <= m[1] <= x1 and y0 <= m[2] <= y1]
+        if not mine:
+            print(f"{kind}: NO WALLS FOUND"); ok = False; continue
+        bottom = min(m[3] for m in mine) - expect["first_layer"] / 2 if expect["raft"] else 0.0
+        steps, target, total = defaultdict(lambda: defaultdict(float)), defaultdict(lambda: defaultdict(float)), defaultdict(float)
+        fixed = kind == "assigned" and expect["fixed"]
+        for tool, _, _, z, e in mine:
+            z -= bottom
+            if z < expect["first_layer"]:
+                continue
+            step = int(z // 2)
+            if (step + 1) * 2 > height + 1e-6:
+                continue
+            steps[step][tool + 1] += e
+            total[step] += e
+            for filament, share in ({1: 0.5, 2: 0.5} if fixed else wanted(expect, z / height)).items():
+                target[step][filament] += share * e
+        filaments = sorted({f for s in steps.values() for f in s} | set(expect["stops"]))
+        errors, table = [], []
+        for step in sorted(steps):
+            got = [steps[step][f] / total[step] for f in filaments]
+            want = [target[step][f] / total[step] for f in filaments]
+            errors.append(max(abs(a - b) for a, b in zip(got, want)))
+            table.append([2 * step + 1] + [round(v, 4) for v in got + want])
+        first, last = table[0][1:1 + len(filaments)], table[-1][1:1 + len(filaments)]
+        good = max(errors) <= 0.10 and sum(errors) / len(errors) <= 0.03
+        ends = (first[filaments.index(expect["stops"][0])], last[filaments.index(expect["stops"][-1])])
+        ok &= good
+        print(f"{kind:9s} {'ok  ' if good else 'FAIL'} steps={len(errors)} worst={max(errors):.1%} mean={sum(errors) / len(errors):.1%} "
+              f"first step {ends[0]:.0%} F{expect['stops'][0]}, last step {ends[1]:.0%} F{expect['stops'][-1]}")
+        if args.csv:
+            with open(f"{args.csv}-{kind}.csv", "w", newline="") as f:
+                w = csv.writer(f)
+                w.writerow(["mm"] + [f"F{n} printed" for n in filaments] + [f"F{n} wanted" for n in filaments])
+                w.writerows(table)
+    return 0 if ok else 1
+
+
+p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+sub = p.add_subparsers(dest="mode", required=True)
+m = sub.add_parser("make")
+m.add_argument("base"); m.add_argument("out")
+m.add_argument("--stops", default="3,1"); m.add_argument("--ends", default="0.99,0.01")
+m.add_argument("--set", action="append", default=[]); m.add_argument("--zscale", type=float, default=1.0)
+m.add_argument("--turn", type=float, default=0.0); m.add_argument("--copy", action="store_true"); m.add_argument("--fixed", action="store_true")
+c = sub.add_parser("check")
+c.add_argument("project"); c.add_argument("gcode"); c.add_argument("--csv")
+a = p.parse_args()
+sys.exit(make(a) if a.mode == "make" else check(a))

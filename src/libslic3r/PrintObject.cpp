@@ -1198,6 +1198,10 @@ bool PrintObject::invalidate_state_by_config_options(
                 ((m_print->config().dithering_local_z_mode.value && m_print->config().dithering_local_z_whole_objects.value) ||
                  !m_print->mixed_filament_manager().mixed_filaments().empty()))
                 steps.emplace_back(posSlice);
+            // Trolli Slicer: these two clear the Local-Z plan below, and only slicing makes it again. Without it a gradient
+            // would print as plain stripes.
+            if ((opt_key == "sparse_infill_filament" || opt_key == "solid_infill_filament") && this->has_gradient_filaments())
+                steps.emplace_back(posSlice);
         } else if (opt_key == "bridge_flow" || opt_key == "internal_bridge_flow") {
             if (m_config.support_top_z_distance > 0.) {
             	// Only invalidate due to bridging if bridging is enabled.

@@ -43,7 +43,8 @@ std::optional<std::pair<double, double>> gradient_extent(const ModelObject &obje
     double hi = std::numeric_limits<double>::lowest();
     for (const ModelVolume *volume : object.volumes) {
         const Transform3d matrix = trafo * volume->get_matrix();
-        for (const Vec3f &point : gradient_points(*volume, {filament}).front()) {
+        const std::vector<std::vector<Vec3f>> points = gradient_points(*volume, {filament}); // must outlive the loop
+        for (const Vec3f &point : points.front()) {
             const double along = direction.dot(matrix * point.cast<double>());
             lo = std::min(lo, along);
             hi = std::max(hi, along);
