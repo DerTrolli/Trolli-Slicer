@@ -51,6 +51,7 @@ using namespace nlohmann;
 
 #include "libslic3r/libslic3r.h"
 #include "libslic3r/Config.hpp"
+#include "libslic3r/FileUri.hpp"
 #include "libslic3r/ClipperUtils.hpp"
 #include "libslic3r/Geometry.hpp"
 #include "libslic3r/GCode/PostProcessor.hpp"
@@ -6132,6 +6133,8 @@ bool CLI::setup(int argc, char **argv)
         this->print_help();
         return false;
     }
+    for (std::string& file : m_input_files)
+        file = path_from_file_uri(file);
     // Parse actions and transform options.
     for (auto const &opt_key : opt_order) {
         if (cli_actions_config_def.has(opt_key))

@@ -17,6 +17,13 @@ The internal compatibility version of the profiles and project files is still Sn
 
 **Installed versions (2026-12-24):** only 0.3.5 (branch `trolli`) is installed; the 0.3.4, 0.3.3, 0.3.2, 0.3.1, 0.3.0, 0.2.0 and 0.1.5 installer bundles are kept locally, so each can be put back.
 
+## Next version (code written and compiler-checked, not built, not tried in the window)
+
+- Mixing window: opens larger (560 x 900, before 380 x 666), can be resized, and remembers its size. Cards and the picture of the gradient grow with it. Cut-off texts ("Filament", "Repeat and", "Mix") should be whole.
+- Gradient: drag a filament by the dots or the name in front of it to change the order.
+- Opening a file while the slicer is already open ("only one instance") hands it to the open window instead of crashing.
+- Files opened from the desktop arrive as `file://` addresses; they are now turned into paths, also at the first start.
+
 ## 0.3.5 (built, tested and installed 2026-12-24; Device page and print pictures)
 
 Fixed

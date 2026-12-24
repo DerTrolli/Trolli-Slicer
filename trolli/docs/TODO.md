@@ -15,7 +15,10 @@ Installed: 0.3.5 (steps 1 to 5 of the gradient plan, working Device page), slice
 - [ ] Step 5: every painted line with its own start and end (0.3.4: built, sliced and measured; waits for a print)
 - [ ] First print of a gradient. Then judge bottom faces with short repeats (up to 45 points off on the first layer, because a piece of line there is at least 3 mm long)
 - [ ] Wording in the paint tool: "turned with the model. It turns with the model."
-- [ ] Second start with "only one instance" crashes instead of handing the file over: invalid D-Bus interface name `com.snapmaker.snapmaker-orca...` in `src/slic3r/GUI/InstanceCheck.cpp` (3 places; the Flatpak may only own `io.github.Snapmaker.Snapmaker_Orca.InstanceCheck.*`)
+- [ ] Next version, code written on 2026-12-24, build only after the owner's feedback on the six printed cubes:
+  - mixing window larger, resizable, remembers its size; drag filaments into order
+  - second start hands the file to the open window (valid D-Bus name in `InstanceCheck.cpp`), `file://` addresses become paths (`FileUri.hpp`)
+  - to test on the hidden screen, with the owner's slicer closed: all four tabs of the mixing window at the smallest and a large size, dragging up and down with 2 to 6 filaments, reopening at the last size, double click on a project with the slicer closed and open (file name with spaces)
 - [ ] Slicing from the command line drops the prime tower when a plate only uses one gradient (it counts as one filament: `disable_wipe_tower_after_mapping` in `src/Snapmaker_Orca.cpp`). The program window does it right.
 
 ### 0.2.0: still open

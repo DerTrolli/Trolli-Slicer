@@ -29,6 +29,7 @@ namespace Slic3r { namespace GUI {
 class MixedGradientSelector;
 class MixedColorMatchPanel;
 class MatchRangeSlider;
+class FilamentRowHandle;
 
 class MixedFilamentDialog : public DPIDialog
 {
@@ -36,12 +37,14 @@ public:
     MixedFilamentDialog(wxWindow* parent, const std::vector<std::string>& filament_colours);
     MixedFilamentDialog(wxWindow* parent, const std::vector<std::string>& filament_colours,
                       const Slic3r::MixedFilament& existing);
+    ~MixedFilamentDialog() override;
 
     const Slic3r::MixedFilament& GetResult() const { return m_result; }
     void on_dpi_changed(const wxRect& suggested_rect) override;
 
 private:
     void build_ui();
+    void restore_size();
     void rebuild_filament_rows();
     void on_mode_changed(int mode_index);
     void update_preview();
@@ -202,10 +205,15 @@ private:
     std::vector<int> stored_row_filaments() const;
     // Gradient mode: a filament picked while another row uses it trades places with that row.
     void trade_duplicate_filament();
+    // Gradient mode: dragging a filament to another row
+    void hold_filament_row(int row);
+    void drag_filament_to(int screen_y);
+    int  m_held_row = -1;
 
     struct FilamentRow {
         wxPanel*         swatch           = nullptr;
         ComboBox*        combo            = nullptr;
+        FilamentRowHandle* handle         = nullptr;
         std::vector<int> filament_indices; // combo index → actual filament index
     };
     std::vector<FilamentRow> m_filament_rows;

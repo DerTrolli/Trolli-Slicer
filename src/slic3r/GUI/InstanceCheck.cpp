@@ -10,6 +10,7 @@
 
 #include "libslic3r/Utils.hpp"
 #include "libslic3r/Config.hpp"
+#include "libslic3r/FileUri.hpp"
 
 #include "boost/nowide/convert.hpp"
 #include <boost/log/trivial.hpp>
@@ -31,6 +32,15 @@
 #endif //__linux__
 
 namespace Slic3r {
+
+#if __linux__
+// Name on the session bus of the instance with this hash. D-Bus allows no '-' in it (libdbus aborts the program),
+// and the Flatpak may only own names that start with its app ID.
+static std::string instance_check_dbus_name(const std::string& instance_hash)
+{
+	return "io.github.Snapmaker.Snapmaker_Orca.InstanceCheck.Object" + instance_hash;
+}
+#endif //__linux__
 
 #ifdef __APPLE__
 	bool unlock_lockfile(const std::string& name, const std::string& path)
@@ -251,7 +261,7 @@ namespace instance_check_internal
 			dbus_uint32_t 	serial = 0;
 			const char* sigval = message_text.c_str();
 			//std::string		interface_name = "com.prusa3d.prusaslicer.InstanceCheck";
-			std::string		interface_name = "com.snapmaker.snapmaker-orca.InstanceCheck.Object" + version;
+			std::string		interface_name = instance_check_dbus_name(version);
 			std::string   	method_name = "AnotherInstance";
 			//std::string		object_name = "/com/prusa3d/prusaslicer/InstanceCheck";
 			std::string		object_name = "/com/softfever3d/Snapmaker_Orca/InstanceCheck/Object" + version;
@@ -479,8 +489,9 @@ void OtherInstanceMessageHandler::print_window_info(HWND hwnd)
 namespace MessageHandlerInternal
 {
    // returns ::path to possible model or empty ::path if input string is not existing path
-	static boost::filesystem::path get_path(const std::string& possible_path)
+	static boost::filesystem::path get_path(const std::string& argument)
 	{
+		const std::string possible_path = path_from_file_uri(argument);
 		BOOST_LOG_TRIVIAL(debug) << "message part:" << possible_path;
 
 		if (possible_path.empty() || possible_path.size() < 3) {
@@ -565,7 +576,7 @@ namespace MessageHandlerDBusInternal
 	        "       <arg name=\"data\" direction=\"out\" type=\"s\" />"
 	        "     </method>"
 	        "   </interface>"
-	        "   <interface name=\"com.snapmaker.snapmaker-orca.InstanceCheck\">"
+	        "   <interface name=\"io.github.Snapmaker.Snapmaker_Orca.InstanceCheck\">"
 	        "     <method name=\"AnotherInstance\">"
 	        "       <arg name=\"data\" direction=\"in\" type=\"s\" />"
 	        "     </method>"
@@ -603,7 +614,7 @@ namespace MessageHandlerDBusInternal
 	{
 		const char* interface_name = dbus_message_get_interface(message);
 	    const char* member_name    = dbus_message_get_member(message);
-	    std::string our_interface  = "com.snapmaker.snapmaker-orca.InstanceCheck.Object" + wxGetApp().get_instance_hash_string();
+	    std::string our_interface  = instance_check_dbus_name(wxGetApp().get_instance_hash_string());
 	    BOOST_LOG_TRIVIAL(trace) << "DBus message received: interface: " << interface_name << ", member: " << member_name;
 	    if (0 == strcmp("org.freedesktop.DBus.Introspectable", interface_name) && 0 == strcmp("Introspect", member_name)) {		
 	        respond_to_introspect(connection, message);
@@ -623,7 +634,7 @@ void OtherInstanceMessageHandler::listen()
     int 				 name_req_val;
     DBusObjectPathVTable vtable;
     std::string 		 instance_hash  = wxGetApp().get_instance_hash_string();
-	std::string			 interface_name = "com.snapmaker.snapmaker-orca.InstanceCheck.Object" + instance_hash;
+	std::string			 interface_name = instance_check_dbus_name(instance_hash);
     std::string			 object_name 	= "/com/softfever3d/Snapmaker_Orca/InstanceCheck/Object" + instance_hash;
 
     //BOOST_LOG_TRIVIAL(debug) << "init dbus listen " << interface_name << " " << object_name;

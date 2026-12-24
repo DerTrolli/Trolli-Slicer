@@ -22,9 +22,13 @@
 #include <wx/bmpbuttn.h>
 #include <wx/clrpicker.h>
 #include <wx/colordlg.h>
+#include <wx/display.h>
 #include <wx/wrapsizer.h>
 
 #include <algorithm>
+#include <cstdio>
+#include <functional>
+#include <limits>
 #include <numeric>
 #include <utility>
 #include <set>
@@ -37,6 +41,11 @@ static constexpr int PREVIEW_SIZE = 140;
 static constexpr int STRIP_HEIGHT = 24;
 static constexpr int GRADIENT_EFFECT_HEIGHT = 176;
 static constexpr int GRADIENT_END_LABEL_WIDTH = 42;
+static constexpr int GRADIENT_SCALE_WIDTH = 153; // room for the heights beside the picture of the gradient
+static constexpr int FILAMENT_ROW_HEIGHT = 30;
+static constexpr int DIALOG_WIDTH = 560, DIALOG_HEIGHT = 900;         // when it opens for the first time
+static constexpr int DIALOG_MIN_WIDTH = 380, DIALOG_MIN_HEIGHT = 480;
+static const char*   DIALOG_SIZE_KEY = "mixed_filament_dialog_size";
 
 // ---------------------------------------------------------------------------
 // Custom Figma-style range slider for match mode "Min mix ratio"
@@ -136,11 +145,88 @@ private:
 // Constructors
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// Name in front of a filament row. In a gradient it is also the handle for dragging the filament to another place.
+// ---------------------------------------------------------------------------
+class FilamentRowHandle : public wxPanel
+{
+public:
+    std::function<void()>    on_grab;
+    std::function<void(int)> on_drag; // y of the mouse on the screen
+    std::function<void()>    on_drop;
+
+    FilamentRowHandle(wxWindow* parent, const wxString& label, bool draggable)
+        : wxPanel(parent, wxID_ANY), m_label(label), m_draggable(draggable)
+    {
+        SetBackgroundStyle(wxBG_STYLE_PAINT);
+        SetMinSize(wxSize(grip_width() + GetTextExtent(label).x + FromDIP(2), FromDIP(FILAMENT_ROW_HEIGHT)));
+        Bind(wxEVT_PAINT, &FilamentRowHandle::on_paint, this);
+        if (!m_draggable)
+            return;
+        SetCursor(wxCursor(wxCURSOR_SIZENS));
+        Bind(wxEVT_LEFT_DOWN, [this](wxMouseEvent&) {
+            if (!HasCapture()) CaptureMouse();
+            m_dragging = true;
+            if (on_grab) on_grab();
+        });
+        Bind(wxEVT_MOTION, [this](wxMouseEvent& evt) {
+            if (!m_dragging) return;
+            if (!evt.LeftIsDown()) { drop(); return; }
+            if (on_drag) on_drag(ClientToScreen(evt.GetPosition()).y);
+        });
+        Bind(wxEVT_LEFT_UP, [this](wxMouseEvent&) { drop(); });
+        Bind(wxEVT_MOUSE_CAPTURE_LOST, [this](wxMouseCaptureLostEvent&) { drop(); });
+    }
+    ~FilamentRowHandle() override { if (HasCapture()) ReleaseMouse(); }
+
+    // Marks the row that holds the dragged filament at the moment.
+    void set_held(bool held)
+    {
+        if (m_held == held) return;
+        m_held = held;
+        Refresh();
+    }
+
+private:
+    int  grip_width() const { return m_draggable ? FromDIP(14) : 0; }
+    void drop()
+    {
+        if (HasCapture()) ReleaseMouse();
+        if (!m_dragging) return;
+        m_dragging = false;
+        if (on_drop) on_drop();
+    }
+    void on_paint(wxPaintEvent&)
+    {
+        wxAutoBufferedPaintDC dc(this);
+        dc.SetBackground(wxBrush(StateColor::darkModeColorFor(wxColour("#FFFFFF"))));
+        dc.Clear();
+        const wxSize   sz     = GetClientSize();
+        const wxColour accent = StateColor::darkModeColorFor(wxColour("#009688"));
+        if (m_draggable) {
+            dc.SetPen(*wxTRANSPARENT_PEN);
+            dc.SetBrush(wxBrush(m_held ? accent : StateColor::darkModeColorFor(wxColour("#8F8F8F"))));
+            const int dot = std::max(2, FromDIP(2)), step = dot + FromDIP(3);
+            for (int col = 0; col < 2; ++col)
+                for (int row = -1; row <= 1; ++row)
+                    dc.DrawRectangle(col * step, sz.y / 2 + row * step - dot / 2, dot, dot);
+        }
+        dc.SetFont(GetFont());
+        dc.SetTextForeground(m_held ? accent : StateColor::darkModeColorFor(wxColour("#242424")));
+        dc.DrawText(m_label, grip_width(), (sz.y - dc.GetTextExtent(m_label).y) / 2);
+    }
+
+    wxString m_label;
+    bool     m_draggable = false;
+    bool     m_dragging  = false;
+    bool     m_held      = false;
+};
+
 MixedFilamentDialog::MixedFilamentDialog(wxWindow* parent,
                                      const std::vector<std::string>& filament_colours)
     : DPIDialog(parent, wxID_ANY, _L("Add Mix"),
                 wxDefaultPosition, wxDefaultSize,
-                wxDEFAULT_DIALOG_STYLE)
+                wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER)
     , m_filament_colours(filament_colours)
 {
     m_result.component_a   = 1;
@@ -154,7 +240,7 @@ MixedFilamentDialog::MixedFilamentDialog(wxWindow* parent,
                                      const Slic3r::MixedFilament& existing)
     : DPIDialog(parent, wxID_ANY, _L("Edit Mix"),
                 wxDefaultPosition, wxDefaultSize,
-                wxDEFAULT_DIALOG_STYLE)
+                wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER)
     , m_filament_colours(filament_colours)
     , m_result(existing)
 {
@@ -254,6 +340,36 @@ int MixedFilamentDialog::max_filaments_for_mode(int mode) const
     if (mode == MODE_RATIO)    return 3;
     if (mode == MODE_GRADIENT) return int(MixedGradient::MAX_COLOURS);
     return 4;
+}
+
+MixedFilamentDialog::~MixedFilamentDialog()
+{
+    const wxSize size = ToDIP(GetClientSize());
+    if (AppConfig* config = wxGetApp().app_config; config != nullptr && size.x > 0 && size.y > 0)
+        config->set(DIALOG_SIZE_KEY, std::to_string(size.x) + "x" + std::to_string(size.y));
+}
+
+// As large as it was the last time, but never larger than the screen.
+void MixedFilamentDialog::restore_size()
+{
+    wxSize size(DIALOG_WIDTH, DIALOG_HEIGHT);
+    int    x = 0, y = 0;
+    if (const AppConfig* config = wxGetApp().app_config; config != nullptr && std::sscanf(config->get(DIALOG_SIZE_KEY).c_str(), "%dx%d", &x, &y) == 2)
+        size = wxSize(std::clamp(x, DIALOG_MIN_WIDTH, 4000), std::clamp(y, DIALOG_MIN_HEIGHT, 4000));
+    size = FromDIP(size);
+
+    wxSize    least   = FromDIP(wxSize(DIALOG_MIN_WIDTH, DIALOG_MIN_HEIGHT));
+    const int display = wxDisplay::GetFromWindow(GetParent() != nullptr ? GetParent() : this);
+    if (display != wxNOT_FOUND) {
+        const wxRect screen = wxDisplay((unsigned int) display).GetClientArea();
+        if (screen.width > 0 && screen.height > 0) {
+            const wxSize most(screen.width * 9 / 10, screen.height * 9 / 10);
+            least.DecTo(most);
+            size.DecTo(most);
+        }
+    }
+    SetMinClientSize(least);
+    SetClientSize(size);
 }
 
 // ---------------------------------------------------------------------------
@@ -399,7 +515,6 @@ void MixedFilamentDialog::build_ui()
                                            wxDefaultSize, wxBORDER_NONE);
         m_match_input_card->SetCornerRadius(FromDIP(4));
         m_match_input_card->SetMinSize(wxSize(FromDIP(325), -1));
-        m_match_input_card->SetMaxSize(wxSize(FromDIP(325), -1));
         m_match_input_card->SetBackgroundColor(
             StateColor(std::pair(wxColour("#FFFFFF"), (int)StateColor::Normal)));
         m_match_input_card->SetBorderWidth(FromDIP(1));
@@ -410,7 +525,7 @@ void MixedFilamentDialog::build_ui()
         filament_label->SetFont(Label::Body_14);
         filament_label->SetForegroundColour(StateColor::darkModeColorFor(wxColour("#242424")));
         filament_label->SetBackgroundColour(StateColor::darkModeColorFor(wxColour("#FFFFFF")));
-        card1_sizer->Add(filament_label, 0, wxLEFT | wxRIGHT | wxTOP, FromDIP(16));
+        card1_sizer->Add(filament_label, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, FromDIP(16));
         card1_sizer->AddSpacer(FromDIP(12));
 
         m_match_badges_panel = new wxPanel(m_match_input_card, wxID_ANY, wxDefaultPosition,
@@ -549,7 +664,7 @@ void MixedFilamentDialog::build_ui()
         card1_sizer->Add(target_row, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(16));
 
         m_match_input_card->SetSizer(card1_sizer);
-        scroll_sizer->Add(m_match_input_card, 0, wxALIGN_CENTER_HORIZONTAL | wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(16));
+        scroll_sizer->Add(m_match_input_card, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(16));
     }
     // ======== Card A: Filament Selection ========
     {
@@ -557,7 +672,6 @@ void MixedFilamentDialog::build_ui()
                                          wxDefaultSize, wxBORDER_NONE);
         m_filament_card->SetCornerRadius(FromDIP(4));
         m_filament_card->SetMinSize(wxSize(FromDIP(325), -1));
-        m_filament_card->SetMaxSize(wxSize(FromDIP(325), -1));
         m_filament_card->SetBackgroundColor(
             StateColor(std::pair(wxColour("#FFFFFF"), (int)StateColor::Normal)));
         m_filament_card->SetBorderWidth(FromDIP(1));
@@ -604,7 +718,7 @@ void MixedFilamentDialog::build_ui()
                 auto* self = static_cast<MixedFilamentDialog*>(weak_self.get());
                 self->rebuild_filament_rows();
                 self->update_compatibility_warning();
-                self->Layout(); self->Fit();
+                self->Layout();
             });
         });
         card_title_row->Add(m_btn_remove_filament, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(4));
@@ -621,7 +735,7 @@ void MixedFilamentDialog::build_ui()
                 auto* self = static_cast<MixedFilamentDialog*>(weak_self.get());
                 self->rebuild_filament_rows();
                 self->update_compatibility_warning();
-                self->Layout(); self->Fit();
+                self->Layout();
             });
         });
         card_title_row->Add(m_btn_add_filament, 0, wxALIGN_CENTER_VERTICAL);
@@ -638,7 +752,7 @@ void MixedFilamentDialog::build_ui()
 
         m_filament_card->SetSizer(m_filament_card_sizer);
         m_filament_card->Bind(wxEVT_LEFT_DOWN, [this](wxMouseEvent& evt) { this->SetFocus(); evt.Skip(); });
-        scroll_sizer->Add(m_filament_card, 0, wxALIGN_CENTER_HORIZONTAL | wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(16));
+        scroll_sizer->Add(m_filament_card, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(16));
     }
 
     // ======== Card B: Mix Ratio (Ratio mode) ========
@@ -647,7 +761,6 @@ void MixedFilamentDialog::build_ui()
                                       wxDefaultSize, wxBORDER_NONE);
         m_ratio_card->SetCornerRadius(FromDIP(4));
         m_ratio_card->SetMinSize(wxSize(FromDIP(325), -1));
-        m_ratio_card->SetMaxSize(wxSize(FromDIP(325), -1));
         m_ratio_card->SetBackgroundColor(
             StateColor(std::pair(wxColour("#FFFFFF"), (int)StateColor::Normal)));
         m_ratio_card->SetBorderWidth(FromDIP(1));
@@ -659,7 +772,7 @@ void MixedFilamentDialog::build_ui()
         ratio_title->SetFont(Label::Body_14);
         ratio_title->SetForegroundColour(StateColor::darkModeColorFor(wxColour("#242424")));
         ratio_title->SetBackgroundColour(StateColor::darkModeColorFor(wxColour("#FFFFFF")));
-        m_ratio_card_sizer->Add(ratio_title, 0, wxTOP | wxLEFT | wxRIGHT, FromDIP(16));
+        m_ratio_card_sizer->Add(ratio_title, 0, wxEXPAND | wxTOP | wxLEFT | wxRIGHT, FromDIP(16));
 
         // Compute initial values
         int initial_val = m_result.mix_b_percent;
@@ -749,7 +862,7 @@ void MixedFilamentDialog::build_ui()
 
         m_ratio_card->SetSizer(m_ratio_card_sizer);
         m_ratio_card->Bind(wxEVT_LEFT_DOWN, [this](wxMouseEvent& evt) { this->SetFocus(); evt.Skip(); });
-        scroll_sizer->Add(m_ratio_card, 0, wxALIGN_CENTER_HORIZONTAL | wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(16));
+        scroll_sizer->Add(m_ratio_card, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(16));
     }
 
     // ======== Match Mix Ratio Card (match mode's own card) ========
@@ -758,7 +871,6 @@ void MixedFilamentDialog::build_ui()
                                            wxDefaultSize, wxBORDER_NONE);
         m_match_ratio_card->SetCornerRadius(FromDIP(4));
         m_match_ratio_card->SetMinSize(wxSize(FromDIP(325), -1));
-        m_match_ratio_card->SetMaxSize(wxSize(FromDIP(325), -1));
         m_match_ratio_card->SetBackgroundColor(
             StateColor(std::pair(wxColour("#FFFFFF"), (int)StateColor::Normal)));
         m_match_ratio_card->SetBorderWidth(FromDIP(1));
@@ -770,7 +882,7 @@ void MixedFilamentDialog::build_ui()
         match_title->SetFont(Label::Body_14);
         match_title->SetForegroundColour(StateColor::darkModeColorFor(wxColour("#242424")));
         match_title->SetBackgroundColour(StateColor::darkModeColorFor(wxColour("#FFFFFF")));
-        m_match_ratio_card_sizer->Add(match_title, 0, wxLEFT | wxRIGHT | wxTOP, FromDIP(16));
+        m_match_ratio_card_sizer->Add(match_title, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, FromDIP(16));
 
         wxColour def_ca = (!m_filament_colours.empty())
             ? parse_mixed_color(m_filament_colours[0]) : wxColour(128,128,128);
@@ -903,7 +1015,7 @@ void MixedFilamentDialog::build_ui()
         });
 
         m_match_ratio_card->SetSizer(m_match_ratio_card_sizer);
-        scroll_sizer->Add(m_match_ratio_card, 0, wxALIGN_CENTER_HORIZONTAL | wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(16));
+        scroll_sizer->Add(m_match_ratio_card, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(16));
     }
 
     build_gradient_repeat_card(scroll_sizer);
@@ -914,7 +1026,6 @@ void MixedFilamentDialog::build_ui()
                                                 wxDefaultSize, wxBORDER_NONE);
         m_gradient_effect_card->SetCornerRadius(FromDIP(4));
         m_gradient_effect_card->SetMinSize(wxSize(FromDIP(325), -1));
-        m_gradient_effect_card->SetMaxSize(wxSize(FromDIP(325), -1));
         m_gradient_effect_card->SetBackgroundColor(
             StateColor(std::pair(wxColour("#FFFFFF"), (int)StateColor::Normal)));
         m_gradient_effect_card->SetBorderWidth(FromDIP(1));
@@ -926,7 +1037,7 @@ void MixedFilamentDialog::build_ui()
         effect_title->SetFont(Label::Body_14);
         effect_title->SetForegroundColour(StateColor::darkModeColorFor(wxColour("#242424")));
         effect_title->SetBackgroundColour(StateColor::darkModeColorFor(wxColour("#FFFFFF")));
-        m_gradient_effect_card_sizer->Add(effect_title, 0, wxTOP | wxLEFT | wxRIGHT, FromDIP(16));
+        m_gradient_effect_card_sizer->Add(effect_title, 0, wxEXPAND | wxTOP | wxLEFT | wxRIGHT, FromDIP(16));
         m_gradient_effect_card_sizer->AddSpacer(FromDIP(8));
 
         // Gradient preview panel
@@ -938,11 +1049,11 @@ void MixedFilamentDialog::build_ui()
             wxAutoBufferedPaintDC dc(m_preview_panel);
             draw_gradient_effect(dc);
         });
-        m_gradient_effect_card_sizer->Add(m_preview_panel, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(16));
+        m_gradient_effect_card_sizer->Add(m_preview_panel, 1, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(16));
 
         m_gradient_effect_card->SetSizer(m_gradient_effect_card_sizer);
         m_gradient_effect_card->Bind(wxEVT_LEFT_DOWN, [this](wxMouseEvent& evt) { this->SetFocus(); evt.Skip(); });
-        scroll_sizer->Add(m_gradient_effect_card, 0, wxALIGN_CENTER_HORIZONTAL | wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(16));
+        scroll_sizer->Add(m_gradient_effect_card, 1, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(16));
     }
 
     // ---- Match mode panel ----
@@ -962,7 +1073,6 @@ void MixedFilamentDialog::build_ui()
                                       wxDefaultSize, wxBORDER_NONE);
         m_cycle_card->SetCornerRadius(FromDIP(4));
         m_cycle_card->SetMinSize(wxSize(FromDIP(325), -1));
-        m_cycle_card->SetMaxSize(wxSize(FromDIP(325), -1));
         m_cycle_card->SetBackgroundColor(
             StateColor(std::pair(wxColour("#FFFFFF"), (int)StateColor::Normal)));
         m_cycle_card->SetBorderWidth(FromDIP(1));
@@ -974,7 +1084,7 @@ void MixedFilamentDialog::build_ui()
         cycle_title->SetFont(Label::Body_14);
         cycle_title->SetForegroundColour(StateColor::darkModeColorFor(wxColour("#242424")));
         cycle_title->SetBackgroundColour(StateColor::darkModeColorFor(wxColour("#FFFFFF")));
-        m_cycle_card_sizer->Add(cycle_title, 0, wxALL, FromDIP(16));
+        m_cycle_card_sizer->Add(cycle_title, 0, wxEXPAND | wxALL, FromDIP(16));
 
         // Filament quick buttons (20×20 badges, wrapping)
         {
@@ -1110,7 +1220,7 @@ void MixedFilamentDialog::build_ui()
 
         m_cycle_card->SetSizer(m_cycle_card_sizer);
         m_cycle_card->Bind(wxEVT_LEFT_DOWN, [this](wxMouseEvent& evt) { this->SetFocus(); evt.Skip(); });
-        scroll_sizer->Add(m_cycle_card, 0, wxALIGN_CENTER_HORIZONTAL | wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(16));
+        scroll_sizer->Add(m_cycle_card, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(16));
     }
 
     // ======== Card C: Recommended Swatches ========
@@ -1119,7 +1229,6 @@ void MixedFilamentDialog::build_ui()
                                        wxDefaultSize, wxBORDER_NONE);
         m_swatch_card->SetCornerRadius(FromDIP(4));
         m_swatch_card->SetMinSize(wxSize(FromDIP(325), -1));
-        m_swatch_card->SetMaxSize(wxSize(FromDIP(325), -1));
         m_swatch_card->SetBackgroundColor(
             StateColor(std::pair(wxColour("#FFFFFF"), (int)StateColor::Normal)));
         m_swatch_card->SetBorderWidth(FromDIP(1));
@@ -1130,17 +1239,17 @@ void MixedFilamentDialog::build_ui()
         swatch_title->SetFont(Label::Body_14);
         swatch_title->SetForegroundColour(StateColor::darkModeColorFor(wxColour("#242424")));
         swatch_title->SetBackgroundColour(StateColor::darkModeColorFor(wxColour("#FFFFFF")));
-        m_swatch_card_sizer->Add(swatch_title, 0, wxALL, FromDIP(16));
+        m_swatch_card_sizer->Add(swatch_title, 0, wxEXPAND | wxALL, FromDIP(16));
 
         m_swatch_grid_panel = new wxPanel(m_swatch_card, wxID_ANY, wxDefaultPosition,
                                           wxDefaultSize);
         m_swatch_grid_panel->SetBackgroundColour(StateColor::darkModeColorFor(wxColour("#FFFFFF")));
         build_swatch_grid();
-        m_swatch_card_sizer->Add(m_swatch_grid_panel, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(16));
+        m_swatch_card_sizer->Add(m_swatch_grid_panel, 0, wxALIGN_LEFT | wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(16));
 
         m_swatch_card->SetSizer(m_swatch_card_sizer);
         m_swatch_card->Bind(wxEVT_LEFT_DOWN, [this](wxMouseEvent& evt) { this->SetFocus(); evt.Skip(); });
-        scroll_sizer->Add(m_swatch_card, 0, wxALIGN_CENTER_HORIZONTAL | wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(16));
+        scroll_sizer->Add(m_swatch_card, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(16));
     }
 
     m_scrolled_content->SetSizer(scroll_sizer);
@@ -1194,8 +1303,12 @@ void MixedFilamentDialog::build_ui()
     }
 
     SetSizer(top_sizer);
-    SetMinClientSize(wxSize(FromDIP(380), FromDIP(666)));
-    SetMaxClientSize(wxSize(FromDIP(380), FromDIP(666)));
+    restore_size();
+    // The cards and pictures are drawn by hand: paint them anew when their size changes
+    m_scrolled_content->Bind(wxEVT_SIZE, [this](wxSizeEvent& evt) {
+        evt.Skip();
+        m_scrolled_content->Refresh();
+    });
 
     // Initialize match state before rebuild (avoids gradient/tri flicker)
     on_mode_changed(m_current_mode);
@@ -1283,7 +1396,7 @@ void MixedFilamentDialog::build_ui()
 
     Bind(wxEVT_CLOSE_WINDOW, [this](wxCloseEvent&) { EndModal(wxID_CANCEL); });
 
-    Fit();
+    Layout();
     CentreOnParent();
 
     m_scrolled_content->FitInside();
@@ -1694,6 +1807,40 @@ void MixedFilamentDialog::trade_duplicate_filament()
     }
 }
 
+// Row -1: nothing is dragged.
+void MixedFilamentDialog::hold_filament_row(int row)
+{
+    m_held_row = row;
+    for (int i = 0; i < (int)m_filament_rows.size(); ++i)
+        m_filament_rows[i].handle->set_held(i == row);
+}
+
+// The dragged filament goes to the row next to the mouse; the filaments in between move up or down by one.
+void MixedFilamentDialog::drag_filament_to(int screen_y)
+{
+    if (m_held_row < 0 || m_held_row >= (int)m_filament_rows.size()) return;
+    int target = m_held_row, nearest = std::numeric_limits<int>::max();
+    for (int i = 0; i < (int)m_filament_rows.size(); ++i) {
+        const wxRect rect     = m_filament_rows[i].combo->GetScreenRect();
+        const int    distance = std::abs(screen_y - (rect.y + rect.height / 2));
+        if (distance < nearest) { nearest = distance; target = i; }
+    }
+    if (target == m_held_row) return;
+
+    std::vector<int> order;
+    for (int i = 0; i < (int)m_filament_rows.size(); ++i)
+        order.push_back(get_filament_index(i));
+    const int moved = order[m_held_row];
+    order.erase(order.begin() + m_held_row);
+    order.insert(order.begin() + target, moved);
+
+    m_gradient_direction = 0;
+    rebuild_all_combos_with_selections(order);
+    sync_rows_to_result();
+    hold_filament_row(target);
+    update_preview();
+}
+
 void MixedFilamentDialog::rebuild_filament_rows()
 {
     m_filament_rows_sizer->Clear(true);
@@ -1705,16 +1852,22 @@ void MixedFilamentDialog::rebuild_filament_rows()
     const std::vector<int> sels = stored_row_filaments();
     const int count = std::max(2, std::min((int)sels.size(), max_filaments_for_mode(m_current_mode)));
 
+    m_held_row      = -1;
+    int label_width = 0;
     for (int i = 0; i < count; ++i) {
         auto* row = new wxBoxSizer(wxHORIZONTAL);
 
-        auto* row_lbl = new wxStaticText(m_filament_rows_panel, wxID_ANY,
-                                         wxString::Format(_L("Filament %d"), i + 1),
-                                         wxDefaultPosition, wxSize(FromDIP(50), -1));
-        row_lbl->SetForegroundColour(StateColor::darkModeColorFor(wxColour("#242424")));
-        row_lbl->SetBackgroundColour(StateColor::darkModeColorFor(wxColour("#FFFFFF")));
-        if (m_current_mode == MODE_GRADIENT)
-            row_lbl->SetToolTip(_L("The first filament is at the bottom of the gradient, the last one at the top."));
+        auto* row_lbl = new FilamentRowHandle(m_filament_rows_panel, wxString::Format(_L("Filament %d"), i + 1), is_gradient);
+        label_width = row_lbl->GetMinSize().x;
+        if (is_gradient) {
+            row_lbl->SetToolTip(_L("Drag to change the order. The first filament is at the bottom of the gradient, the last one at the top."));
+            row_lbl->on_grab = [this, i]() { hold_filament_row(i); };
+            row_lbl->on_drag = [this](int screen_y) { drag_filament_to(screen_y); };
+            row_lbl->on_drop = [this]() {
+                hold_filament_row(-1);
+                update_compatibility_warning();
+            };
+        }
         row->Add(row_lbl, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(12));
 
         // Note: sw (color swatch panel) is kept for internal state tracking but hidden
@@ -1744,6 +1897,7 @@ void MixedFilamentDialog::rebuild_filament_rows()
         FilamentRow fr;
         fr.swatch = sw;
         fr.combo = cb;
+        fr.handle = row_lbl;
 
         populate_combo(cb, used_by_others, sel, fr.filament_indices);
 
@@ -1818,7 +1972,7 @@ void MixedFilamentDialog::rebuild_filament_rows()
             dc.DrawText(_L("back to the first"), FromDIP(8) + box + FromDIP(8), (sz.y - ext.y) / 2);
         });
         auto* row = new wxBoxSizer(wxHORIZONTAL);
-        row->AddSpacer(FromDIP(50 + 12)); // below the lists: label and gap of the rows above
+        row->AddSpacer(label_width + FromDIP(12)); // below the lists: label and gap of the rows above
         row->Add(m_gradient_back_row, 1, wxEXPAND);
         row->AddSpacer(FromDIP(8 + GRADIENT_END_LABEL_WIDTH));
         m_filament_rows_sizer->Add(row, 0, wxEXPAND);
@@ -1831,6 +1985,7 @@ void MixedFilamentDialog::rebuild_filament_rows()
     if (m_swatch_grid_panel) {
         m_swatch_grid_panel->DestroyChildren();
         build_swatch_grid();
+        m_swatch_card->Layout();
     }
 
     // Refresh card containers so backgrounds repaint after child changes
@@ -1847,7 +2002,7 @@ void MixedFilamentDialog::rebuild_filament_rows()
     for (size_t i = 0; i < m_filament_rows.size(); ++i)
         set_combo_combined_icon(m_filament_rows[i].combo, get_filament_index((int)i));
 
-    // The dialog has a fixed size, so the scroll range does not follow the number of rows by itself
+    // The size of the window stays as it is, so the scroll range does not follow the number of rows by itself
     if (m_scrolled_content) {
         m_scrolled_content->FitInside();
         m_scrolled_content->Layout();
@@ -1866,7 +2021,6 @@ void MixedFilamentDialog::build_gradient_repeat_card(wxSizer* parent_sizer)
     m_gradient_repeat_card = new StaticBox(m_scrolled_content, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxBORDER_NONE);
     m_gradient_repeat_card->SetCornerRadius(FromDIP(4));
     m_gradient_repeat_card->SetMinSize(wxSize(FromDIP(325), -1));
-    m_gradient_repeat_card->SetMaxSize(wxSize(FromDIP(325), -1));
     m_gradient_repeat_card->SetBackgroundColor(StateColor(std::pair(wxColour("#FFFFFF"), (int)StateColor::Normal)));
     m_gradient_repeat_card->SetBorderWidth(FromDIP(1));
     m_gradient_repeat_card->SetBorderColorNormal(wxColour("#F0F0F0"));
@@ -1880,7 +2034,7 @@ void MixedFilamentDialog::build_gradient_repeat_card(wxSizer* parent_sizer)
     };
     auto* title = text(_L("Repeat and direction"));
     title->SetFont(Label::Body_14);
-    card_sizer->Add(title, 0, wxTOP | wxLEFT | wxRIGHT, FromDIP(16));
+    card_sizer->Add(title, 0, wxEXPAND | wxTOP | wxLEFT | wxRIGHT, FromDIP(16));
     card_sizer->AddSpacer(FromDIP(8));
 
     auto* row = new wxBoxSizer(wxHORIZONTAL);
@@ -1972,7 +2126,7 @@ void MixedFilamentDialog::build_gradient_repeat_card(wxSizer* parent_sizer)
 
     m_gradient_repeat_card->SetSizer(card_sizer);
     m_gradient_repeat_card->Bind(wxEVT_LEFT_DOWN, [this](wxMouseEvent& evt) { this->SetFocus(); evt.Skip(); });
-    parent_sizer->Add(m_gradient_repeat_card, 0, wxALIGN_CENTER_HORIZONTAL | wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(16));
+    parent_sizer->Add(m_gradient_repeat_card, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(16));
     update_gradient_repeat_controls();
 }
 
@@ -2031,7 +2185,7 @@ void MixedFilamentDialog::draw_gradient_effect(wxDC& dc)
     dc.SetFont(Label::Body_12);
     const int    text_h  = dc.GetTextExtent("0").y;
     const wxSize sz      = m_preview_panel->GetClientSize();
-    const int    top     = text_h / 2, height = std::max(2, sz.y - text_h), width = std::min(FromDIP(PREVIEW_SIZE), sz.x);
+    const int    top     = text_h / 2, height = std::max(2, sz.y - text_h), width = std::max(1, std::min(sz.x, std::max(FromDIP(PREVIEW_SIZE), sz.x - FromDIP(GRADIENT_SCALE_WIDTH))));
     const int    repeats = course.repeating ? 2 : 1;
     const double last_s  = double(repeats * course.segments());
 
@@ -3355,7 +3509,7 @@ void MixedFilamentDialog::on_mode_changed(int mode_index)
             update_compatibility_warning();
     }
     Layout();
-    if (IsShown()) Fit();
+    if (m_scrolled_content) m_scrolled_content->FitInside();
 }
 
 void MixedFilamentDialog::update_gradient_selector_colors()
@@ -3760,8 +3914,7 @@ void MixedFilamentDialog::on_dpi_changed(const wxRect& /*suggested_rect*/)
         m_preview_panel->SetMinSize(wxSize(-1, FromDIP(GRADIENT_EFFECT_HEIGHT)));
     if (m_strip_panel)
         m_strip_panel->SetMinSize(wxSize(-1, FromDIP(STRIP_HEIGHT)));
-    Layout(); 
-    Fit();
+    Layout();
 }
 
 }} // namespace Slic3r::GUI
