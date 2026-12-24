@@ -161,6 +161,19 @@ public:
     // The renderer then draws these triangles with the gradient ramp instead of one averaged colour, and the unpainted
     // ones too if unpaintedFilament (the filament of the part) is one of them.
     void set_gradient_states(const std::vector<unsigned int>& states, unsigned int unpaintedFilament);
+    // Several painted lines of one gradient have a range each: the line numbers of the connected patches of a state, or one
+    // number for all of it. `timestamp` is that of the paint the numbers were made from.
+    struct GradientLineNumbers
+    {
+        unsigned int     state = 0;
+        bool             same_everywhere = false;
+        std::vector<int> numbers;
+        bool operator==(const GradientLineNumbers& other) const
+        {
+            return state == other.state && same_everywhere == other.same_everywhere && numbers == other.numbers;
+        }
+    };
+    void set_gradient_lines(std::vector<GradientLineNumbers> lines, uint64_t timestamp);
     void set_filter_state(bool is_filter_state);
 
     void ReleaseRenderChunks();
@@ -312,6 +325,7 @@ private:
     /** Recomputes the State->RGBA8 table on the render thread before workers run. */
     void RefreshRenderColorLut();
     Rgba8 RenderColorForState8(EnforcerBlockerType state) const noexcept;
+    Rgba8 RenderColorForTriangle8(int triangleIndex) const noexcept;
     void AppendTriangleLeaves(int triangleIndex, bool showWireframe, ChunkBuildResult& result) const;
     void UploadChunk(uint32_t chunkId, ChunkBuildResult&& result);
     void EnsureVboCapacity(unsigned int target, unsigned int& vboId, size_t& capacityBytes, size_t requiredBytes,
@@ -327,10 +341,13 @@ private:
     void UploadColorAdaptive(uint32_t chunkId, ColorUploadReason reason);
     void ClearRenderDirtyState();
     std::optional<ColorRGBA> FinalRenderColorForState(EnforcerBlockerType state) const;
-    void AppendTriangleColor(std::vector<uint8_t>& colors, EnforcerBlockerType state) const;
+    void AppendTriangleColor(std::vector<uint8_t>& colors, int triangleIndex) const;
 
     std::vector<Rgba8>     m_renderColorLut;
     std::vector<int>       m_gradientSlotOfState; // per state: ramp number (1-based) or 0
+    std::vector<GradientLineNumbers> m_gradientLines;
+    uint64_t                         m_gradientLinesTimestamp = 0;
+    std::vector<uint8_t>             m_gradientLineOfTriangle; // empty if no gradient has several lines
 
     std::vector<RenderChunk> m_renderChunks;
     std::vector<uint32_t> m_sourceToChunk;

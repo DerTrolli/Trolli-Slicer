@@ -7,6 +7,7 @@
 #include "libslic3r/TriangleMesh.hpp"
 #include "libslic3r/TriangleSelector.hpp"
 
+#include <algorithm>
 #include <cmath>
 
 using namespace Slic3r;
@@ -286,4 +287,95 @@ TEST_CASE("Gradient lock: pieces of a cut or split part keep it", "[MixedGradien
     const auto     moved  = MixedGradient::parse_anchors(transformed_gradient_anchors("5:1,0,0", turned));
     REQUIRE(near(moved.at(5)[0], 0.));
     REQUIRE(near(moved.at(5)[2], -1.));
+}
+
+namespace {
+
+// Paints the facets of a mesh that `where` accepts by their centre.
+template<typename Where> void paint(ModelVolume &volume, int filament, const Where &where)
+{
+    TriangleSelector            selector(volume.mesh());
+    const indexed_triangle_set &its = volume.mesh().its;
+    for (size_t i = 0; i < its.indices.size(); ++i) {
+        const auto &f      = its.indices[i];
+        const Vec3f centre = (its.vertices[f(0)] + its.vertices[f(1)] + its.vertices[f(2)]) / 3.f;
+        if (where(centre))
+            selector.set_facet(int(i), EnforcerBlockerType(filament));
+    }
+    volume.mmu_segmentation_facets.set(selector);
+}
+
+// A cylinder standing on the bed: vertical strips of two facets, 100 of them
+TriangleMesh tall_cylinder() { return make_cylinder(20., 40., 2. * PI / 100.); }
+
+} // namespace
+
+TEST_CASE("Gradient lines: separate patches of paint run by themselves, touching ones are one", "[MixedGradient]")
+{
+    Model        model;
+    ModelObject &object = *model.add_object();
+
+    // three cubes in one part, of different height and apart from each other
+    TriangleMesh mesh = make_cube(5., 5., 40.);
+    TriangleMesh middle = make_cube(5., 5., 10.), low = make_cube(5., 5., 0.4);
+    middle.translate(20.f, 0.f, 10.f);
+    low.translate(27.f, 0.f, 10.f);
+    mesh.merge(middle);
+    mesh.merge(low);
+    ModelVolume *volume = object.add_volume(mesh, false);
+    volume->config.set("extruder", 1);
+    paint(*volume, 6, [](const Vec3f &) { return true; });
+
+    std::vector<GradientPieces> parts{gradient_pieces(*volume, 6)};
+    std::vector<Transform3d>    trafos{Transform3d::Identity()};
+    REQUIRE(!parts.front().assigned);
+    REQUIRE(parts.front().pieces.size() == 3);
+    std::vector<GradientLine> lines = gradient_lines(parts, trafos, Vec3d::UnitZ());
+    REQUIRE(lines.size() == 2);
+    REQUIRE((near(lines[0].lo, 0.) && near(lines[0].hi, 40.)));
+    REQUIRE((near(lines[1].lo, 10.) && near(lines[1].hi, 20.)));
+    REQUIRE(lines[0].pieces.size() == 1);
+    REQUIRE(lines[1].pieces.size() == 2); // the speck belongs to the cube beside it and does not change its range
+
+    // the other way round, and placed somewhere else
+    trafos.front().translate(Vec3d(100., 50., 5.));
+    lines = gradient_lines(parts, trafos, -Vec3d::UnitZ());
+    REQUIRE((near(lines[0].lo, -45.) && near(lines[0].hi, -5.)));
+
+    // assigned instead of painted: all of it is one line, together with other parts
+    volume->config.set("extruder", 6);
+    ModelVolume *second = add_cube(object, 6);
+    parts  = {gradient_pieces(*volume, 6), gradient_pieces(*second, 6)};
+    trafos = {Transform3d::Identity(), Transform3d(Eigen::Translation3d(0., 0., 40.))};
+    REQUIRE(parts.front().assigned);
+    lines = gradient_lines(parts, trafos, Vec3d::UnitZ());
+    REQUIRE(lines.size() == 1);
+    REQUIRE((near(lines[0].lo, 0.) && near(lines[0].hi, 60.)));
+
+    REQUIRE(gradient_pieces(*volume, 7).pieces.empty());
+    REQUIRE(gradient_lines({gradient_pieces(*volume, 7)}, {Transform3d::Identity()}, Vec3d::UnitZ()).empty());
+}
+
+TEST_CASE("Gradient lines: patches that touch at an edge or a corner are connected, also when they were split", "[MixedGradient]")
+{
+    Model        model;
+    ModelVolume *volume = model.add_object()->add_volume(tall_cylinder(), false);
+    volume->config.set("extruder", 1);
+    const auto on_side = [](const Vec3f &c) { return std::hypot(c.x(), c.y()) > 19.; };
+    const auto angle   = [](const Vec3f &c) { return std::atan2(c.y(), c.x()); };
+
+    paint(*volume, 6, [&](const Vec3f &c) { return on_side(c) && std::abs(angle(c)) < 0.3; });
+    REQUIRE(gradient_pieces(*volume, 6).pieces.size() == 1);
+    paint(*volume, 6, [&](const Vec3f &c) { return on_side(c) && std::abs(std::abs(angle(c)) - 1.) < 0.3; });
+    GradientPieces two = gradient_pieces(*volume, 6);
+    REQUIRE(two.pieces.size() == 2);
+    REQUIRE(two.pieces[0].indices.size() + two.pieces[1].indices.size() == size_t(volume->mmu_segmentation_facets.get_facets(*volume, EnforcerBlockerType(6)).indices.size()));
+
+    // the same numbers for the paint tool, which has its own selector with the same paint
+    TriangleSelector selector(volume->mesh());
+    selector.deserialize(volume->mmu_segmentation_facets.get_data(), false);
+    std::vector<int> patches;
+    REQUIRE(selector.connected_patches(EnforcerBlockerType(6), patches) == 2);
+    for (int patch = 0; patch < 2; ++patch)
+        REQUIRE(size_t(std::count(patches.begin(), patches.end(), patch)) == two.pieces[size_t(patch)].indices.size());
 }

@@ -245,6 +245,8 @@ public:
     // BBS
     mutable std::vector<GUI::GLModel> mmuseg_models;
     mutable ObjectBase::Timestamp       mmuseg_ts;
+    // Trolli Slicer: painted states of a gradient that has several lines, one model per connected piece
+    mutable std::map<int, std::vector<GUI::GLModel>> mmuseg_gradient_pieces;
 
     // Ranges of triangle and quad indices to be rendered.
     std::pair<size_t, size_t>   tverts_range;

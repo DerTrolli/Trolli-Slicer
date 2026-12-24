@@ -89,12 +89,12 @@ int GradientPreview::slot_of_state(const std::vector<Slot>& slots, unsigned int 
 
 namespace {
 
-// What the parts print in each gradient (mesh coordinates), see gradient_points(). It changes with the paint, the mesh and
+// What the parts print in each gradient (mesh coordinates), see gradient_pieces(). It changes with the paint, the mesh and
 // the filament of the part, not with the transformation, so the paint is not read again while the user drags an object.
-struct VolumePoints
+struct VolumePieces
 {
-    std::vector<uint64_t>           signature;
-    std::vector<std::vector<Vec3f>> points; // one list per slot
+    std::vector<uint64_t>       signature;
+    std::vector<GradientPieces> pieces; // one entry per slot
 };
 
 struct ObjectRamps
@@ -103,7 +103,7 @@ struct ObjectRamps
     std::vector<GradientPreview::Ramp> ramps;
 };
 
-std::unordered_map<const ModelVolume*, VolumePoints>      s_volume_cache;
+std::unordered_map<const ModelVolume*, VolumePieces>      s_volume_cache;
 std::map<std::pair<const ModelObject*, int>, ObjectRamps> s_object_cache;
 
 void push_double(std::vector<uint64_t>& sig, double v)
@@ -127,7 +127,7 @@ unsigned int part_filament(const ModelVolume& volume)
     return static_cast<unsigned int>(std::max(volume.extruder_id(), 1));
 }
 
-const std::vector<std::vector<Vec3f>>& volume_points(const ModelVolume& volume, const std::vector<GradientPreview::Slot>& slots)
+const std::vector<GradientPieces>& volume_pieces(const ModelVolume& volume, const std::vector<GradientPreview::Slot>& slots)
 {
     std::vector<unsigned int> filaments;
     std::vector<uint64_t>     signature{static_cast<uint64_t>(volume.mmu_segmentation_facets.timestamp()),
@@ -136,12 +136,14 @@ const std::vector<std::vector<Vec3f>>& volume_points(const ModelVolume& volume, 
         filaments.push_back(s.state);
         signature.push_back(s.state);
     }
-    VolumePoints& cached = s_volume_cache[&volume];
+    VolumePieces& cached = s_volume_cache[&volume];
     if (cached.signature != signature) {
-        cached.points    = gradient_points(volume, filaments);
+        cached.pieces.clear();
+        for (const unsigned int filament : filaments)
+            cached.pieces.emplace_back(gradient_pieces(volume, filament));
         cached.signature = std::move(signature);
     }
-    return cached.points;
+    return cached.pieces;
 }
 
 // `direction` is a unit vector in the frame of the bed.
@@ -201,33 +203,62 @@ std::vector<GradientPreview::Ramp> GradientPreview::object_ramps(const ModelObje
             directions[i] = gradient_direction(object, bed_matrix, slots[i].state).value_or(directions[i]);
 
     // What each filament covers along its gradient, painted or assigned, and what the whole object does.
-    std::vector<Range> ranges(slots.size()), whole(slots.size());
-    for (const ModelVolume* mv : object.volumes) {
+    std::vector<Range>                       ranges(slots.size()), whole(slots.size());
+    std::vector<std::vector<GradientPieces>> pieces(slots.size(), std::vector<GradientPieces>(object.volumes.size()));
+    std::vector<Transform3d>                 trafos;
+    for (size_t volume_idx = 0; volume_idx < object.volumes.size(); ++volume_idx) {
+        const ModelVolume* mv     = object.volumes[volume_idx];
+        const Transform3d  to_bed = bed_matrix * mv->get_matrix();
+        trafos.emplace_back(to_bed);
         if (!mv->is_model_part())
             continue;
-        const Transform3d to_bed = bed_matrix * mv->get_matrix();
         const bool        has_hull = mv->get_convex_hull_shared_ptr() != nullptr && !mv->get_convex_hull().empty();
         const std::vector<Vec3f>& outline = has_hull ? mv->get_convex_hull().its.vertices : mv->mesh().its.vertices;
-        const std::vector<std::vector<Vec3f>>& points = volume_points(*mv, slots);
+        const std::vector<GradientPieces>& volume = volume_pieces(*mv, slots);
         for (size_t i = 0; i < slots.size(); ++i)
-            add_points(ranges[i], points[i], to_bed, directions[i]);
+            pieces[i][volume_idx] = volume[i];
         for (size_t i = 0; i < slots.size(); ++i)
             add_points(whole[i], outline, to_bed, directions[i]);
     }
 
+    int next_line = 1;
     for (size_t i = 0; i < slots.size(); ++i) {
+        const std::vector<GradientLine> lines = gradient_lines(pieces[i], trafos, directions[i]);
+        for (const GradientLine& line : lines) {
+            ranges[i].add(line.lo);
+            ranges[i].add(line.hi);
+        }
         // Nothing to go by yet, e.g. during the very first stroke: the whole object.
         Range range = ranges[i].valid() ? ranges[i] : whole[i];
         if (!range.valid())
             range = Range{0., 1.};
         out[i].upright = std::hypot(directions[i].x(), directions[i].y()) < 0.01 && directions[i].z() > 0.;
-        if (at_rest && range.hi > 0. && std::hypot(directions[i].x(), directions[i].y()) < 1e-4 && directions[i].z() > 0.)
+        const bool from_bed = at_rest && std::hypot(directions[i].x(), directions[i].y()) < 1e-4 && directions[i].z() > 0.;
+        if (from_bed && range.hi > 0.)
             range.lo = std::max(range.lo, 0.);
         MixedGradient::GradientCourse course = slots[i].course;
         course.set_range(range.lo, range.hi);
         const double scale = 1. / course.length_mm;
         out[i].plane = bed_matrix.matrix().transpose() *
                        Vec4d(directions[i].x() * scale, directions[i].y() * scale, directions[i].z() * scale, -scale * course.origin_mm);
+
+        if (lines.size() < 2 || next_line + int(lines.size()) > MAX_LINES)
+            continue;
+        out[i].first_line = next_line;
+        next_line += int(lines.size());
+        out[i].line_of_piece.resize(object.volumes.size());
+        out[i].assigned.resize(object.volumes.size());
+        for (size_t volume_idx = 0; volume_idx < object.volumes.size(); ++volume_idx) {
+            out[i].line_of_piece[volume_idx].assign(pieces[i][volume_idx].pieces.size(), 0);
+            out[i].assigned[volume_idx] = pieces[i][volume_idx].assigned;
+        }
+        for (size_t k = 0; k < lines.size(); ++k) {
+            MixedGradient::GradientCourse line = slots[i].course;
+            line.set_range(from_bed && lines[k].hi > 0. ? std::max(lines[k].lo, 0.) : lines[k].lo, lines[k].hi);
+            out[i].lines.push_back({float(course.length_mm / line.length_mm), float((course.origin_mm - line.origin_mm) / line.length_mm)});
+            for (const auto& [volume_idx, piece] : lines[k].pieces)
+                out[i].line_of_piece[volume_idx][piece] = int(k);
+        }
     }
 
     s_object_cache[key] = ObjectRamps{std::move(signature), out};
@@ -262,16 +293,35 @@ void GradientPreview::set_ramps(GLShaderProgram& shader, const std::vector<Ramp>
     const int plane_loc = shader.get_uniform_location("gradient_plane");
     if (plane_loc >= 0)
         glsafe(::glUniform4fv(plane_loc, GLsizei(MAX_SLOTS), planes.data()));
+
+    std::array<float, MAX_LINES * 2> lines{};
+    for (size_t i = 0; i < size_t(MAX_LINES); ++i)
+        lines[i * 2] = 1.f;
+    for (const Ramp& ramp : ramps)
+        for (size_t k = 0; k < ramp.lines.size() && size_t(ramp.first_line) + k < size_t(MAX_LINES); ++k) {
+            lines[(size_t(ramp.first_line) + k) * 2]     = ramp.lines[k].scale;
+            lines[(size_t(ramp.first_line) + k) * 2 + 1] = ramp.lines[k].shift;
+        }
+    const int lines_loc = shader.get_uniform_location("gradient_lines");
+    if (lines_loc >= 0)
+        glsafe(::glUniform2fv(lines_loc, GLsizei(MAX_LINES), lines.data()));
 }
 
-void GradientPreview::select_slot(GLShaderProgram& shader, int slot)
+const std::vector<indexed_triangle_set>& GradientPreview::pieces(const ModelVolume& volume, const std::vector<Slot>& slots, size_t slot)
 {
+    return volume_pieces(volume, slots)[slot].pieces;
+}
+
+void GradientPreview::select_slot(GLShaderProgram& shader, int slot, int line)
+{
+    shader.set_uniform("gradient_line", line);
     shader.set_uniform("gradient_slot", slot);
 }
 
 void GradientPreview::reset(GLShaderProgram& shader)
 {
     shader.set_uniform("gradient_slot", 0);
+    shader.set_uniform("gradient_line", 0);
     shader.set_uniform("gradient_markers", false);
 }
 

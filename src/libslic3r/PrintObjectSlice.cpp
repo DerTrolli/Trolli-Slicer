@@ -4486,8 +4486,10 @@ static std::vector<std::vector<ExPolygons>> areas_of_gradient_lines(const PrintO
     for (size_t i = 0; i < lines.size(); ++i) {
         for (const auto &[part, piece] : lines[i].pieces) {
             indexed_triangle_set its = parts[part].assigned ? volumes[part]->mesh().its : parts[part].pieces[piece];
-            its_transform(its, Transform3d(print_object.trafo_centered() * volumes[part]->get_matrix()));
-            its_merge(paint[i], std::move(its));
+            const Transform3d    trafo = print_object.trafo_centered() * volumes[part]->get_matrix();
+            for (stl_vertex &vertex : its.vertices)
+                vertex = (trafo * vertex.cast<double>()).cast<float>();
+            its_merge(paint[i], its);
         }
         trees[i] = AABBTreeIndirect::build_aabb_tree_over_indexed_triangle_set(paint[i].vertices, paint[i].indices);
         for (const Vec3f &vertex : paint[i].vertices)

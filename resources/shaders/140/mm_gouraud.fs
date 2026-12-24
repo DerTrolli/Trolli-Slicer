@@ -75,14 +75,17 @@ uniform bool show_wireframe;
 uniform int   gradient_slot;                                        // 0 = off, 1..GRADIENT_SLOTS = ramp for uniform-colour draws
 uniform vec3  gradient_lut[GRADIENT_SLOTS * GRADIENT_POINTS];       // ramp colours, from the start to the end of one repeat
 uniform float gradient_repeats[GRADIENT_SLOTS];                     // 1 = starts again at every whole position, 0 = keeps its end colours
+#define GRADIENT_LINES  96
+uniform vec2  gradient_lines[GRADIENT_LINES];                       // painted lines with a range of their own: position * x + y; 0 = the whole ramp
+uniform int   gradient_line;                                        // which of them, for uniform-colour draws
 uniform vec4  gradient_plane[GRADIENT_SLOTS];                       // position on the ramp (one repeat is 0..1) = dot(xyz, world position) + w
 
-vec3 gradient_color(int slot, vec3 pos)
+vec3 gradient_color(int slot, int line, vec3 pos)
 {
     vec3 col = vec3(0.5);
     for (int s = 0; s < GRADIENT_SLOTS; ++s) {
         if (s == slot) {
-            float t = dot(gradient_plane[s].xyz, pos) + gradient_plane[s].w;
+            float t = (dot(gradient_plane[s].xyz, pos) + gradient_plane[s].w) * gradient_lines[line].x + gradient_lines[line].y;
             t = (gradient_repeats[s] > 0.5 ? fract(t) : clamp(t, 0.0, 1.0)) * float(GRADIENT_POINTS - 1);
             for (int p = 0; p < GRADIENT_POINTS - 1; ++p) {
                 if (t >= float(p))
@@ -97,13 +100,13 @@ uniform bool gradient_markers;                                      // outline b
 
 // True on a thin line where the ramp begins or ends, or where a repeating one starts again. pos_dx, pos_dy = change of the position from pixel to pixel.
 // Faces that lie flat at an end of the ramp (the top of a cube) keep their colour.
-bool gradient_end_marker(int slot, vec3 pos, vec3 pos_dx, vec3 pos_dy)
+bool gradient_end_marker(int slot, int line, vec3 pos, vec3 pos_dx, vec3 pos_dy)
 {
     bool marker = false;
     for (int s = 0; s < GRADIENT_SLOTS; ++s) {
         if (s == slot) {
-            vec3  axis      = gradient_plane[s].xyz;
-            float t         = dot(axis, pos) + gradient_plane[s].w;
+            vec3  axis      = gradient_plane[s].xyz * gradient_lines[line].x;
+            float t         = dot(axis, pos) + gradient_plane[s].w * gradient_lines[line].x + gradient_lines[line].y;
             float t_step    = abs(dot(axis, pos_dx)) + abs(dot(axis, pos_dy));
             float axis_size = length(axis); // ramp per mm
             vec3  normal    = cross(pos_dx, pos_dy);
@@ -130,16 +133,20 @@ void main()
     vec3  pos_dx = dFdx(world_pos.xyz);
     vec3  pos_dy = dFdy(world_pos.xyz);
     int   gslot = 0;
+    int   gline = 0;
     if (use_vertex_color) {
         float alpha_byte = paint_color.a * 255.0;
         if (alpha_byte > 0.5 && alpha_byte < float(GRADIENT_SLOTS) + 0.5)
             gslot = int(alpha_byte + 0.5);
-    } else
+        gline = gslot > 0 ? int(paint_color.r * 255.0 + 0.5) : 0; // the red byte carries the line, the ramp makes the colour
+    } else {
         gslot = gradient_slot;
+        gline = gradient_line;
+    }
     if (gslot > 0) {
-        color = gradient_color(gslot - 1, world_pos.xyz);
+        color = gradient_color(gslot - 1, gline, world_pos.xyz);
         alpha = 1.0;
-        if (gradient_markers && gradient_end_marker(gslot - 1, world_pos.xyz, pos_dx, pos_dy))
+        if (gradient_markers && gradient_end_marker(gslot - 1, gline, world_pos.xyz, pos_dx, pos_dy))
             color = (dot(color, vec3(0.299, 0.587, 0.114)) > 0.5) ? vec3(0.08) : vec3(1.0);
     }
 

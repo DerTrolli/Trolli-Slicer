@@ -316,8 +316,19 @@ void GLGizmoPainterBase::render_triangles(const Selection& selection) const
         shader->set_uniform("slope.volume_world_normal_matrix", normal_matrix);
         shader->set_uniform("slope.normal_z", normal_z);
         if (get_painter_type() == PainterGizmoType::MM_SEGMENTATION) {
-            if (TriangleSelectorPatch* patch = dynamic_cast<TriangleSelectorPatch*>(m_triangle_selectors[mesh_id].get()))
+            if (TriangleSelectorPatch* patch = dynamic_cast<TriangleSelectorPatch*>(m_triangle_selectors[mesh_id].get())) {
                 patch->set_gradient_states(gradient_states, static_cast<unsigned int>(std::max(mv->extruder_id(), 1)));
+                const size_t volume_idx = size_t(std::find(mo->volumes.begin(), mo->volumes.end(), mv) - mo->volumes.begin());
+                std::vector<TriangleSelectorPatch::GradientLineNumbers> lines;
+                for (size_t i = 0; i < gradient_ramps.size(); ++i)
+                    if (std::vector<int> numbers = gradient_ramps[i].line_numbers(volume_idx); !numbers.empty()) {
+                        const bool assigned = gradient_ramps[i].assigned[volume_idx];
+                        if (assigned)
+                            lines.push_back({static_cast<unsigned int>(EnforcerBlockerType::NONE), true, numbers});
+                        lines.push_back({gradient_states[i], assigned, std::move(numbers)});
+                    }
+                patch->set_gradient_lines(std::move(lines), static_cast<uint64_t>(mv->mmu_segmentation_facets.timestamp()));
+            }
             if (!gradient_ramps.empty())
                 GradientPreview::set_ramps(*shader, gradient_ramps, mv->get_matrix() * trafo_matrix.inverse());
         }
@@ -1898,6 +1909,37 @@ void TriangleSelectorPatch::set_gradient_states(const std::vector<unsigned int>&
     m_paint_changed = true;
 }
 
+void TriangleSelectorPatch::set_gradient_lines(std::vector<GradientLineNumbers> lines, uint64_t timestamp)
+{
+    // Between two strokes nothing changes, and during a stroke the new paint shows the range of the whole gradient.
+    if (lines == m_gradientLines && (timestamp == m_gradientLinesTimestamp || lines.empty()))
+        return;
+    m_gradientLines          = std::move(lines);
+    m_gradientLinesTimestamp = timestamp;
+
+    std::vector<uint8_t> lineOfTriangle;
+    if (!m_gradientLines.empty())
+        lineOfTriangle.assign(m_triangles.size(), 0);
+    std::vector<int> patchOfTriangle;
+    for (const GradientLineNumbers& line : m_gradientLines) {
+        const EnforcerBlockerType state = static_cast<EnforcerBlockerType>(line.state);
+        if (line.same_everywhere) {
+            for (size_t i = 0; i < m_triangles.size(); ++i)
+                if (m_triangles[i].valid() && !m_triangles[i].is_split() && m_triangles[i].get_state() == state)
+                    lineOfTriangle[i] = static_cast<uint8_t>(line.numbers.front());
+        } else if (this->connected_patches(state, patchOfTriangle) == static_cast<int>(line.numbers.size())) {
+            for (size_t i = 0; i < m_triangles.size(); ++i)
+                if (patchOfTriangle[i] >= 0)
+                    lineOfTriangle[i] = static_cast<uint8_t>(line.numbers[static_cast<size_t>(patchOfTriangle[i])]);
+        }
+    }
+    if (lineOfTriangle == m_gradientLineOfTriangle)
+        return;
+    m_gradientLineOfTriangle = std::move(lineOfTriangle);
+    m_allColorDirty = true;
+    m_update_render_data = true;
+}
+
 void TriangleSelectorPatch::OnSelectorMutation(MutationKind kind, int sourceTriangle)
 {
     TriangleSelectorGUI::OnSelectorMutation(kind, sourceTriangle);
@@ -1915,8 +1957,13 @@ void TriangleSelectorPatch::OnSelectorMutation(MutationKind kind, int sourceTria
         m_allColorDirty = true;
         break;
     case MutationKind::IndexRebuild:
+        // the triangles have new numbers, the lines are looked up again with the next frame
+        m_gradientLines.clear();
+        m_gradientLineOfTriangle.clear();
         break;
     case MutationKind::FullReset:
+        m_gradientLines.clear();
+        m_gradientLineOfTriangle.clear();
         MarkAllChunksTopologyDirty();
         break;
     }
@@ -1993,9 +2040,9 @@ std::optional<ColorRGBA> TriangleSelectorPatch::FinalRenderColorForState(Enforce
     return adjust_color_for_rendering(m_ebt_colors[static_cast<size_t>(colorIndex)]);
 }
 
-void TriangleSelectorPatch::AppendTriangleColor(std::vector<uint8_t>& colors, EnforcerBlockerType state) const
+void TriangleSelectorPatch::AppendTriangleColor(std::vector<uint8_t>& colors, int triangleIndex) const
 {
-    const Rgba8 rgba = RenderColorForState8(state);
+    const Rgba8 rgba = RenderColorForTriangle8(triangleIndex);
 
     for (size_t vertexIndex = 0; vertexIndex < 3; ++vertexIndex)
         colors.insert(colors.end(), rgba.begin(), rgba.end());
@@ -2029,7 +2076,7 @@ void TriangleSelectorPatch::AppendTriangleLeaves(int triangleIndex, bool showWir
         }
     }
 
-    AppendTriangleColor(result.colorsRgba, triangle.get_state());
+    AppendTriangleColor(result.colorsRgba, triangleIndex);
     result.vertexCount += 3;
 }
 
@@ -2151,8 +2198,9 @@ void TriangleSelectorPatch::RefreshRenderColorLut()
         if (color.has_value()) {
             m_renderColorLut[stateIndex] = Rgba8{color->r_uchar(), color->g_uchar(), color->b_uchar(), color->a_uchar()};
             // Gradient state: the ramp number (1..6) travels in the alpha byte, the shader turns it into the ramp colour.
+            // The red byte is the number of the line, see RenderColorForTriangle8(); 0 is the whole ramp.
             if (stateIndex < m_gradientSlotOfState.size() && m_gradientSlotOfState[stateIndex] > 0)
-                m_renderColorLut[stateIndex][3] = static_cast<uint8_t>(m_gradientSlotOfState[stateIndex]);
+                m_renderColorLut[stateIndex] = Rgba8{0, 0, 0, static_cast<uint8_t>(m_gradientSlotOfState[stateIndex])};
         }
     }
 }
@@ -2163,6 +2211,16 @@ TriangleSelectorPatch::Rgba8 TriangleSelectorPatch::RenderColorForState8(Enforce
     if (stateIndex < 0 || static_cast<size_t>(stateIndex) >= m_renderColorLut.size())
         return Rgba8{0, 0, 0, 0};
     return m_renderColorLut[static_cast<size_t>(stateIndex)];
+}
+
+TriangleSelectorPatch::Rgba8 TriangleSelectorPatch::RenderColorForTriangle8(int triangleIndex) const noexcept
+{
+    const size_t index = static_cast<size_t>(triangleIndex);
+    const size_t state = static_cast<size_t>(m_triangles[index].get_state());
+    Rgba8        rgba  = RenderColorForState8(static_cast<EnforcerBlockerType>(state));
+    if (index < m_gradientLineOfTriangle.size() && state < m_gradientSlotOfState.size() && m_gradientSlotOfState[state] > 0)
+        rgba[0] = m_gradientLineOfTriangle[index];
+    return rgba;
 }
 
 void TriangleSelectorPatch::render(ImGuiWrapper* imgui, const Transform3d& matrix)
@@ -2584,7 +2642,7 @@ void TriangleSelectorPatch::RewriteTriangleColors(int triangleIndex, RenderChunk
         return;
     }
 
-    const Rgba8 rgba = RenderColorForState8(triangle.get_state());
+    const Rgba8 rgba = RenderColorForTriangle8(triangleIndex);
     for (size_t vertexIndex = 0; vertexIndex < 3; ++vertexIndex) {
         const size_t byteOffset = static_cast<size_t>(vertexOffset) * 4;
         if (byteOffset + rgba.size() > chunk.colorsRgba.size())

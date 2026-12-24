@@ -43,14 +43,17 @@ uniform SlopeDetection slope;
 uniform int   gradient_slot;                                        // 0 = off, 1..GRADIENT_SLOTS = ramp for uniform-colour draws
 uniform vec3  gradient_lut[GRADIENT_SLOTS * GRADIENT_POINTS];       // ramp colours, from the start to the end of one repeat
 uniform float gradient_repeats[GRADIENT_SLOTS];                     // 1 = starts again at every whole position, 0 = keeps its end colours
+#define GRADIENT_LINES  96
+uniform vec2  gradient_lines[GRADIENT_LINES];                       // painted lines with a range of their own: position * x + y; 0 = the whole ramp
+uniform int   gradient_line;                                        // which of them, for uniform-colour draws
 uniform vec4  gradient_plane[GRADIENT_SLOTS];                       // position on the ramp (one repeat is 0..1) = dot(xyz, world position) + w
 
-vec3 gradient_color(int slot, vec3 pos)
+vec3 gradient_color(int slot, int line, vec3 pos)
 {
     vec3 col = vec3(0.5);
     for (int s = 0; s < GRADIENT_SLOTS; ++s) {
         if (s == slot) {
-            float t = dot(gradient_plane[s].xyz, pos) + gradient_plane[s].w;
+            float t = (dot(gradient_plane[s].xyz, pos) + gradient_plane[s].w) * gradient_lines[line].x + gradient_lines[line].y;
             t = (gradient_repeats[s] > 0.5 ? fract(t) : clamp(t, 0.0, 1.0)) * float(GRADIENT_POINTS - 1);
             for (int p = 0; p < GRADIENT_POINTS - 1; ++p) {
                 if (t >= float(p))
@@ -95,7 +98,7 @@ void main()
 
     // the cut tool's colours for the two halves come first
     if (gradient_slot > 0 && !use_color_clip_plane)
-        color.rgb = gradient_color(gradient_slot - 1, world_pos.xyz);
+        color.rgb = gradient_color(gradient_slot - 1, gradient_line, world_pos.xyz);
 
     if (slope.actived) {
          if(world_pos.z<0.1&&world_pos.z>-0.1)

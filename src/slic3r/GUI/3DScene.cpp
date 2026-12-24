@@ -686,6 +686,7 @@ void GLVolume::simple_render(GLShaderProgram*        shader,
         color_volume = true;
         if (model_volume->mmu_segmentation_facets.timestamp() != mmuseg_ts) {
             mmuseg_models.clear();
+            mmuseg_gradient_pieces.clear();
             std::vector<indexed_triangle_set> its_per_color;
             model_volume->mmu_segmentation_facets.get_facets(*model_volume, its_per_color);
             mmuseg_models.resize(its_per_color.size());
@@ -703,7 +704,9 @@ void GLVolume::simple_render(GLShaderProgram*        shader,
     // Gradient mixed filaments: draw the real colour ramp instead of one averaged colour, painted or assigned to the part.
     // Only the Prepare-view shader ("gouraud") carries the ramp; ban_light draws encode the extruder in alpha and keep their colour.
     std::vector<GUI::GradientPreview::Slot> gradient_slots;
+    std::vector<GUI::GradientPreview::Ramp> gradient_ramps;
     int                                     part_gradient_slot = 0; // ramp of the unpainted surface
+    int                                     part_gradient_line = 0; // and its line, if the gradient has several
     if (shader != nullptr && !picking && !ban_light && model_volume != nullptr && model_volume->is_model_part() &&
         (color_volume || (visible && !disabled && !force_neutral_color && model_volume->extruder_id() > GUI::wxGetApp().filaments_cnt())) &&
         shader->get_name() == "gouraud") {
@@ -716,9 +719,12 @@ void GLVolume::simple_render(GLShaderProgram*        shader,
             const Transform3d bed_matrix = assembling ? model_object->instances[instance_idx()]->get_transformation().get_matrix() :
                                                         m_instance_transformation.get_matrix();
             GUI::GradientPreview::upload(*shader, gradient_slots, false);
-            GUI::GradientPreview::set_ramps(*shader, GUI::GradientPreview::object_ramps(*model_object, instance_idx(), bed_matrix, gradient_slots),
-                                            model_volume->get_matrix() * world_matrix().inverse());
+            gradient_ramps = GUI::GradientPreview::object_ramps(*model_object, instance_idx(), bed_matrix, gradient_slots);
+            GUI::GradientPreview::set_ramps(*shader, gradient_ramps, model_volume->get_matrix() * world_matrix().inverse());
             part_gradient_slot = GUI::GradientPreview::slot_of_state(gradient_slots, unsigned(std::max(model_volume->extruder_id(), 1)));
+            if (part_gradient_slot > 0)
+                if (const std::vector<int> lines = gradient_ramps[part_gradient_slot - 1].line_numbers(size_t(volume_idx())); !lines.empty())
+                    part_gradient_line = lines.front();
         }
     }
 
@@ -768,7 +774,27 @@ void GLVolume::simple_render(GLShaderProgram*        shader,
             }
             const int gradient_slot = idx == 0 ? part_gradient_slot : GUI::GradientPreview::slot_of_state(gradient_slots, unsigned(idx));
             if (gradient_slot > 0)
-                GUI::GradientPreview::select_slot(*shader, gradient_slot);
+                GUI::GradientPreview::select_slot(*shader, gradient_slot, gradient_slot == part_gradient_slot ? part_gradient_line : 0);
+            // Several painted lines: each of them with its own range.
+            if (gradient_slot > 0 && gradient_slot != part_gradient_slot && tverts_range == std::make_pair<size_t, size_t>(0, -1)) {
+                const std::vector<int> lines = gradient_ramps[gradient_slot - 1].line_numbers(size_t(volume_idx()));
+                if (!lines.empty()) {
+                    std::vector<GUI::GLModel>& models = mmuseg_gradient_pieces[idx];
+                    if (models.size() != lines.size()) {
+                        const std::vector<indexed_triangle_set>& pieces = GUI::GradientPreview::pieces(*model_volume, gradient_slots, size_t(gradient_slot - 1));
+                        models = std::vector<GUI::GLModel>(pieces.size());
+                        for (size_t piece = 0; piece < pieces.size(); ++piece)
+                            models[piece].init_from(pieces[piece]);
+                    }
+                    for (size_t piece = 0; piece < models.size() && piece < lines.size(); ++piece) {
+                        GUI::GradientPreview::select_slot(*shader, gradient_slot, lines[piece]);
+                        models[piece].set_color(m.get_color());
+                        models[piece].render();
+                    }
+                    GUI::GradientPreview::select_slot(*shader, 0);
+                    continue;
+                }
+            }
             if (tverts_range == std::make_pair<size_t, size_t>(0, -1))
                 m.render();
             else
@@ -778,7 +804,7 @@ void GLVolume::simple_render(GLShaderProgram*        shader,
         }
     } else {
         if (part_gradient_slot > 0)
-            GUI::GradientPreview::select_slot(*shader, part_gradient_slot);
+            GUI::GradientPreview::select_slot(*shader, part_gradient_slot, part_gradient_line);
         // Select LOD model based on current LOD level
         static int lodRenderLogCounter = 0;
         lodRenderLogCounter++;
