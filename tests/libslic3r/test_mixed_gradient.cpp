@@ -349,11 +349,11 @@ TEST_CASE("Top and bottom faces: as many lines have a filament as its share is",
             std::vector<std::vector<MixedGradient::LinePiece>> lines;
             for (long line = -50; line < 50; ++line) {
                 const bool back = line % 2 != 0;
-                lines.emplace_back(MixedGradient::cut_line(course, back ? hi : lo, back ? lo : hi, 60., MixedGradient::line_threshold(line), 1.));
+                lines.emplace_back(MixedGradient::cut_line(course, back ? hi : lo, back ? lo : hi, 600., MixedGradient::line_threshold(line), 1.));
                 double before = 0.;
                 for (const MixedGradient::LinePiece &piece : lines.back()) {
                     REQUIRE(piece.filament >= 1);
-                    REQUIRE((piece.end - before) * 60. >= 1. - 1e-6);
+                    REQUIRE((piece.end - before) * 600. >= 1. - 1e-6);
                     before = piece.end;
                 }
                 REQUIRE(before == 1.);
