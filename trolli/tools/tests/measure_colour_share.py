@@ -24,8 +24,8 @@ from collections import defaultdict
 WORD = re.compile(r"([XYZEF])(-?\d*\.?\d+)")
 
 
-def wall_moves(path):
-    """Yield (tool, x, y, z, extruded mm) for the middle of every extruding outer-wall move."""
+def wall_moves(path, longest=math.inf):
+    """Yield (tool, x, y, z, extruded mm) for the middle of every extruding outer-wall move, in pieces of `longest` mm at most."""
     x = y = z = 0.0
     tool = 0
     height = 0.2
@@ -62,7 +62,10 @@ def wall_moves(path):
                 if outer and not wiping and extruded > 0 and (nx != x or ny != y):
                     if not relative:
                         sys.exit("This file uses absolute extrusion (M82), which this script can't read.")
-                    yield tool, (x + nx) / 2, (y + ny) / 2, (z + nz) / 2 - height / 2, extruded
+                    n = max(1, math.ceil(math.hypot(nx - x, ny - y) / longest))
+                    for i in range(n):
+                        t = (i + 0.5) / n
+                        yield tool, x + (nx - x) * t, y + (ny - y) * t, z + (nz - z) * t - height / 2, extruded / n
                 x, y, z = nx, ny, nz
     if arcs:
         print(f"Warning: {arcs} outer-wall arc moves were ignored. Turn arc fitting off.", file=sys.stderr)
@@ -94,7 +97,7 @@ def main():
 
     steps = defaultdict(lambda: defaultdict(float))
     tools = set()
-    for tool, x, y, z, extruded in wall_moves(args.gcode):
+    for tool, x, y, z, extruded in wall_moves(args.gcode, args.bin / 4):
         if args.box and not (args.box[0] <= x <= args.box[1] and args.box[2] <= y <= args.box[3]):
             continue
         position = x * direction[0] + y * direction[1] + z * direction[2]

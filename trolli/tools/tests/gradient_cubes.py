@@ -2,12 +2,14 @@
 """Variants of a project with gradient cubes, and a check of the sliced colour share against the wanted one.
 
   gradient_cubes.py make base.3mf out.3mf [--stops 3,1,2] [--ends 0.99,0.01] [--set layer_height=0.12] [--zscale 0.5]
-                    [--copy] [--turn 30] [--fixed]
+                    [--copy] [--turn 30 [--lock]] [--bottom-up] [--fixed]
   gradient_cubes.py check out.3mf plate.gcode [--csv prefix]
 
 The base project has objects whose names contain "Assign" (assigned to the gradient row) and "Painted" (painted with it), both
 27 mm cubes. "make" writes out.3mf.expect.json with the bed area of each cube and the course; "check" reads it.
   --circular [--repeat 20]  blends back to the first filament, every so many mm
+  --turn 45  lies on its side by so many degrees, around the Y axis; with --lock the gradient was made before that and turns with it
+  --bottom-up  "Always keep gradient from bottom up" is on
   --copy   an identical copy of the assigned cube as an object of its own
   --no-gradient  the gradient row becomes a plain 50/50 mix, for comparing two versions of the slicer
   --fixed  the assigned cube uses a plain 50/50 mix instead of the gradient (its share must then stay at 50 %)
@@ -15,6 +17,7 @@ The base project has objects whose names contain "Assign" (assigned to the gradi
 import argparse
 import csv
 import json
+import math
 import re
 import sys
 import zipfile
@@ -40,8 +43,8 @@ def make(args):
     parts = [("g" + ("".join(map(str, stops)) if len(stops) > 2 else "")) if re.fullmatch(r"g[\d/]*", p) else p for p in parts]
     parts = [f"r1/{start:.4f}/{end:.4f}" if p.startswith("r1/") else p for p in parts]
     rows[row] = ",".join(parts)
-    if args.circular:
-        parts.append(f"q1/{args.repeat:g}")
+    if args.circular or args.bottom_up:
+        parts.append(f"q{int(args.circular)}/{args.repeat:g}" + ("/1" if args.bottom_up else ""))
         rows[row] = ",".join(parts)
     if args.no_gradient:
         rows[row] = ",".join("z0" if p == "z2" else "cm0" if p == "cm3" else p for p in parts if not p.startswith("r1/"))
@@ -77,9 +80,13 @@ def make(args):
         settings = settings.replace(inst, inst + inst.replace(f'value="{oid}"', 'value="98"').replace('"identify_id" value="', '"identify_id" value="9'))
         names["98"] = "Copied Assign"
 
-    import math
+    if args.lock:
+        for oid, name in names.items():
+            if "Assign" in name or "Painted" in name:
+                settings = re.sub(rf'(<object id="{oid}">.*?<part id="\d+" subtype="normal_part">\n)',
+                                  rf'\g<1>      <metadata key="gradient_anchors" value="{physical + row + 1}:0,0,1"/>\n', settings, count=1, flags=re.S)
     ca, sa = math.cos(math.radians(args.turn)), math.sin(math.radians(args.turn))
-    boxes = {}
+    boxes, axes = {}, {}
 
     def place(m):
         oid, x, y = m[2], float(m[3]), float(m[4])
@@ -91,6 +98,8 @@ def make(args):
         if kind:
             reach = abs(ca) * HALF + abs(sa) * h + 2
             boxes[kind] = [x - reach, x + reach, y - HALF - 2, y + HALF + 2, 2 * lift]
+            if args.lock and not args.bottom_up:  # along the axis of the model: direction, middle, half the length
+                axes[kind] = [sa, ca, x, lift, h]
         s = args.zscale
         return f'{m[1]}transform="{ca:.6f} 0 {-sa:.6f} 0 1 0 {sa * s:.6f} 0 {ca * s:.6f} {x} {y} {lift:.6f}"'
 
@@ -103,7 +112,7 @@ def make(args):
     order = stops if start >= end or len(stops) > 2 else stops[::-1]
     lo, hi = (0.0, 1.0) if len(stops) > 2 else (1 - max(start, end), 1 - min(start, end))
     lo, hi = (0.0 if lo < 0.015 else lo), (1.0 if hi > 0.985 else hi)
-    json.dump({"boxes": boxes, "stops": order, "first": lo, "last": hi, "circular": args.circular, "repeat": args.repeat, "fixed": args.fixed, "raft": float(cfg.get("raft_layers", 0)) > 0,
+    json.dump({"boxes": boxes, "axes": axes, "stops": order, "first": lo, "last": hi, "circular": args.circular, "repeat": args.repeat, "fixed": args.fixed, "raft": float(cfg.get("raft_layers", 0)) > 0,
                "first_layer": float(cfg["initial_layer_print_height"])}, open(args.out + ".expect.json", "w"), indent=1)
 
 
@@ -129,7 +138,7 @@ def wanted(expect, z, height):
 
 def check(args):
     expect = json.load(open(args.project + ".expect.json"))
-    moves = list(wall_moves(args.gcode))
+    moves = list(wall_moves(args.gcode, 0.5 if expect.get("axes") else math.inf))
     ok = True
     for kind, (x0, x1, y0, y1, height) in expect["boxes"].items():
         mine = [m for m in moves if x0 <= m[1] <= x1 and y0 <= m[2] <= y1]
@@ -138,10 +147,15 @@ def check(args):
         bottom = min(m[3] for m in mine) - expect["first_layer"] / 2 if expect["raft"] else 0.0
         steps, target, total = defaultdict(lambda: defaultdict(float)), defaultdict(lambda: defaultdict(float)), defaultdict(float)
         fixed = kind == "assigned" and expect["fixed"]
-        for tool, _, _, z, e in mine:
+        axis = expect.get("axes", {}).get(kind)
+        if axis:
+            height = 2 * axis[4]
+        for tool, x, _, z, e in mine:
             z -= bottom
             if z < expect["first_layer"]:
                 continue
+            if axis:
+                z = min(max((x - axis[2]) * axis[0] + (z - axis[3]) * axis[1] + axis[4], 0.0), height - 1e-6)
             step = int(z // 2)
             if (step + 1) * 2 > height + 1e-6:
                 continue
@@ -185,7 +199,7 @@ m.add_argument("base"); m.add_argument("out")
 m.add_argument("--stops", default="3,1"); m.add_argument("--ends", default="0.99,0.01")
 m.add_argument("--set", action="append", default=[]); m.add_argument("--zscale", type=float, default=1.0)
 m.add_argument("--turn", type=float, default=0.0); m.add_argument("--copy", action="store_true"); m.add_argument("--fixed", action="store_true")
-m.add_argument("--no-gradient", action="store_true")
+m.add_argument("--no-gradient", action="store_true"); m.add_argument("--lock", action="store_true"); m.add_argument("--bottom-up", action="store_true")
 m.add_argument("--circular", action="store_true"); m.add_argument("--repeat", type=float, default=0.0)
 c = sub.add_parser("check")
 c.add_argument("project"); c.add_argument("gcode"); c.add_argument("--csv")
