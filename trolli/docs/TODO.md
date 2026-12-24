@@ -6,10 +6,26 @@ Last updated 2026-12-24. The source now lives in this private repository.
 
 Installed: 0.3.6 (fewer stops on visible walls, larger mixing window), sliced and measured, first print with it on 2026-12-24; see `CHANGELOG.md`. The gradient brush of 0.2.0 is gone. Section 2 below is history: the plan that counts has five steps.
 
-### 0.4.0 (branch `color-core`)
+### 0.4.0 (branch `color-core`), order of work on 2026-12-24
 
-- [ ] Closed body inside (experimental), an idea of the owner: a body in one filament with its own walls, top and bottom, the colors of the model around it on all sides, any infill in it. Then a test print: 1, 2, 3 colored walls and several colored layers over white, and a Benchy
-- [ ] Straight move over the tower after a tool change; two small fixes from OrcaSlicer (16056, 16113)
+1. Code (until about 23:25)
+   - [x] Closed body inside, off by default; 25 points of the review fixed
+   - [x] Straight move over the tower after a tool change; OrcaSlicer 16056, 16113
+   - [x] A gradient counts as the filaments it is made of when the prime tower is decided (it went missing in slices from the command line)
+   - [x] Filaments of many makers in the setup assistant for printers of other makers; Vyper preset repaired; checker for all presets (`trolli/tools/profilecheck/check.py`)
+   - [ ] Small optimizations of Full Spectrum, OrcaSlicer, Bambu Studio and PrusaSlicer: travels, retractions, tool changes, color mixing, speed. Only what is proven and small; the rest goes to 0.5
+2. One check of all changes by a Fable agent, then fix what it finds
+3. Build on the server, unit tests
+4. Tests before the owner gets it
+   - Option off: the cubes and Benchies have the same model lines as 0.3.9; every difference is one we made on purpose
+   - The four gradient Benchies of the owner: tower there, time, plastic, number of tool changes, no line under the height limit, no dip into the tower
+   - Hard cases for the body (`mk39.py`): ceiling on a stem, one wall, three walls, modifiers, solid infill; closed on all sides (`body.py`)
+   - Setup assistant: the Vyper shows the filament library, the U1 list is the same as before
+   - A cube for the Vyper: nozzle hot before the first line, everything inside the bed
+5. Install only with the slicer closed; backup of the settings; the old version stays as a package
+
+Later
+- [ ] Test print of the body: 1, 2, 3 colored walls and several colored layers over white, and a Benchy
 - [ ] Mixing at top and bottom faces by stacking layers after their TD (transition depth). Start: Kromacut `autoPaintModel.ts` `calculateTransitionThickness` (AGPL-3.0)
 
 ### 0.5.0 (decided by the owner on 2026-12-24; not in 0.4.0, or the step gets too big to test)
@@ -29,6 +45,7 @@ What is in here now are old OrcaSlicer profiles; "a profile exists" does not mea
 
 - [ ] Check of every profile: slice a test cube, look for extrusion before a temperature wait, unknown keys (they are dropped without a word today), missing `G92 E0`, presets hotter than the printer allows (Vyper: 260 C, manual). OrcaSlicer 2.5.4 has `orca_profile_tool.py` (`check`, `gcode-diff`) and a better validator to port
 - [ ] Show only what a printer can do: no gradients and mixing with one nozzle and `M600`, no U1 fans and tower rules elsewhere. Mark printers "tested" only after a real print
+- [ ] The checker finds start G-code that pushes filament without waiting for the nozzle to heat up for Chuanying X1, Dremel 3D45, Flashforge (15 presets) and Folgertech. Some firmwares wait by themselves: find an official source for each before changing it
 - [ ] Refresh the single nozzle printers from OrcaSlicer 2.5.4 (Creality, Elegoo, Qidi, Prusa, Sovol, Flashforge, Anycubic). Best together with the move to Snapmaker Orca 2.5.0
 - [ ] Bambu Lab X1, P1, A1: new profiles keep their G-code in `include` templates, which this program does not know and drops silently. Then P2S, H2S, A2L. Two or more nozzles (H2D, H2C, X2D, H3C, P3C): code from OrcaSlicer 2.5.4 needed (nozzle grouping, extruder variants, 3mf data). There is no "X3" in either list. Printing over SD card or USB, no cloud, no network plug-in (not free, legal dispute in 2026)
 - [ ] For every printer compare our preset with the one of its official slicer, with newer official profiles, and with community profiles that have many downloads and good ratings (the owner printed better, faster and more reliably on the Vyper with such a one). Slice the same cube and the same Benchy with each and explain every difference in time, plastic, speeds, temperatures and start code
