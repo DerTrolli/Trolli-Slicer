@@ -8,7 +8,9 @@ Reads a sliced .gcode file only. It never talks to a printer. No packages needed
 
 For every move: is there material within --near mm (the reach of the flat nozzle tip) that is higher than the nozzle?
 Reports the largest such overlap for printing and for travelling, and fails above --limit (0.12 mm is the most that two
-passes of a 0.2 mm layer can differ). The line that is being printed itself does not count.
+passes of a 0.2 mm layer can differ) or, for travelling, above --travel-limit: on the slope of a tilted gradient the plastic
+beside the nozzle is a little higher (0.057 mm at the steepest slope the slicer makes). The line that is being printed itself
+does not count.
 """
 import argparse
 import math
@@ -61,6 +63,7 @@ def main():
     p.add_argument("gcode")
     p.add_argument("--near", type=float, default=0.6)
     p.add_argument("--limit", type=float, default=0.12)
+    p.add_argument("--travel-limit", type=float, default=0.06)
     p.add_argument("--box", nargs=4, type=float)
     a = p.parse_args()
     reach = int(a.near / CELL)
@@ -97,7 +100,7 @@ def main():
                         worst[what] = (over, (number, f"T{tool}", kind, round(x, 2), round(y, 2), round(z, 3)))
             if printing:
                 recent.append(((cx, cy), z))
-    good = worst["print"][0] <= a.limit + 0.005 and worst["travel"][0] <= 0.005
+    good = worst["print"][0] <= a.limit + 0.005 and worst["travel"][0] <= a.travel_limit
     for what, (over, where) in worst.items():
         print(f"{what:6s} largest overlap {over:.3f} mm" + (f" at line {where[0]} {where[1]} {where[2]} x{where[3]} y{where[4]} z{where[5]}" if where else ""))
         if spots[what]:
