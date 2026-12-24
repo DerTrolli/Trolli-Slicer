@@ -14,7 +14,7 @@ Installed: 0.3.6 (fewer stops on visible walls, larger mixing window), sliced an
    - [x] A gradient counts as the filaments it is made of when the prime tower is decided (it went missing in slices from the command line)
    - [x] Filaments of many makers in the setup assistant for printers of other makers; Vyper preset repaired; checker for all presets (`trolli/tools/profilecheck/check.py`)
    - [ ] Small optimizations of Full Spectrum, OrcaSlicer, Bambu Studio and PrusaSlicer: travels, retractions, tool changes, color mixing, speed. Only what is proven and small; the rest goes to 0.5
-2. One check of all changes by a Fable agent, then fix what it finds
+2. [x] One check of all changes by a Fable agent: nothing that stops the version, three small notes
 3. Build on the server, unit tests
 4. Tests before the owner gets it
    - Option off: the cubes and Benchies have the same model lines as 0.3.9; every difference is one we made on purpose
@@ -31,6 +31,8 @@ Later
 ### Optimizations found on 2026-12-24, for the next versions
 
 - [ ] Plan the tower from the same simplified paths that are exported (move the simplify block in `Print::process()` before `psWipeTower`): only if a slice logs `sequence mismatch`, `reserve exhausted` or `falling back`. None of the 0.3.9 test slices does: https://github.com/ratdoux/OrcaSlicer-FullSpectrum/commit/63117732a
+- [ ] `LocalZLoopPieces::beside()`: skip pieces whose boxes are far apart, if layers with thousands of pieces ever get slow (axis-parallel lines have "undefined" boxes)
+- [ ] `tool_change_lifts()` skips commands it does not know. Right for the U1; stricter for other printers
 - [ ] Pull back when the tower is crossed between purge and tower wall. Cleaner tower only, and our version would differ from the tested one: https://github.com/OrcaSlicer/OrcaSlicer/pull/18464
 - [ ] Copies of an object with a fixed mix keep their thin passes. Correct (`Print.cpp:2377`), but no effect with the owner's settings and needs its own slice: https://github.com/ratdoux/OrcaSlicer-FullSpectrum/commit/64bed1d07
 - [ ] Three instead of four tool changes per layer, first for upright gradients (rank per plate). Own idea and the largest possible gain, but needs a printed comparison (`MixedGradient.hpp` `cut_at`): no URL
