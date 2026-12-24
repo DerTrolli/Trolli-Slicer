@@ -287,12 +287,9 @@ TEST_CASE("Tilted passes: the same shares as flat ones, continuous over all segm
         const MixedGradient::GradientCourse course = make_course(colours, 50., true, true);
         const MixedGradient::PassLimits     limits(0.2, 0.04, 0.16);
         const auto                          surface_at = [&](double x) {
-            MixedGradient::PassSurface surface;
-            surface.gx       = double(course.segments()) / 50.;
-            surface.height   = 0.2;
-            surface.smallest = limits.smallest;
-            surface.segment  = course.segment_at(surface.gx * x);
-            return surface;
+            MixedGradient::GradientCourse lying = course;
+            lying.dir = {1., 0., 0.};
+            return MixedGradient::PassSurface(lying, 0.1 + 0. * x, 0., 0.2, limits);
         };
         double before = surface_at(-60.).bottom_height(-60., 0.);
         for (int i = -59999; i <= 60000; ++i) {
@@ -310,6 +307,36 @@ TEST_CASE("Tilted passes: the same shares as flat ones, continuous over all segm
             }
         }
     }
+}
+
+TEST_CASE("Tilted layers: the strips are what each place would print alone", "[MixedGradient]")
+{
+    for (int colours = 2; colours <= 4; ++colours)
+        for (const bool circular : {false, true})
+            for (const double height : {0.08, 0.12, 0.2, 0.28})
+                for (size_t layer = 0; layer < 12; ++layer) {
+                    const MixedGradient::GradientCourse course = make_course(colours, 20., circular, circular);
+                    const MixedGradient::PassLimits     limits(height, 0.04, 0.16);
+                    const double                        threshold = MixedGradient::layer_threshold(layer);
+                    const double lo = -1.3, hi = double(course.segments()) + 2.7;
+                    const auto   strips = MixedGradient::cut_layer(course, lo, hi, height, limits, threshold);
+                    REQUIRE(!strips.empty());
+                    REQUIRE(std::abs(strips.front().from - lo) < 1e-9);
+                    REQUIRE(std::abs(strips.back().to - hi) < 1e-9);
+                    for (size_t i = 0; i < strips.size(); ++i) {
+                        if (i > 0)
+                            REQUIRE(std::abs(strips[i].from - strips[i - 1].to) < 1e-9);
+                        for (const double t : {0.001, 0.3, 0.7, 0.999}) {
+                            const double             s   = strips[i].from + t * (strips[i].to - strips[i].from);
+                            const MixedGradient::Cut cut = MixedGradient::cut_at(course, s, height, limits, threshold);
+                            REQUIRE(cut.whole == strips[i].cut.whole);
+                            REQUIRE(cut.upper == strips[i].cut.upper);
+                            REQUIRE(cut.lower == strips[i].cut.lower);
+                        }
+                    }
+                }
+    MixedGradient::GradientCourse course = make_course(3, 20., true, true);
+    REQUIRE(MixedGradient::cut_layer(course, 1., 1., 0.2, MixedGradient::PassLimits(0.2, 0.04, 0.16), 0.5).empty());
 }
 
 TEST_CASE("Gradient lock: directions survive writing and reading", "[MixedGradient]")

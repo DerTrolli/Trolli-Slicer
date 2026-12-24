@@ -2,6 +2,7 @@
 
 #include "libslic3r/GradientField.hpp"
 #include "libslic3r/MixedFilament.hpp"
+#include "libslic3r/MixedGradient.hpp"
 #include "libslic3r/Model.hpp"
 #include "libslic3r/TriangleMesh.hpp"
 #include "libslic3r/TriangleSelector.hpp"
@@ -140,6 +141,21 @@ TEST_CASE("Gradient rows: circle and repeat are saved, other rows are saved as b
     REQUIRE(parsed("q1/0.01").gradient_repeat_mm == MixedFilament::k_min_gradient_repeat_mm);
     REQUIRE(parsed("q1/20/1/7").gradient_repeat_mm == 20.f); // more fields of a later version
     REQUIRE(parsed("q1/20/1/7").manual_pattern.empty());
+    REQUIRE(parsed("q1/20/1/7").gradient_bottom_up);
+    REQUIRE(!parsed("q1/20").gradient_bottom_up);
+
+    // always from the bottom up, without a circle
+    MixedFilament upright = edited;
+    upright.gradient_circular  = false;
+    upright.gradient_repeat_mm = 0.f;
+    upright.gradient_bottom_up = true;
+    manager.mixed_filaments().back().take_settings_from(upright);
+    const std::string upright_text = manager.serialize_custom_entries();
+    REQUIRE(upright_text.find(",q0/0") != std::string::npos);
+    MixedFilamentManager read_upright;
+    read_upright.load_custom_entries(upright_text, colours);
+    REQUIRE(read_upright.mixed_filaments().back().gradient_bottom_up);
+    REQUIRE(read_upright.mixed_filaments().back() == manager.mixed_filaments().back());
 }
 
 TEST_CASE("Gradient range: assigned, painted and turned parts", "[MixedGradient]")
@@ -181,4 +197,93 @@ TEST_CASE("Gradient range: assigned, painted and turned parts", "[MixedGradient]
     REQUIRE(range.has_value());
     REQUIRE(near(range->first, 20.));
     REQUIRE(near(range->second, 50.));
+}
+
+TEST_CASE("Gradient lock: painted and assigned parts turn with the model", "[MixedGradient]")
+{
+    const auto all_gradients = [](unsigned int) { return GradientLock::Lock; };
+    const auto is_z = [](const std::optional<Vec3d> &d, const Vec3d &wanted) { return d.has_value() && (*d - wanted).norm() < 1e-4; };
+
+    Model        model;
+    ModelObject *object = model.add_object();
+    ModelVolume *volume = add_cube(*object, 5);
+    object->add_instance();
+    REQUIRE(!gradient_direction(*object, Transform3d::Identity(), 5).has_value());
+
+    // assigned, without any paint
+    REQUIRE(lock_gradients(*object, all_gradients, true));
+    REQUIRE(!lock_gradients(*object, all_gradients, true)); // nothing changes the second time
+    REQUIRE(is_z(gradient_direction(*object, object->instances.front()->get_matrix(), 5), Vec3d::UnitZ()));
+
+    // lying on its side; the lock stays where it was on the model, also after another run
+    object->instances.front()->set_rotation(Vec3d(0.5 * PI, 0., 0.));
+    REQUIRE(!lock_gradients(*object, all_gradients, true));
+    REQUIRE(is_z(gradient_direction(*object, object->instances.front()->get_matrix(), 5), Vec3d(0., -1., 0.)));
+    // scaled: the direction stays perpendicular to the planes of one colour
+    object->instances.front()->set_scaling_factor(Vec3d(1., 1., 3.));
+    REQUIRE(is_z(gradient_direction(*object, object->instances.front()->get_matrix(), 5), Vec3d(0., -1., 0.)));
+    object->instances.front()->set_scaling_factor(Vec3d::Ones());
+
+    // not a gradient for a while, then one again
+    REQUIRE(!lock_gradients(*object, [](unsigned int) { return GradientLock::Keep; }, true));
+    REQUIRE(is_z(gradient_direction(*object, object->instances.front()->get_matrix(), 5), Vec3d(0., -1., 0.)));
+
+    // paint removed or mesh replaced: the assigned filament keeps its direction
+    volume->mmu_segmentation_facets.reset();
+    REQUIRE(is_z(gradient_direction(*object, object->instances.front()->get_matrix(), 5), Vec3d(0., -1., 0.)));
+
+    // a part added later follows the first one, however it is turned itself
+    ModelVolume *second = add_cube(*object, 5);
+    second->set_rotation(Vec3d(0., 0.25 * PI, 0.));
+    REQUIRE(lock_gradients(*object, all_gradients, true));
+    const auto anchors = MixedGradient::parse_anchors(second->mmu_segmentation_facets.gradient_anchors());
+    REQUIRE(anchors.count(5) == 1);
+    const Vec3d in_object = second->get_matrix().linear() * Vec3d(anchors.at(5)[0], anchors.at(5)[1], anchors.at(5)[2]);
+    REQUIRE((in_object - Vec3d::UnitZ()).norm() < 1e-4);
+
+    // the numbers of the filaments move
+    EnforcerBlockerStateMap state_map;
+    for (size_t i = 0; i < state_map.size(); ++i)
+        state_map[i] = EnforcerBlockerType(i);
+    state_map[5] = EnforcerBlockerType(6);
+    volume->config.set("extruder", 6);
+    volume->remap_extruder_ids(8, state_map);
+    REQUIRE(is_z(gradient_direction(*object, object->instances.front()->get_matrix(), 6), Vec3d(0., -1., 0.)));
+
+    // another filament: the old lock is kept until the numbers are settled, then dropped
+    volume->config.set("extruder", 1);
+    lock_gradients(*object, [](unsigned int id) { return id > 4 ? GradientLock::Lock : GradientLock::Keep; }, false);
+    REQUIRE(MixedGradient::parse_anchors(volume->mmu_segmentation_facets.gradient_anchors()).count(6) == 1);
+    lock_gradients(*object, [](unsigned int id) { return id > 4 ? GradientLock::Lock : GradientLock::Keep; }, true);
+    REQUIRE(volume->mmu_segmentation_facets.gradient_anchors().empty());
+
+    // always from the bed up: no lock; switched off again it takes the direction of that moment
+    REQUIRE(lock_gradients(*object, [](unsigned int id) { return id == 5 ? GradientLock::Release : GradientLock::Keep; }, true));
+    REQUIRE(!gradient_direction(*object, Transform3d::Identity(), 5).has_value());
+    REQUIRE(lock_gradients(*object, all_gradients, true));
+    REQUIRE(is_z(gradient_direction(*object, object->instances.front()->get_matrix(), 5), Vec3d::UnitZ()));
+}
+
+TEST_CASE("Gradient lock: pieces of a cut or split part keep it", "[MixedGradient]")
+{
+    Model        model;
+    ModelObject *object = model.add_object();
+    indexed_triangle_set two = its_make_cube(10., 10., 10.);
+    indexed_triangle_set far = its_make_cube(10., 10., 10.);
+    its_translate(far, Vec3f(30.f, 0.f, 0.f));
+    its_merge(two, far);
+    ModelVolume *volume = object->add_volume(TriangleMesh(std::move(two)), false);
+    volume->config.set("extruder", 5);
+    object->add_instance();
+    volume->mmu_segmentation_facets.set_gradient_anchors("5:1,0,0");
+    REQUIRE(volume->split(4) == 2);
+    REQUIRE(object->volumes.size() == 2);
+    for (const ModelVolume *part : object->volumes)
+        REQUIRE(part->mmu_segmentation_facets.gradient_anchors() == "5:1,0,0");
+
+    // a mesh turned by 90 degrees about y: x of the old one is -z of the new one
+    const Matrix3d turned = Eigen::AngleAxisd(0.5 * PI, Vec3d::UnitY()).toRotationMatrix();
+    const auto     moved  = MixedGradient::parse_anchors(transformed_gradient_anchors("5:1,0,0", turned));
+    REQUIRE(near(moved.at(5)[0], 0.));
+    REQUIRE(near(moved.at(5)[2], -1.));
 }

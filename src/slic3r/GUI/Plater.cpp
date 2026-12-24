@@ -14156,8 +14156,10 @@ bool Plater::priv::replace_volume_with_stl(int object_idx, int volume_idx, const
         new_volume->seam_facets.assign(old_volume->seam_facets);
         new_volume->mmu_segmentation_facets.assign(old_volume->mmu_segmentation_facets);
         new_volume->fuzzy_skin_facets.assign(old_volume->fuzzy_skin_facets);
-    } else
+    } else {
+        new_volume->mmu_segmentation_facets.set_gradient_anchors(old_volume->mmu_segmentation_facets.gradient_anchors());
         notify_paint_dropped(*old_volume, *notification_manager);
+    }
     std::swap(old_model_object->volumes[volume_idx], old_model_object->volumes.back());
     old_model_object->delete_volume(old_model_object->volumes.size() - 1);
     if (!sinking)
@@ -14571,8 +14573,11 @@ void Plater::priv::reload_from_disk()
                         new_volume->mmu_segmentation_facets.assign(old_volume->mmu_segmentation_facets);
                     if (new_volume->fuzzy_skin_facets.empty())
                         new_volume->fuzzy_skin_facets.assign(old_volume->fuzzy_skin_facets);
-                } else
+                } else {
+                    if (new_volume->mmu_segmentation_facets.gradient_anchors().empty())
+                        new_volume->mmu_segmentation_facets.set_gradient_anchors(old_volume->mmu_segmentation_facets.gradient_anchors());
                     notify_paint_dropped(*old_volume, *notification_manager);
+                }
                 std::swap(old_model_object->volumes[vol_idx], old_model_object->volumes.back());
                 old_model_object->delete_volume(old_model_object->volumes.size() - 1);
                 if (!sinking) old_model_object->ensure_on_bed();
