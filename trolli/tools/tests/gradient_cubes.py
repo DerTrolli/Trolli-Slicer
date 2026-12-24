@@ -11,6 +11,7 @@ The base project has objects whose names contain "Assign" (assigned to the gradi
   --turn 45  lies on its side by so many degrees, around the Y axis; with --lock the gradient was made before that and turns with it
   --bottom-up  "Always keep gradient from bottom up" is on
   --stripes  the painted cube gets three separate stripes of different height on its front instead; "joined" connects the first two
+  --half   only the front half of the painted cube is painted; the rest stays in filament 4. The rear half must then print in F4 alone
   --copy   an identical copy of the assigned cube as an object of its own
   --no-gradient  the gradient row becomes a plain 50/50 mix, for comparing two versions of the slicer
   --fixed  the assigned cube uses a plain 50/50 mix instead of the gradient (its share must then stay at 50 %)
@@ -59,6 +60,19 @@ def striped_cube(state, joined):
     faces += [(at(n, 0, 0), back[0], back[1], False), (at(n, 0, n), back[2], back[3], False),
               (at(0, 0, n), back[3], back[0], False), (at(n, 0, n), back[1], back[2], False)]
     text = "    <vertices>\n" + "".join(f'     <vertex x="{x}" y="{y}" z="{z}"/>\n' for x, y, z in points) + "    </vertices>\n    <triangles>\n"
+    text += "".join(f'     <triangle v1="{a}" v2="{b}" v3="{c}"' + (f' paint_color="{state}"' if p else "") + "/>\n" for a, b, c, p in faces)
+    return text + "    </triangles>\n"
+
+
+def half_cube(state):
+    """a 27 mm cube made of a front half that is painted and a rear half that is not"""
+    v = [(x, y, z) for y in (-HALF, 0.0, HALF) for x, z in ((-HALF, -HALF), (HALF, -HALF), (HALF, HALF), (-HALF, HALF))]
+    faces = [(0, 1, 2, True), (0, 2, 3, True), (8, 10, 9, False), (8, 11, 10, False)]
+    for row, painted in ((0, True), (4, False)):
+        for i in range(4):
+            a, b = row + i, row + (i + 1) % 4
+            faces += [(a, a + 4, b + 4, painted), (a, b + 4, b, painted)]
+    text = "    <vertices>\n" + "".join(f'     <vertex x="{x}" y="{y}" z="{z}"/>\n' for x, y, z in v) + "    </vertices>\n    <triangles>\n"
     text += "".join(f'     <triangle v1="{a}" v2="{b}" v3="{c}"' + (f' paint_color="{state}"' if p else "") + "/>\n" for a, b, c, p in faces)
     return text + "    </triangles>\n"
 
@@ -113,11 +127,11 @@ def make(args):
         settings = settings.replace(inst, inst + inst.replace(f'value="{oid}"', 'value="98"').replace('"identify_id" value="', '"identify_id" value="9'))
         names["98"] = "Copied Assign"
 
-    if args.stripes:
+    if args.stripes or args.half:
         path = next(n for n in files if n.startswith("3D/Objects/") and "Painted" in n)
         text = files[path].decode()
         state = re.search(r'paint_color="([^"]+)"', text).group(1)
-        files[path] = re.sub(r"[ ]*<vertices>.*</triangles>\n", lambda _: striped_cube(state, args.stripes == "joined"), text, flags=re.S).encode()
+        files[path] = re.sub(r"[ ]*<vertices>.*</triangles>\n", lambda _: half_cube(state) if args.half else striped_cube(state, args.stripes == "joined"), text, flags=re.S).encode()
 
     if args.lock:
         for oid, name in names.items():
@@ -151,7 +165,7 @@ def make(args):
     order = stops if start >= end or len(stops) > 2 else stops[::-1]
     lo, hi = (0.0, 1.0) if len(stops) > 2 else (1 - max(start, end), 1 - min(start, end))
     lo, hi = (0.0 if lo < 0.015 else lo), (1.0 if hi > 0.985 else hi)
-    json.dump({"boxes": boxes, "axes": axes, "stripes": args.stripes, "zscale": args.zscale, "stops": order, "first": lo, "last": hi, "circular": args.circular, "repeat": args.repeat, "fixed": args.fixed, "raft": float(cfg.get("raft_layers", 0)) > 0,
+    json.dump({"boxes": boxes, "axes": axes, "stripes": args.stripes, "half": args.half, "zscale": args.zscale, "stops": order, "first": lo, "last": hi, "circular": args.circular, "repeat": args.repeat, "fixed": args.fixed, "raft": float(cfg.get("raft_layers", 0)) > 0,
                "first_layer": float(cfg["initial_layer_print_height"])}, open(args.out + ".expect.json", "w"), indent=1)
 
 
@@ -181,6 +195,15 @@ def check(args):
     ok = True
     for kind, (x0, x1, y0, y1, height) in expect["boxes"].items():
         mine = [m for m in moves if x0 <= m[1] <= x1 and y0 <= m[2] <= y1]
+        if kind == "painted" and expect.get("half"):
+            middle = (y0 + y1) / 2
+            for what, rows in (("walls", mine), ("top", None), ("bottom", None)):
+                rows = rows or [m for m in wall_moves(args.gcode, 0.5, (what + " surface",)) if x0 <= m[1] <= x1 and y0 <= m[2] <= y1]
+                rear = sum(m[4] for m in rows if m[2] > middle + 1)
+                wrong = sum(m[4] for m in rows if m[2] > middle + 1 and m[0] != 3)
+                ok &= rear > 0 and wrong == 0
+                print(f"rear half {'ok  ' if rear > 0 and wrong == 0 else 'FAIL'} {what}: {wrong:.2f} of {rear:.2f} mm not in F4")
+            mine = [m for m in mine if m[2] < middle - 1]
         if kind == "painted" and expect.get("stripes"):
             ok &= stripes(expect, mine)
             continue
@@ -267,7 +290,7 @@ def stripes(expect, moves):
 def faces(args, expect, kind):
     """top and bottom faces of a model that lies on its side: the colours along them, in steps of 4 mm"""
     axis = expect.get("axes", {}).get(kind)
-    if not axis or abs(axis[0]) < 0.99:
+    if not axis or abs(axis[0]) < 0.99 or (kind == "assigned" and expect["fixed"]):
         return True
     good = True
     x0, x1, y0, y1, _ = expect["boxes"][kind]
@@ -275,7 +298,7 @@ def faces(args, expect, kind):
         steps = defaultdict(lambda: defaultdict(float))
         target, height = defaultdict(lambda: defaultdict(float)), 2 * axis[4]
         for tool, x, y, _, e in wall_moves(args.gcode, 0.5, (name,)):
-            if x0 <= x <= x1 and y0 <= y <= y1:
+            if x0 <= x <= x1 and y0 <= y <= (y1 if kind != "painted" or not expect.get("half") else (y0 + y1) / 2 - 1):
                 at = min(max((x - axis[2]) * axis[0] + axis[4], 0.0), height - 1e-6)
                 steps[int(at // 4)][tool + 1] += e
                 for filament, share in wanted(expect, at, height).items():
@@ -301,7 +324,7 @@ m.add_argument("--set", action="append", default=[]); m.add_argument("--zscale",
 m.add_argument("--turn", type=float, default=0.0); m.add_argument("--copy", action="store_true"); m.add_argument("--fixed", action="store_true")
 m.add_argument("--no-gradient", action="store_true"); m.add_argument("--lock", action="store_true"); m.add_argument("--bottom-up", action="store_true")
 m.add_argument("--circular", action="store_true"); m.add_argument("--repeat", type=float, default=0.0)
-m.add_argument("--stripes", choices=("apart", "joined"))
+m.add_argument("--half", action="store_true"); m.add_argument("--stripes", choices=("apart", "joined"))
 c = sub.add_parser("check")
 c.add_argument("project"); c.add_argument("gcode"); c.add_argument("--csv")
 a = p.parse_args()
