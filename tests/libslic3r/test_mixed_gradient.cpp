@@ -495,3 +495,48 @@ TEST_CASE("Gradient lock: damaged entries are skipped, the others stay", "[Mixed
     REQUIRE(read.count(6) == 1);
     REQUIRE(read.at(6)[1] == 1.);
 }
+
+TEST_CASE("Strength: a more see-through filament gets a larger share", "[MixedGradient]")
+{
+    // yellow (TD 9.5) against cyan (5.5): what looks half and half needs 63 % yellow
+    const auto strengths = MixedGradient::strengths_of({9.5, 5.5});
+    REQUIRE(std::abs(MixedGradient::printed_share(0.5, strengths[1], strengths[0]) - 9.5 / 15.) < 1e-9);
+    // there and back
+    for (double share = 0.; share <= 1.; share += 0.05)
+        REQUIRE(std::abs(MixedGradient::seen_share(MixedGradient::printed_share(share, 1., 1.7), 1., 1.7) - share) < 1e-9);
+    // one unknown value: all count the same, and nothing changes
+    for (const double strength : MixedGradient::strengths_of({9.5, 0.}))
+        REQUIRE(strength == 1.);
+    REQUIRE(MixedGradient::printed_share(0.3, 1., 1.) == 0.3);
+    // never more than 1 to 4
+    REQUIRE(MixedGradient::strengths_of({0.1, 40.})[0] == MixedGradient::MAX_STRENGTH_RATIO);
+}
+
+TEST_CASE("Strength: strips, tilted passes and lines agree with the shares", "[MixedGradient]")
+{
+    for (const bool circular : {false, true}) {
+        MixedGradient::GradientCourse course = make_course(3, 30., circular);
+        course.dir       = {1., 0., 0.};
+        course.strengths = MixedGradient::strengths_of({9.5, 5.5, 2.});
+        const MixedGradient::PassLimits limits(0.2, 0.04, 0.16);
+        const MixedGradient::PassSurface surface(course, 0.1, 0., 0.2, limits);
+        double before = surface.bottom_height(0., 0.);
+        for (int i = 1; i < 3000; ++i) {
+            const double x = i * 0.01, s = course.s_at(x, 0., 0.1);
+            const long   k = course.segment_at(s);
+            const double share = course.share_to(s, k), lower = k % 2 == 0 ? share : 1. - share;
+            REQUIRE(std::abs(surface.bottom_height(x, 0.) - std::clamp(lower * 0.2, 0.04, 0.16)) < 1e-9);
+            // no jumps, and never steeper than it says
+            REQUIRE(std::abs(surface.bottom_height(x, 0.) - before) <= surface.steepness() * 0.01 + 1e-9);
+            before = surface.bottom_height(x, 0.);
+        }
+        for (const double threshold : {0.1, 0.5, 0.9})
+            for (const MixedGradient::PassLimits &how : {limits, MixedGradient::PassLimits()})
+                for (const MixedGradient::Strip &strip : MixedGradient::cut_layer(course, 0., double(course.segments()), 0.2, how, threshold))
+                    for (const double part : {0.01, 0.5, 0.99}) {
+                        const MixedGradient::Cut alone = MixedGradient::cut_at(course, strip.from + part * (strip.to - strip.from), 0.2, how, threshold);
+                        REQUIRE(alone.whole == strip.cut.whole);
+                        REQUIRE(alone.upper == strip.cut.upper);
+                    }
+    }
+}

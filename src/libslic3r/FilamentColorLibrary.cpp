@@ -511,6 +511,20 @@ bool FilamentColorLibrary::FindFilamentByName(const std::string& filamentName, F
     return nameIt != _filamentIndexByNameMap.end() ? FindFilamentByIndex(nameIt->second, outFilament) : false;
 }
 
+double FilamentColorLibrary::TransmissionDistance(const std::string& filamentName, const std::string& color)
+{
+    if (!EnsureLoaded())
+        return 0.;
+    const std::string wanted = NormalizeFilamentHexColor(color, "");
+    const auto it = _filamentIndexByNameMap.find(GetFilamentMatchName(filamentName));
+    if (it == _filamentIndexByNameMap.end() || wanted.empty())
+        return 0.;
+    for (const FilamentColorItem& item : _filamentInfoVec[it->second].colors)
+        if (item.tdValue > 0. && item.colorData.colors.size() == 1 && NormalizeFilamentHexColor(item.colorData.colors.front(), "") == wanted)
+            return item.tdValue;
+    return 0.;
+}
+
 bool FilamentColorLibrary::FindFilamentByIndex(size_t index, FilamentColorInfo& outFilament) const
 {
     if (index >= _filamentInfoVec.size())

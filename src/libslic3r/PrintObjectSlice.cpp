@@ -4392,8 +4392,15 @@ static void add_gradient_passes(PrintObject                                     
                 if (std::any_of(course.stops.begin(), course.stops.end(), [num_physical](unsigned int id) { return id == 0 || id > num_physical; }))
                     continue;
                 propose_main(filament_ids[i], main, area);
-                if (layer_id == 0 || area.empty() || layer.height <= EPSILON)
+                if (area.empty() || layer.height <= EPSILON)
                     continue;
+                // The first layer is not split in height, but its walls change the filament along the gradient, if there is room.
+                if (layer_id == 0) {
+                    if (std::hypot(course.dir[0], course.dir[1]) * 6. * double(course.segments()) < course.length_mm)
+                        for (const ExPolygon &piece : area)
+                            add_tilted(course, MixedGradient::PassLimits(), {piece});
+                    continue;
+                }
                 // Where the pass height would change too fast for the nozzle to follow, whole layers do the mixing.
                 MixedGradient::PassLimits tilted_limits = limits;
                 if (MixedGradient::PassSurface(course, layer.slice_z, z_lo, layer.height, limits).steepness() > MixedGradient::MAX_PASS_SLOPE)
@@ -4686,6 +4693,12 @@ static void plan_mixed_layers(PrintObject &print_object, std::vector<std::vector
             MixedGradient::GradientCourse course = gradient_course(*mixed, num_physical);
             if (course.stops.size() < 2)
                 continue;
+            // See-through filaments need a larger share (Print::apply() has filled in the values it knows).
+            std::vector<double> tds;
+            for (unsigned int stop : course.stops)
+                tds.emplace_back(stop >= 1 && stop <= print->config().filament_transmission_distance.values.size() ?
+                                     print->config().filament_transmission_distance.values[stop - 1] : 0.);
+            course.strengths = MixedGradient::strengths_of(tds);
 
             std::vector<ExPolygons> areas(segmentation.size());
             int                     first_layer = -1, last_layer = -1;

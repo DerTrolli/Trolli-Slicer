@@ -2286,6 +2286,18 @@ void PrintConfigDef::init_fff_params()
     def->min = 0;
     def->set_default_value(new ConfigOptionFloats{ 0.4157 });
 
+    // Trolli Slicer
+    def = this->add("filament_transmission_distance", coFloats);
+    def->label = L("Transmission distance (TD)");
+    def->tooltip = L("How see-through the plastic is: the thickness in mm that lets hardly any light pass. Color gradients use it: "
+                     "a filament that is more see-through gets a larger share, so that the mix looks as in the preview.\n"
+                     "0 = automatic: the value the maker gives for this color, if it is known. If one filament of a gradient has no value, all of them count the same.");
+    def->sidetext = "mm";
+    def->min = 0;
+    def->max = 100;
+    def->mode = comSimple;
+    def->set_default_value(new ConfigOptionFloats{ 0. });
+
     def = this->add("filament_shrink", coPercents);
     def->label = L("Shrinkage (XY)");
     // xgettext:no-c-format, no-boost-format

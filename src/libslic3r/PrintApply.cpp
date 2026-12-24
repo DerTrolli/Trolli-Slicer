@@ -1,3 +1,4 @@
+#include "FilamentColorLibrary.hpp"
 #include "MixedFilament.hpp"
 #include "Model.hpp"
 #include "Print.hpp"
@@ -1228,6 +1229,26 @@ static bool same_layer_pointillism_enabled(const MixedFilamentManager &mixed_mgr
     return false;
 }
 
+// Trolli Slicer: how see-through each filament is, for the shares of color gradients. What the user has entered stays; a 0 is
+// replaced by the value the maker gives for this color, if there is one. A changed preset is looked up by its parent as well.
+static void fill_transmission_distances(DynamicPrintConfig &config)
+{
+    const auto *colours = config.option<ConfigOptionStrings>("filament_colour");
+    const auto *names   = config.option<ConfigOptionStrings>("filament_settings_id");
+    const auto *parents = config.option<ConfigOptionStrings>("inherits_group"); // of the process, the filaments, the printer
+    auto       *values  = config.option<ConfigOptionFloats>("filament_transmission_distance", true);
+    if (values == nullptr || colours == nullptr || colours->values.empty())
+        return;
+    values->values.resize(colours->values.size(), 0.);
+    for (size_t i = 0; i < values->values.size(); ++i) {
+        double &value = values->values[i];
+        if (value <= 0. && names != nullptr && i < names->values.size())
+            value = FilamentColorLibrary::Instance().TransmissionDistance(names->values[i], colours->values[i]);
+        if (value <= 0. && parents != nullptr && i + 1 < parents->values.size() && !parents->values[i + 1].empty())
+            value = FilamentColorLibrary::Instance().TransmissionDistance(parents->values[i + 1], colours->values[i]);
+    }
+}
+
 Print::ApplyStatus Print::apply(const Model &model, DynamicPrintConfig new_full_config)
 {
 #ifdef _DEBUG
@@ -1240,6 +1261,7 @@ Print::ApplyStatus Print::apply(const Model &model, DynamicPrintConfig new_full_
 	new_full_config.option("print_settings_id",            true);
 	new_full_config.option("filament_settings_id",         true);
 	new_full_config.option("printer_settings_id",          true);
+    fill_transmission_distances(new_full_config);
     // Ensure newly introduced dithering keys are present so in-session updates are detected.
     new_full_config.option("dithering_z_step_size", true);
     new_full_config.option("dithering_local_z_mode", true);

@@ -110,6 +110,9 @@ public:
     bool FindFilamentById(const std::string& filamentId, FilamentColorInfo& outFilament);
     bool FindFilamentByName(const std::string& filamentName, FilamentColorInfo& outFilament);
 
+    // Trolli Slicer: the transmission distance (mm) the list gives for this color of a filament, 0 if there is none.
+    double TransmissionDistance(const std::string& filamentName, const std::string& color);
+
 private:
     bool LoadIndex();
     bool FindFilamentByIndex(size_t index, FilamentColorInfo& outFilament) const;

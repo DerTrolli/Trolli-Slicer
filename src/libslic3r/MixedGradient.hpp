@@ -35,6 +35,40 @@ inline long floor_mod(long value, long n)
     return rest < 0 ? rest + n : rest;
 }
 
+// ---- How strongly a filament colours -------------------------------------------------------------------------------
+// The more see-through a filament is (its transmission distance, TD, in mm), the more of it a mix needs to show its colour:
+// its strength is 1 / TD. The gradients count in shares of what is SEEN. What is printed follows from the strengths of the
+// two filaments. The idea to weigh shares with the TD is the one of OrcaSlicer-FullSpectrum
+// (src/libslic3r/FullSpectrumKSPairResidual.cpp), AGPL-3.0. With equal strengths both shares are the same.
+
+// Not more than this between two filaments: 4 times as much is already a mix of 20 to 80 for what should look half and half.
+inline constexpr double MAX_STRENGTH_RATIO = 4.;
+
+// The share of `to` that has to be printed, so that its share looks like `seen`.
+inline double printed_share(double seen, double strength_from, double strength_to)
+{
+    return seen * strength_from / (seen * strength_from + (1. - seen) * strength_to);
+}
+// The other way round.
+inline double seen_share(double printed, double strength_from, double strength_to)
+{
+    return printed * strength_to / (printed * strength_to + (1. - printed) * strength_from);
+}
+
+// Of the filaments of one gradient, from their TDs. All 1 if one of them is not known.
+inline std::array<double, MAX_COLOURS> strengths_of(const std::vector<double> &tds)
+{
+    std::array<double, MAX_COLOURS> out;
+    out.fill(1.);
+    if (tds.empty() || tds.size() > MAX_COLOURS || std::any_of(tds.begin(), tds.end(), [](double td) { return !(td > 0.) || !std::isfinite(td); }))
+        return out;
+    // the weakest one counts as 1
+    const double weakest = *std::max_element(tds.begin(), tds.end());
+    for (size_t i = 0; i < tds.size(); ++i)
+        out[i] = std::min(weakest / tds[i], MAX_STRENGTH_RATIO);
+    return out;
+}
+
 // ---- What a gradient looks like in space ---------------------------------------------------------------------------
 // The position along the gradient is counted in segments, s. One segment blends one filament into the next: at whole
 // numbers of s a filament is pure. All positions are in mm.
@@ -50,6 +84,7 @@ struct GradientCourse
     // Older mixes of two filaments run from 20 % to 80 % only: the share of the second filament at both ends.
     double                    share_first = 0.;
     double                    share_last  = 1.;
+    std::array<double, MAX_COLOURS> strengths{1., 1., 1., 1.}; // of the stops, see strengths_of()
 
     bool valid() const { return stops.size() >= 2 && length_mm > 0.; }
     // From where to where the colours run, along dir. A repeat has a length of its own and only starts at lo.
@@ -61,6 +96,9 @@ struct GradientCourse
     }
     // Below this length the colour changes by more than 12 % of a layer from one layer to the next, which shows as steps.
     double shortest_smooth_length(double layer_height) const { return layer_height * double(segments()) / 0.12; }
+
+    double strength_from(long segment) const { return strengths[size_t(floor_mod(segment, long(std::min(stops.size(), MAX_COLOURS))))]; }
+    double strength_to(long segment) const { return this->strength_from(segment + 1); }
 
     long segments() const { return long(circular ? stops.size() : stops.size() - 1); }
 
@@ -85,15 +123,27 @@ struct GradientCourse
     unsigned int from(long segment) const { return stops[size_t(floor_mod(segment, long(stops.size())))]; }
     unsigned int to(long segment) const { return stops[size_t(floor_mod(segment + 1, long(stops.size())))]; }
 
-    // Share of to(segment) at s, the rest is from(segment).
-    double share_to(double s, long segment) const
+    // Share of to(segment) at s as it should look, the rest is from(segment).
+    double seen_to(double s, long segment) const
     {
         const double u = std::isfinite(s) ? std::clamp(s - double(segment), 0., 1.) : 0.;
         return share_first + (share_last - share_first) * u;
     }
+    // The same as it has to be printed.
+    double share_to(double s, long segment) const
+    {
+        return printed_share(this->seen_to(s, segment), this->strength_from(segment), this->strength_to(segment));
+    }
+    // Where in the segment, from 0 to 1, a printed share is reached.
+    double place_of(double printed, long segment) const
+    {
+        const double range = share_last - share_first;
+        return std::abs(range) < 1e-9 ? 0. :
+               std::clamp((seen_share(printed, this->strength_from(segment), this->strength_to(segment)) - share_first) / range, 0., 1.);
+    }
 };
 
-// The two filaments at one position. A pure colour has first == second.
+// The two filaments at one position as they should look. A pure colour has first == second.
 struct Sample
 {
     unsigned int first        = 0;
@@ -107,7 +157,7 @@ inline Sample sample(const GradientCourse &course, double s)
     if (!course.valid())
         return {};
     const long   k     = course.segment_at(s);
-    const double share = course.share_to(s, k);
+    const double share = course.seen_to(s, k);
     if (share < PURE_SHARE)
         return {course.from(k), course.from(k), 0.};
     if (share > 1. - PURE_SHARE)
@@ -218,10 +268,6 @@ inline std::vector<Strip> cut_layer(const GradientCourse &course, double lo, dou
     // up to this share, and from 1 minus this share on, a layer is pure; without two passes there is only one border
     const double least  = limits.split ? pure_share(layer_height, limits, threshold) : 0.;
     const double single = std::clamp(threshold, PURE_SHARE, 1. - PURE_SHARE);
-    const double range  = course.share_last - course.share_first;
-    const auto   place  = [&course, range](double share) {
-        return std::abs(range) < 1e-9 ? 0. : std::clamp((share - course.share_first) / range, 0., 1.);
-    };
     const auto add = [&](double from, double to) {
         if (to - from < 1e-9)
             return;
@@ -239,7 +285,7 @@ inline std::vector<Strip> cut_layer(const GradientCourse &course, double lo, dou
     for (long k = first; k <= last; ++k) {
         const double start = k == first ? lo : double(k);
         const double end   = k == last ? hi : double(k + 1);
-        double a = double(k) + place(limits.split ? least : single), b = double(k) + place(limits.split ? 1. - least : single);
+        double a = double(k) + course.place_of(limits.split ? least : single, k), b = double(k) + course.place_of(limits.split ? 1. - least : single, k);
         if (a > b)
             std::swap(a, b);
         a = std::clamp(a, start, end);
@@ -364,12 +410,15 @@ struct PassSurface
     double z0 = 0., height = 0.;             // the layer
     double smallest = 0.;                    // see PassLimits
     double pure     = 0.;                    // see pure_share(); 0 if the upper pass has a lower one below it everywhere
+    std::array<double, MAX_COLOURS> strengths{1., 1., 1., 1.}; // see GradientCourse
+    size_t stops    = 2;
 
     PassSurface() = default;
     // The layer from bottom_z to bottom_z + height, whose colours are those at middle_z.
     PassSurface(const GradientCourse &course, double middle_z, double bottom_z, double layer_height, const PassLimits &limits, double pure_share = 0.)
         : segments(course.repeating ? 0 : course.segments()), share_first(course.share_first), share_last(course.share_last)
-        , z0(bottom_z), height(layer_height), smallest(limits.smallest), pure(pure_share)
+        , z0(bottom_z), height(layer_height), smallest(limits.smallest), pure(pure_share), strengths(course.strengths)
+        , stops(std::clamp(course.stops.size(), size_t(1), MAX_COLOURS))
     {
         const double per_mm = double(course.segments()) / course.length_mm;
         gx = course.dir[0] * per_mm;
@@ -380,7 +429,8 @@ struct PassSurface
     bool operator==(const PassSurface &o) const
     {
         return gx == o.gx && gy == o.gy && c == o.c && segments == o.segments && share_first == o.share_first &&
-               share_last == o.share_last && z0 == o.z0 && height == o.height && smallest == o.smallest && pure == o.pure;
+               share_last == o.share_last && z0 == o.z0 && height == o.height && smallest == o.smallest && pure == o.pure &&
+               strengths == o.strengths && stops == o.stops;
     }
 
     double bottom_height(double x, double y) const { return std::clamp(this->lower_share(x, y) * height, smallest, height - smallest); }
@@ -403,16 +453,26 @@ struct PassSurface
             last  = std::clamp(last, 0L, segments - 1);
         }
         for (long k = first; k <= last; ++k) {
-            const double place = ((floor_mod(k, 2) == 0 ? pure : 1. - pure) - share_first) / range;
+            const double place = (seen_share(floor_mod(k, 2) == 0 ? pure : 1. - pure, this->strength(k), this->strength(k + 1)) - share_first) / range;
             const double t     = (double(k) + place - s0) / (s1 - s0);
             if (place > 0. && place < 1. && t > 0. && t < 1.)
                 out.push_back(t);
         }
     }
     // highest change of the pass height per mm
-    double steepness() const { return std::hypot(gx, gy) * height * std::abs(share_last - share_first); }
+    double steepness() const
+    {
+        // a printed share changes fastest at the end of the weaker filament, by the ratio of the two strengths
+        double ratio = 1.;
+        for (size_t i = 0; i < stops; ++i) {
+            const double r = this->strength(long(i)) / this->strength(long(i) + 1);
+            ratio = std::max({ratio, r, 1. / r});
+        }
+        return std::hypot(gx, gy) * height * std::abs(share_last - share_first) * ratio;
+    }
 
 private:
+    double strength(long stop) const { return strengths[size_t(floor_mod(stop, long(stops)))]; }
     // the wanted share of the lower pass, before the limits of a pass
     double lower_share(double x, double y) const
     {
@@ -420,7 +480,7 @@ private:
         long         k = long(std::floor(s));
         if (segments > 0)
             k = std::clamp(k, 0L, segments - 1);
-        const double share = share_first + (share_last - share_first) * std::clamp(s - double(k), 0., 1.);
+        const double share = printed_share(share_first + (share_last - share_first) * std::clamp(s - double(k), 0., 1.), this->strength(k), this->strength(k + 1));
         return floor_mod(k, 2) == 0 ? share : 1. - share;
     }
 };
