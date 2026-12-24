@@ -1574,11 +1574,10 @@ static MMU_Graph build_graph(size_t layer_idx, const std::vector<std::vector<Col
         force_edge_adding[&c_poly - &color_poly.front()] = force_edge;
     }
 
-    ColoredLines       lines_colored = to_lines(color_poly);
-    const ColoredLines colored_lines = lines_colored;
+    ColoredLines lines_colored = to_lines(color_poly);
 
     Voronoi::VD vd;
-    vd.construct_voronoi(colored_lines.begin(), colored_lines.end());
+    vd.construct_voronoi(lines_colored.cbegin(), lines_colored.cend());
     // boost::polygon::construct_voronoi(lines_colored.begin(), lines_colored.end(), &vd);
     MMU_Graph graph;
     graph.nodes.reserve(points.size() + vd.vertices().size());

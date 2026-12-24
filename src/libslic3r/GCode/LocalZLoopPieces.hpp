@@ -5,6 +5,7 @@
 // of the nozzle on the visible wall, so pieces that touch are joined again: the loop was opened at an arbitrary point before.
 
 #include "../ExtrusionEntity.hpp"
+#include "../Line.hpp"
 
 #include <algorithm>
 #include <array>
@@ -147,6 +148,7 @@ struct Run
     int            wall        = -1;    // 0 is the outer wall
     size_t         position    = 0;     // place in the print order, for the caller
     bool           ends_inside = false; // out: begins or ends on the wall next to it
+    bool           joined      = false; // out: an outer wall goes on where this one ends
 };
 
 constexpr double INSIDE_LENGTH     = 3.;  // mm on the inner wall, more than a usual wipe
@@ -367,6 +369,64 @@ inline void end_inside(std::vector<Run> &runs)
                 reverse_run(outer);
         }
     runs.erase(std::remove_if(runs.begin(), runs.end(), [](const Run &run) { return run.paths.empty(); }), runs.end());
+}
+
+// Does any part of `a` lie within `distance` (scaled) of `b`? Lines that do not cross are nearest at a point of one of them.
+inline bool beside(const ExtrusionPaths &a, const ExtrusionPaths &b, double distance)
+{
+    const double limit   = distance * distance;
+    const auto   near_to = [limit](const ExtrusionPaths &points, const ExtrusionPaths &lines) {
+        for (const ExtrusionPath &p : points)
+            for (const Point &point : p.polyline.points)
+                for (const ExtrusionPath &l : lines)
+                    for (size_t i = 1; i < l.polyline.points.size(); ++i)
+                        if (Line::distance_to_squared(point, l.polyline.points[i - 1], l.polyline.points[i]) < limit)
+                            return true;
+        return false;
+    };
+    return near_to(a, b) || near_to(b, a);
+}
+
+// After end_inside() the outer wall begins on the inner one, where the rest of that ends. Print this rest directly before it and
+// towards it, then the nozzle goes on without a stop or a way in between. The outer wall keeps its direction and the inner wall
+// next to it still comes first. Returns the number of joints.
+inline size_t join_inner_rests(std::vector<Run> &runs)
+{
+    size_t joints = 0;
+    for (size_t k = 1; k < runs.size(); ++k) {
+        if (runs[k].wall != 0 || !runs[k].ends_inside)
+            continue;
+        const Point start = runs[k].paths.front().first_point();
+        // the same position: no whole loop prints between them
+        for (size_t j = k; j-- > 0 && runs[j].position == runs[k].position;) {
+            Run &inner = runs[j];
+            if (inner.wall != 1 || inner.joined)
+                continue;
+            const bool at_back = same_place(inner.paths.back().last_point(), start);
+            if (!at_back && !(same_place(inner.paths.front().first_point(), start) &&
+                              std::all_of(inner.paths.begin(), inner.paths.end(), [](const ExtrusionPath &path) { return path.can_reverse(); })))
+                continue;
+            // an outer wall in between that lies beside this inner one needs it first
+            const double distance = 1.7 * scale_(double(runs[k].paths.front().width));
+            bool         blocked  = false;
+            for (size_t m = j + 1; m < k && !blocked; ++m)
+                blocked = runs[m].wall == 0 && beside(inner.paths, runs[m].paths, distance);
+            if (!blocked) {
+                if (!at_back)
+                    reverse_run(inner.paths);
+                inner.joined = true;
+                const Point end = inner.paths.back().last_point();
+                if (end != start) { // else the nozzle would travel by one unit
+                    runs[k].paths.front().polyline.fitting_result.clear();
+                    runs[k].paths.front().polyline.points.front() = end;
+                }
+                std::rotate(runs.begin() + j, runs.begin() + j + 1, runs.begin() + k);
+                ++joints;
+            }
+            break;
+        }
+    }
+    return joints;
 }
 
 } // namespace LocalZLoopPieces

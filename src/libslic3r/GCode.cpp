@@ -4720,8 +4720,10 @@ static std::unique_ptr<ExtrusionEntityCollection> clip_extrusion_collection_for_
     }
 
     if (!cut_walls.empty()) {
-        if (ends_inside)
+        if (ends_inside) {
             LocalZLoopPieces::end_inside(cut_walls);
+            LocalZLoopPieces::join_inner_rests(cut_walls);
+        }
         ExtrusionEntitiesPtr whole = std::move(out->entities);
         out->entities.clear();
         size_t next = 0;
@@ -6465,7 +6467,9 @@ LayerResult GCode::process_layer(const Print& print,
                             const ExPolygons &mixed_leak_ref =
                                 local_z_infill_beside_gradient ? local_z_ctx->infill_masks_union_for_base_exclude :
                                 !local_z_ctx->raw_mixed_masks_union.empty() ? local_z_ctx->raw_mixed_masks_union : local_z_ctx->mixed_masks_union;
-                            if (local_z_ctx->base_clip_leak_warnings < 3 && !mixed_leak_ref.empty()) {
+                            // Cuts everything a second time and only writes to the log: on request, as in FullSpectrum 486ea1a0d.
+                            static const bool validate_local_z = std::getenv("ORCA_LOCAL_Z_VALIDATE") != nullptr;
+                            if (validate_local_z && local_z_ctx->base_clip_leak_warnings < 3 && !mixed_leak_ref.empty()) {
                                 Polylines clipped_base_lines = collect_local_z_polylines(*clipped_base);
                                 if (!clipped_base_lines.empty()) {
                                     Polylines leaked_segments = intersection_pl(std::move(clipped_base_lines), mixed_leak_ref);
@@ -6817,7 +6821,11 @@ LayerResult GCode::process_layer(const Print& print,
             return sort_print_object_instances(objects_by_extruder, layers, ordering, single_object_instance_idx);
 
         int   plate_idx = print.get_plate_index();
-        Point wt_pos(print.config().wipe_tower_x.get_at(plate_idx), print.config().wipe_tower_y.get_at(plate_idx));
+        // Trolli Slicer: in scaled units and with the origin of the plate, like the positions of the objects. It was read as the
+        // corner of the bed. The same fix as in EdgeSlicer (AGPL-3.0).
+        const Vec3d plate_origin = print.get_plate_origin();
+        const Point wt_pos       = Point::new_scale(print.config().wipe_tower_x.get_at(plate_idx) + plate_origin.x(),
+                                                    print.config().wipe_tower_y.get_at(plate_idx) + plate_origin.y());
 
         std::vector<const PrintObject*> print_objects;
         for (int obj_idx = 0; obj_idx < objects_by_extruder.size(); obj_idx++) {

@@ -28,6 +28,35 @@ Later
 - [ ] Test print of the body: 1, 2, 3 colored walls and several colored layers over white, and a Benchy
 - [ ] Mixing at top and bottom faces by stacking layers after their TD (transition depth). Start: Kromacut `autoPaintModel.ts` `calculateTransitionThickness` (AGPL-3.0)
 
+### Optimizations found on 2026-12-24, for the next versions
+
+- [ ] Pull back when the tower is crossed between purge and tower wall. Cleaner tower only, and our version would differ from the tested one: https://github.com/OrcaSlicer/OrcaSlicer/pull/18464
+- [ ] Copies of an object with a fixed mix keep their thin passes. Correct (`Print.cpp:2377`), but no effect with the owner's settings and needs its own slice: https://github.com/ratdoux/OrcaSlicer-FullSpectrum/commit/64bed1d07
+- [ ] Three instead of four tool changes per layer, first for upright gradients (rank per plate). Own idea and the largest possible gain, but needs a printed comparison (`MixedGradient.hpp` `cut_at`): no URL
+- [ ] Shorter order of wall pieces within a pass, with the pairs from A1 as units. Own idea, related: https://github.com/Snapmaker/OrcaSlicer/pull/1156
+- [ ] Skip clipping when the boxes are apart. Traps: an empty include mask means "do not clip", and boxes of axis-parallel lines are "undefined": https://github.com/ratdoux/OrcaSlicer-FullSpectrum/commit/50c0d4f66
+- [ ] Tower passes in parallel; pays off on large models: https://github.com/Snapmaker/OrcaSlicer/tree/release_2.5.0 (c264cb9a3)
+- [ ] Tower with several material groups (PLA + PETG): do not fill over fresh purge lines. Old code confirmed at `WipeTower2.cpp:2861`: https://github.com/Snapmaker/OrcaSlicer/commit/852dc60
+- [ ] Fixed mixes: keep infill with its own filament out of the wall passes: https://github.com/Snapmaker/OrcaSlicer/pull/1369
+- [ ] Preview colours meet the pure filament at both ends: https://github.com/ratdoux/OrcaSlicer-FullSpectrum/commit/64bed1d07
+- [ ] Thin passes not below the nozzle's minimum height, only after a test print: https://github.com/Snapmaker/OrcaSlicer/commit/67b0ebae5
+- [ ] Lower passes: objects in a shorter round. Own idea, about a minute: no URL
+- [ ] Shorter order of infill and support paths; changes almost every G-code: https://github.com/OrcaSlicer/OrcaSlicer/pull/16492
+- [ ] Print by object: stay high after a filament change: https://github.com/OrcaSlicer/OrcaSlicer/pull/18153
+- [ ] `append` without a new allocation on every call, and real moves for Polygon/Polyline. The second needs a search for uses after a move: https://github.com/OrcaSlicer/OrcaSlicer/pull/15985
+- [ ] Faster conflict check. Only 0.05 s on the Benchies, so low priority: https://github.com/OrcaSlicer/OrcaSlicer/pull/17335
+- [ ] PETG HF first layer 230 instead of 245 C, only after a test print: https://raw.githubusercontent.com/bambulab/BambuStudio/master/resources/profiles/BBL/filament/Bambu%20PETG%20HF%20%40BBL%20X1C.json
+
+Looked at and not taken
+- Continue cut walls where the last piece ended (travel no. 1): replaced by A1, which leaves the visible wall alone
+- Full reorder of cut walls and the block order inside a pass, as proposed for tonight: 70 to 90 lines, few retractions saved, inner-before-outer at risk. The idea lives on in B
+- Fixed filament rank for ALL gradients (200 lines): brings back a wall stop and a height step in tilted gradients, which all four Benchies are. Only the upright version stays in B
+- Gap fill beside its lines (16743): at most 0.3 % time, risk of double lines
+- Skip rings below 0.5 mm: leaves holes, changes prints without gradients, saves about 1 min
+- Other makers for the U1 by dropping the filter: presets without the U1's tool change values. Already solved for other printers
+- Update the whole filament library: 8,000 lines, untestable here, no use on the U1
+- Duplicates merged: gap fill leak (2x, now A7), tower fill 852dc60 (2x, now B), 4 -> 3 changes (2x, B and C)
+
 ### 0.5.0 (decided by the owner on 2026-12-24; not in 0.4.0, or the step gets too big to test)
 
 - [ ] Pull the filament back after every outer wall (OrcaSlicer 16982), better hidden seams (Bambu Studio 2.9.2), slower thin support branches, paint that survives a cut (Bambu Studio 10613); see [the feature list](FEATURE-LIST-2026-12-24.md)

@@ -233,3 +233,76 @@ TEST_CASE("Loop pieces: the next stripe of the same colour is another wall", "[L
     REQUIRE(runs.size() == 3);
     REQUIRE_FALSE(runs.back().ends_inside);
 }
+
+TEST_CASE("Loop pieces: the rest of the inner wall leads to the outer one", "[LocalZLoopPieces]")
+{
+    const auto pair = [](double x, double length, size_t position = 0) {
+        std::vector<LocalZLoopPieces::Run> runs = {piece(wall({{x, 0.43}, {x + length, 0.43}}, 0.45f, erPerimeter), 1), piece(wall({{x, 0}, {x + length, 0}}), 0)};
+        for (LocalZLoopPieces::Run &run : runs)
+            run.position = position;
+        return runs;
+    };
+
+    SECTION("in every direction")
+    {
+        for (int directions = 0; directions < 4; ++directions) {
+            auto runs = pair(0, 20);
+            if (directions & 1)
+                LocalZLoopPieces::reverse_run(runs[0].paths);
+            if (directions & 2)
+                LocalZLoopPieces::reverse_run(runs[1].paths);
+            LocalZLoopPieces::end_inside(runs);
+            const double before    = plastic(runs);
+            const Point  outer_end = runs[1].paths.back().last_point();
+            REQUIRE(LocalZLoopPieces::join_inner_rests(runs) == 1);
+            REQUIRE(runs.size() == 2);
+            REQUIRE(runs[0].wall == 1);
+            REQUIRE(runs[0].paths.back().last_point() == runs[1].paths.front().first_point());
+            REQUIRE(runs[1].paths.back().last_point() == outer_end);
+            REQUIRE(std::abs(plastic(runs) - before) < 1e-3 * before);
+            require_continuous(runs[0].paths);
+            require_continuous(runs[1].paths);
+        }
+    }
+
+    SECTION("pairs far apart are printed one after the other")
+    {
+        auto a = pair(0, 20), b = pair(50, 20);
+        std::vector<LocalZLoopPieces::Run> runs = {a[0], b[0], a[1], b[1]};
+        LocalZLoopPieces::end_inside(runs);
+        REQUIRE(LocalZLoopPieces::join_inner_rests(runs) == 2);
+        REQUIRE(runs.size() == 4);
+        for (size_t i = 0; i < 4; i += 2) {
+            REQUIRE(runs[i].wall == 1);
+            REQUIRE(runs[i + 1].wall == 0);
+            REQUIRE(runs[i].paths.back().last_point() == runs[i + 1].paths.front().first_point());
+        }
+    }
+
+    SECTION("not across a whole loop, and never the outer wall first")
+    {
+        auto runs = pair(0, 20);
+        runs[1].position = 1;
+        LocalZLoopPieces::end_inside(runs);
+        REQUIRE(LocalZLoopPieces::join_inner_rests(runs) == 0);
+        REQUIRE(runs[0].position == 0);
+        REQUIRE(runs[1].position == 1);
+
+        auto other = pair(0, 20);
+        std::swap(other[0], other[1]);
+        LocalZLoopPieces::end_inside(other);
+        REQUIRE(LocalZLoopPieces::join_inner_rests(other) == 0);
+        REQUIRE(other[0].wall == 0);
+    }
+
+    SECTION("an outer wall in between needs its inner wall first")
+    {
+        // the inner wall serves two outer ones, the second one begins where its rest ends
+        std::vector<LocalZLoopPieces::Run> runs = {piece(wall({{0, 0.43}, {40, 0.43}}, 0.45f, erPerimeter), 1), piece(wall({{0, 0.86}, {40, 0.86}}), 0),
+                                                   piece(wall({{0, 0}, {40, 0}}), 0)};
+        LocalZLoopPieces::end_inside(runs);
+        REQUIRE(LocalZLoopPieces::join_inner_rests(runs) <= 1);
+        REQUIRE(runs.size() == 3);
+        REQUIRE(runs[0].wall == 1);
+    }
+}

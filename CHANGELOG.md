@@ -27,6 +27,10 @@ Fixed
 - After a filament change the nozzle goes straight back to the model. Before, it drove around the prime tower although it was already high above it.
 - A plate on which everything has the same gradient could lose its prime tower when it was sliced right after loading, because a gradient counted as one filament.
 - Changing the filament of the sparse infill of a model with a gradient no longer turns the gradient into plain stripes until the next full slicing.
+- Gradients: the rest of the inner wall is printed directly before its outer wall and towards it. The nozzle goes on without a retraction and without a way back.
+- With a prime tower, the object nearest to the tower is printed last, so the way to the next colour change is shorter. The position of the tower was read wrongly and counted as the corner of the bed (found in EdgeSlicer). This also counts for prints without gradients.
+- Slicing again after a change of the walls gives the same result as a fresh slice: old areas for the infill stayed in memory (OrcaSlicer 17335).
+- Less memory after slicing several times, and fewer copies while slicing (OrcaSlicer 16065, 16137, 16183).
 - Anycubic Vyper, Raise3D Pro3 Plus and Wanhao D12: slicing stopped with an error, these profiles missed a line. The Vyper also pushed out plastic without waiting for the nozzle to heat up, and its bed was entered larger than in its manual. Not tested on a real printer.
 - Anycubic Vyper: a PLA preset of its own with 200 °C and a 60 °C bed as in Anycubic's manual and test print (before: 220 and 45 °C). The first layer prints at 30 mm/s; the old value "35%" was not understood and became 45. PC and nylon are no longer offered, they need more than the 260 °C the printer allows.
 - The setup assistant also offers filaments of Polymaker, Overture, SUNLU, eSUN, Bambu Lab and others for printers that are not from Snapmaker.

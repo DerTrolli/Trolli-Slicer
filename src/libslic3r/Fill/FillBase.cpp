@@ -526,7 +526,7 @@ void Fill::_create_gap_fill(const Surface* surface, const FillParams& params, Ex
             ExtrusionEntityCollection gap_fill;
             variable_width(polylines, erGapFill, params.flow, gap_fill.entities);
             auto gap = std::move(gap_fill.entities);
-            out->append(gap);
+            out->append(std::move(gap));
         }
     }
 }
