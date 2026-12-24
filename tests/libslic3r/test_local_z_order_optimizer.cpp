@@ -59,3 +59,22 @@ TEST_CASE("Local-Z chains release all passes of the next order together", "[Loca
     finish(0);
     REQUIRE(ready().empty());
 }
+
+TEST_CASE("The upper pass of a gradient waits for the infill of its filament", "[LocalZ][GCode]")
+{
+    struct Plan { bool gradient; double z_lo, z_hi; };
+    const std::vector<unsigned int> infill{0, 2};
+    const auto take = [&infill](const Plan &plan, std::vector<unsigned int> &extruders) {
+        return LocalZOrderOptimizer::take_passes_for_infill_round(plan, 0.4, infill, extruders);
+    };
+
+    std::vector<unsigned int> upper{2, 1, 0};
+    REQUIRE(take({true, 0.3, 0.4}, upper) == std::vector<unsigned int>{2, 0});
+    REQUIRE(upper == std::vector<unsigned int>{1}); // no infill in this one: it prints with the other passes
+
+    std::vector<unsigned int> other{0, 1, 2};
+    REQUIRE(take({true, 0.2, 0.3}, other).empty());  // the lower pass
+    REQUIRE(take({false, 0.3, 0.4}, other).empty()); // not a gradient
+    REQUIRE(LocalZOrderOptimizer::take_passes_for_infill_round(Plan{true, 0., 0.2}, 0.2, infill, other).empty()); // on the bed
+    REQUIRE(other == std::vector<unsigned int>{0, 1, 2});
+}

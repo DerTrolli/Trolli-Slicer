@@ -6628,6 +6628,7 @@ LayerResult GCode::process_layer(const Print& print,
     struct LocalZPassRef {
         size_t            layer_to_print_idx { 0 };
         LocalZPassBucket* bucket { nullptr };
+        std::vector<unsigned int> extruders; // Trolli Slicer: without those that wait for the infill
     };
 
     auto same_local_z_pass_group = [](const LocalZPassRef& lhs, const LocalZPassRef& rhs) {
@@ -6658,6 +6659,8 @@ LayerResult GCode::process_layer(const Print& print,
     };
 
     std::vector<LocalZPassRef> local_z_pass_refs;
+    std::vector<LocalZPassRef> local_z_all_pass_refs;                           // Trolli Slicer: also what waits for the infill
+    std::map<unsigned int, std::vector<LocalZPassRef>> local_z_infill_round;    // Trolli Slicer: what waits, by filament
     if (local_z_perimeter_phase_b_enabled) {
         for (size_t layer_to_print_idx = 0; layer_to_print_idx < local_z_layer_contexts.size(); ++layer_to_print_idx) {
             LocalZLayerContext& ctx = local_z_layer_contexts[layer_to_print_idx];
@@ -6665,7 +6668,7 @@ LayerResult GCode::process_layer(const Print& print,
                 continue;
             for (LocalZPassBucket& bucket : ctx.pass_buckets) {
                 if (bucket.plan != nullptr && !bucket.by_extruder.empty())
-                    local_z_pass_refs.push_back(LocalZPassRef{layer_to_print_idx, &bucket});
+                    local_z_pass_refs.push_back(LocalZPassRef{layer_to_print_idx, &bucket, local_z_bucket_extruders(bucket)});
             }
         }
         std::sort(local_z_pass_refs.begin(), local_z_pass_refs.end(), [](const LocalZPassRef& lhs, const LocalZPassRef& rhs) {
@@ -6677,13 +6680,21 @@ LayerResult GCode::process_layer(const Print& print,
                 return lhs.layer_to_print_idx < rhs.layer_to_print_idx;
             return lhs.bucket->plan->pass_index < rhs.bucket->plan->pass_index;
         });
+        local_z_all_pass_refs = local_z_pass_refs;
+        for (LocalZPassRef& pass_ref : local_z_pass_refs)
+            for (unsigned int extruder_id : LocalZOrderOptimizer::take_passes_for_infill_round(*pass_ref.bucket->plan, print_z,
+                                                                                               layer_tools.extruders, pass_ref.extruders))
+                local_z_infill_round[extruder_id].push_back(pass_ref);
+        local_z_pass_refs.erase(std::remove_if(local_z_pass_refs.begin(), local_z_pass_refs.end(),
+                                               [](const LocalZPassRef& pass_ref) { return pass_ref.extruders.empty(); }),
+                                local_z_pass_refs.end());
     }
 
     if (local_z_perimeter_phase_b_enabled) {
         BOOST_LOG_TRIVIAL(info) << "Local-Z phase-b prepared"
                                 << " print_z=" << print_z
                                 << " path_passes=" << local_z_pass_refs.size();
-        if (local_z_pass_refs.empty()) {
+        if (local_z_all_pass_refs.empty()) {
             BOOST_LOG_TRIVIAL(warning) << "Local-Z phase-b enabled but produced no path passes"
                                        << " print_z=" << print_z;
         }
@@ -6755,22 +6766,172 @@ LayerResult GCode::process_layer(const Print& print,
         emit_brims(unsigned(nominal_layer_start_extruder));
     }
 
+    // Trolli Slicer: the marks that let the printer leave out a single object. They are written with the next travel. The passes
+    // of a gradient need them as well: without them the walls of a cancelled object go on printing.
+    const auto set_object_start_label = [&](const InstanceToPrint& instance_to_print) {
+        if (!m_enable_exclude_object)
+            return;
+        const auto& inst = instance_to_print.print_object.instances()[instance_to_print.instance_id];
+        if (is_BBL_Printer()) {
+            m_writer.set_object_start_str(std::string("; start printing object, unique label id: ") +
+                                          std::to_string(instance_to_print.label_object_id) + "\n" + "M624 " +
+                                          _encode_label_ids_to_base64({instance_to_print.label_object_id}) + "\n");
+        } else {
+            const auto gflavor = print.config().gcode_flavor.value;
+            if (gflavor == gcfKlipper) {
+                m_writer.set_object_start_str(std::string("EXCLUDE_OBJECT_START NAME=") +
+                                              cached_instance_name(&instance_to_print.print_object, inst.id) + "\n");
+            } else if (gflavor == gcfMarlinLegacy || gflavor == gcfMarlinFirmware || gflavor == gcfRepRapFirmware) {
+                std::string str = std::string("M486 S") + std::to_string(inst.unique_id) + "\n";
+                m_writer.set_object_start_str(str);
+            }
+        }
+    };
+    const auto set_object_end_label = [&](const InstanceToPrint& instance_to_print) {
+        const auto& inst = instance_to_print.print_object.instances()[instance_to_print.instance_id];
+        // Don't set m_gcode_label_objects_end if you don't had to write the m_gcode_label_objects_start.
+        if (!m_writer.is_object_start_str_empty()) {
+            m_writer.set_object_start_str("");
+        } else if (m_enable_exclude_object) {
+            if (is_BBL_Printer()) {
+                m_writer.set_object_end_str(std::string("; stop printing object, unique label id: ") +
+                                            std::to_string(instance_to_print.label_object_id) + "\n" + "M625\n");
+            } else {
+                const auto gflavor = print.config().gcode_flavor.value;
+                if (gflavor == gcfKlipper) {
+                    m_writer.set_object_end_str(std::string("EXCLUDE_OBJECT_END NAME=") +
+                                                cached_instance_name(&instance_to_print.print_object, inst.id) + "\n");
+                } else if (gflavor == gcfMarlinLegacy || gflavor == gcfMarlinFirmware || gflavor == gcfRepRapFirmware) {
+                    m_writer.set_object_end_str(std::string("M486 S-1\n"));
+                }
+            }
+        }
+    };
+
+    // Trolli Slicer: a tilted gradient has no single pass height. Everything that is not extruding stays at the top of
+    // the layer, above all that its passes up to the given print plane print. -DBL_MAX if none of them is tilted.
+    auto gradient_clear_print_z = [&local_z_all_pass_refs](double up_to_print_z) {
+        double clear_print_z = -DBL_MAX;
+        for (const LocalZPassRef& other : local_z_all_pass_refs)
+            if (const SubLayerPlan& other_plan = *other.bucket->plan; other_plan.print_z <= up_to_print_z + EPSILON)
+                for (const LocalZGradientRegion& region : other_plan.gradient_regions)
+                    clear_print_z = std::max(clear_print_z, region.surface.z0 + region.surface.height);
+        return clear_print_z;
+    };
+    auto emit_local_z_pass_for_extruder = [&](const LocalZPassRef& pass_ref, unsigned int local_extruder_id) {
+        assert(pass_ref.bucket != nullptr && pass_ref.bucket->plan != nullptr);
+        auto by_extruder_it = pass_ref.bucket->by_extruder.find(local_extruder_id);
+        if (by_extruder_it == pass_ref.bucket->by_extruder.end())
+            return;
+
+        std::vector<ObjectByExtruder>& objects_by_extruder = by_extruder_it->second;
+        if (objects_by_extruder.empty())
+            return;
+
+        const SubLayerPlan& pass_plan = *pass_ref.bucket->plan;
+        // Trolli Slicer: an ordinary pass that prints after a tilted one travels at the top of the layer too.
+        std::optional<LocalZGradient> gradient;
+        if (const double clear_print_z = gradient_clear_print_z(pass_plan.print_z); clear_print_z > -DBL_MAX)
+            gradient.emplace(pass_plan, m_config.z_offset.value, clear_print_z);
+        const double pass_z           = gradient ? gradient->clearance_z() : pass_plan.print_z + m_config.z_offset.value;
+        const double saved_nominal_z  = m_nominal_z;
+        const float  saved_last_layer_z = m_last_layer_z;
+        // Ensure all travel/lift logic inside this pass references the micro-pass Z,
+        // not the base layer nominal Z.
+        m_nominal_z  = pass_z;
+        m_last_layer_z = float(pass_z);
+        BOOST_LOG_TRIVIAL(debug) << "Local-Z pass emit"
+                                 << " print_z=" << print_z
+                                 << " layer_to_print_idx=" << pass_ref.layer_to_print_idx
+                                 << " layer_id=" << pass_plan.layer_id
+                                 << " pass_index=" << pass_plan.pass_index
+                                 << " dependency_group=" << pass_plan.dependency_group
+                                 << " dependency_order=" << pass_plan.dependency_order
+                                 << " pass_print_z=" << pass_plan.print_z
+                                 << " pass_flow_height=" << pass_plan.flow_height
+                                 << " extruder=" << local_extruder_id;
+        // Trolli Slicer: never go down where the nozzle stands. After a tool change that is on the prime tower, which is as high as
+        // the whole layer: the nozzle dipped up to 0.16 mm into the fresh tower and took plastic along. The first travel lifts
+        // the nozzle from where it is now and goes down at its end.
+        const bool descend = m_writer.get_position().z() > pass_z + EPSILON;
+        if (descend) {
+            gcode += m_writer.unlift(); // so that the lift below starts at the height of the last line
+            gcode += this->retract(false, false, LiftType::NormalLift);
+            m_need_change_layer_lift_z = true; // a travel even if the pass starts right here
+        } else if (std::abs(m_writer.get_position().z() - pass_z) > EPSILON) {
+            gcode += this->retract(false, false, LiftType::NormalLift);
+            m_writer.travel_to_z(gcode, pass_z, "Local-Z path pass");
+        }
+        if (!descend && std::abs(m_writer.get_position().z() - pass_z) > EPSILON) {
+            BOOST_LOG_TRIVIAL(warning) << "Local-Z pass z restore"
+                                       << " print_z=" << print_z
+                                       << " layer_id=" << pass_plan.layer_id
+                                       << " pass_index=" << pass_plan.pass_index
+                                       << " dependency_group=" << pass_plan.dependency_group
+                                       << " dependency_order=" << pass_plan.dependency_order
+                                       << " extruder=" << local_extruder_id
+                                       << " expected_pass_z=" << pass_z
+                                       << " observed_z_after_toolchange=" << m_writer.get_position().z();
+            m_writer.travel_to_z(gcode, pass_z, "Local-Z pass z restore");
+        }
+        std::vector<InstanceToPrint> instances_to_print =
+            sort_print_object_instances(objects_by_extruder, layers, ordering, single_object_instance_idx);
+
+        m_local_z_gradient = gradient ? &*gradient : nullptr;
+        // an exception must not leave a pointer to the local pass behind
+        ScopeGuard reset_gradient([this]() { m_local_z_gradient = nullptr; });
+
+        for (InstanceToPrint& instance_to_print : instances_to_print) {
+            const LayerToPrint& layer_to_print = layers[instance_to_print.layer_id];
+            const bool object_layer_over_raft =
+                layer_to_print.object_layer && layer_to_print.object_layer->id() > 0 &&
+                instance_to_print.print_object.slicing_parameters().raft_layers() == layer_to_print.object_layer->id();
+
+            const auto& object_config = instance_to_print.print_object.config();
+            m_config.apply_only(object_config, object_config.keys_ref(), true);
+            m_layer                  = layer_to_print.layer();
+            m_object_layer_over_raft = object_layer_over_raft;
+            const bool saved_reduce_crossing_wall = m_config.reduce_crossing_wall.value;
+            // Local-Z phase-b emits many short micro-passes. Avoid-crossing
+            // travel planning is expensive and fragile on these fragments, so
+            // keep travel simple here.
+            m_config.reduce_crossing_wall.value = false;
+            m_avoid_crossing_perimeters.disable_once();
+
+            const Point& offset = instance_to_print.print_object.instances()[instance_to_print.instance_id].shift;
+            std::pair<const PrintObject*, Point> this_object_copy(&instance_to_print.print_object, offset);
+            if (m_last_obj_copy != this_object_copy)
+                m_avoid_crossing_perimeters.use_external_mp_once();
+            m_last_obj_copy = this_object_copy;
+            this->set_origin(unscale(offset));
+
+            set_object_start_label(instance_to_print);
+            for (ObjectByExtruder::Island& island : instance_to_print.object_by_extruder.islands) {
+                this->extrude_perimeters(gcode, print, island.by_region, first_layer, false);
+                this->extrude_infill(gcode, print, island.by_region, false);
+                this->extrude_perimeters(gcode, print, island.by_region, first_layer, true);
+                this->extrude_infill(gcode, print, island.by_region, true);
+            }
+            set_object_end_label(instance_to_print);
+            m_config.reduce_crossing_wall.value = saved_reduce_crossing_wall;
+        }
+
+        // Leave the gradient pass at the top of the layer, so that no tool change or travel starts below its peaks.
+        if (gradient && m_writer.get_position().z() < pass_z - EPSILON) {
+            gcode += this->retract(false, false, LiftType::NormalLift);
+            m_writer.travel_to_z(gcode, pass_z, "Local-Z leave gradient pass");
+        }
+
+        m_nominal_z   = saved_nominal_z;
+        m_last_layer_z = saved_last_layer_z;
+    };
+
     if (!local_z_pass_refs.empty()) {
         int  local_z_phase_b_active_extruder = (m_writer.extruder() != nullptr) ? int(m_writer.extruder()->id()) : -1;
         BOOST_LOG_TRIVIAL(info) << "Local-Z phase-b emitting"
                                 << " print_z=" << print_z
                                 << " path_passes=" << local_z_pass_refs.size();
         gcode += "; local-z phase-b path passes begin\n";
-        // Trolli Slicer: a tilted gradient has no single pass height. Everything that is not extruding stays at the top of
-        // the layer, above all that its passes up to the given print plane print. -DBL_MAX if none of them is tilted.
-        auto gradient_clear_print_z = [&local_z_pass_refs](double up_to_print_z) {
-            double clear_print_z = -DBL_MAX;
-            for (const LocalZPassRef& other : local_z_pass_refs)
-                if (const SubLayerPlan& other_plan = *other.bucket->plan; other_plan.print_z <= up_to_print_z + EPSILON)
-                    for (const LocalZGradientRegion& region : other_plan.gradient_regions)
-                        clear_print_z = std::max(clear_print_z, region.surface.z0 + region.surface.height);
-            return clear_print_z;
-        };
         auto emit_local_z_toolchange = [&](unsigned int extruder_id, double toolchange_print_z) {
             if (has_wipe_tower && m_wipe_tower) {
                 // Trolli Slicer: go to the tower at the height of the layer. From a lower pass the tower code would go back down to
@@ -6792,112 +6953,6 @@ LayerResult GCode::process_layer(const Print& print,
             }
         };
 
-        auto emit_local_z_pass_for_extruder = [&](const LocalZPassRef& pass_ref, unsigned int local_extruder_id) {
-            assert(pass_ref.bucket != nullptr && pass_ref.bucket->plan != nullptr);
-            auto by_extruder_it = pass_ref.bucket->by_extruder.find(local_extruder_id);
-            if (by_extruder_it == pass_ref.bucket->by_extruder.end())
-                return;
-
-            std::vector<ObjectByExtruder>& objects_by_extruder = by_extruder_it->second;
-            if (objects_by_extruder.empty())
-                return;
-
-            const SubLayerPlan& pass_plan = *pass_ref.bucket->plan;
-            // Trolli Slicer: an ordinary pass that prints after a tilted one travels at the top of the layer too.
-            std::optional<LocalZGradient> gradient;
-            if (const double clear_print_z = gradient_clear_print_z(pass_plan.print_z); clear_print_z > -DBL_MAX)
-                gradient.emplace(pass_plan, m_config.z_offset.value, clear_print_z);
-            const double pass_z           = gradient ? gradient->clearance_z() : pass_plan.print_z + m_config.z_offset.value;
-            const double saved_nominal_z  = m_nominal_z;
-            const float  saved_last_layer_z = m_last_layer_z;
-            // Ensure all travel/lift logic inside this pass references the micro-pass Z,
-            // not the base layer nominal Z.
-            m_nominal_z  = pass_z;
-            m_last_layer_z = float(pass_z);
-            BOOST_LOG_TRIVIAL(debug) << "Local-Z pass emit"
-                                     << " print_z=" << print_z
-                                     << " layer_to_print_idx=" << pass_ref.layer_to_print_idx
-                                     << " layer_id=" << pass_plan.layer_id
-                                     << " pass_index=" << pass_plan.pass_index
-                                     << " dependency_group=" << pass_plan.dependency_group
-                                     << " dependency_order=" << pass_plan.dependency_order
-                                     << " pass_print_z=" << pass_plan.print_z
-                                     << " pass_flow_height=" << pass_plan.flow_height
-                                     << " extruder=" << local_extruder_id;
-            // Trolli Slicer: never go down where the nozzle stands. After a tool change that is on the prime tower, which is as high as
-            // the whole layer: the nozzle dipped up to 0.16 mm into the fresh tower and took plastic along. The first travel lifts
-            // the nozzle from where it is now and goes down at its end.
-            const bool descend = m_writer.get_position().z() > pass_z + EPSILON;
-            if (descend) {
-                gcode += m_writer.unlift(); // so that the lift below starts at the height of the last line
-                gcode += this->retract(false, false, LiftType::NormalLift);
-                m_need_change_layer_lift_z = true; // a travel even if the pass starts right here
-            } else if (std::abs(m_writer.get_position().z() - pass_z) > EPSILON) {
-                gcode += this->retract(false, false, LiftType::NormalLift);
-                m_writer.travel_to_z(gcode, pass_z, "Local-Z path pass");
-            }
-            if (!descend && std::abs(m_writer.get_position().z() - pass_z) > EPSILON) {
-                BOOST_LOG_TRIVIAL(warning) << "Local-Z pass z restore"
-                                           << " print_z=" << print_z
-                                           << " layer_id=" << pass_plan.layer_id
-                                           << " pass_index=" << pass_plan.pass_index
-                                           << " dependency_group=" << pass_plan.dependency_group
-                                           << " dependency_order=" << pass_plan.dependency_order
-                                           << " extruder=" << local_extruder_id
-                                           << " expected_pass_z=" << pass_z
-                                           << " observed_z_after_toolchange=" << m_writer.get_position().z();
-                m_writer.travel_to_z(gcode, pass_z, "Local-Z pass z restore");
-            }
-            std::vector<InstanceToPrint> instances_to_print =
-                sort_print_object_instances(objects_by_extruder, layers, ordering, single_object_instance_idx);
-
-            m_local_z_gradient = gradient ? &*gradient : nullptr;
-            // an exception must not leave a pointer to the local pass behind
-            ScopeGuard reset_gradient([this]() { m_local_z_gradient = nullptr; });
-
-            for (InstanceToPrint& instance_to_print : instances_to_print) {
-                const LayerToPrint& layer_to_print = layers[instance_to_print.layer_id];
-                const bool object_layer_over_raft =
-                    layer_to_print.object_layer && layer_to_print.object_layer->id() > 0 &&
-                    instance_to_print.print_object.slicing_parameters().raft_layers() == layer_to_print.object_layer->id();
-
-                const auto& object_config = instance_to_print.print_object.config();
-                m_config.apply_only(object_config, object_config.keys_ref(), true);
-                m_layer                  = layer_to_print.layer();
-                m_object_layer_over_raft = object_layer_over_raft;
-                const bool saved_reduce_crossing_wall = m_config.reduce_crossing_wall.value;
-                // Local-Z phase-b emits many short micro-passes. Avoid-crossing
-                // travel planning is expensive and fragile on these fragments, so
-                // keep travel simple here.
-                m_config.reduce_crossing_wall.value = false;
-                m_avoid_crossing_perimeters.disable_once();
-
-                const Point& offset = instance_to_print.print_object.instances()[instance_to_print.instance_id].shift;
-                std::pair<const PrintObject*, Point> this_object_copy(&instance_to_print.print_object, offset);
-                if (m_last_obj_copy != this_object_copy)
-                    m_avoid_crossing_perimeters.use_external_mp_once();
-                m_last_obj_copy = this_object_copy;
-                this->set_origin(unscale(offset));
-
-                for (ObjectByExtruder::Island& island : instance_to_print.object_by_extruder.islands) {
-                    this->extrude_perimeters(gcode, print, island.by_region, first_layer, false);
-                    this->extrude_infill(gcode, print, island.by_region, false);
-                    this->extrude_perimeters(gcode, print, island.by_region, first_layer, true);
-                    this->extrude_infill(gcode, print, island.by_region, true);
-                }
-                m_config.reduce_crossing_wall.value = saved_reduce_crossing_wall;
-            }
-
-            // Leave the gradient pass at the top of the layer, so that no tool change or travel starts below its peaks.
-            if (gradient && m_writer.get_position().z() < pass_z - EPSILON) {
-                gcode += this->retract(false, false, LiftType::NormalLift);
-                m_writer.travel_to_z(gcode, pass_z, "Local-Z leave gradient pass");
-            }
-
-            m_nominal_z   = saved_nominal_z;
-            m_last_layer_z = saved_last_layer_z;
-        };
-
         auto emit_local_z_legacy = [&](int active_extruder) {
             size_t pass_ref_idx = 0;
             while (pass_ref_idx < local_z_pass_refs.size()) {
@@ -6915,7 +6970,7 @@ LayerResult GCode::process_layer(const Print& print,
                 std::vector<LocalZPassTaskRef> pass_group_tasks;
                 for (size_t group_idx = pass_ref_idx; group_idx < pass_group_end; ++group_idx) {
                     const LocalZPassRef& pass_ref = local_z_pass_refs[group_idx];
-                    for (unsigned int extruder_id : local_z_bucket_extruders(*pass_ref.bucket)) {
+                    for (unsigned int extruder_id : pass_ref.extruders) {
                         pass_group_tasks.push_back(LocalZPassTaskRef{ &pass_ref, extruder_id });
                         if (std::find(pass_group_extruders.begin(), pass_group_extruders.end(), extruder_id) == pass_group_extruders.end())
                             pass_group_extruders.push_back(extruder_id);
@@ -6930,7 +6985,7 @@ LayerResult GCode::process_layer(const Print& print,
                         ++next_group_end;
                     }
                     for (size_t group_idx = pass_group_end; group_idx < next_group_end; ++group_idx) {
-                        for (unsigned int extruder_id : local_z_bucket_extruders(*local_z_pass_refs[group_idx].bucket))
+                        for (unsigned int extruder_id : local_z_pass_refs[group_idx].extruders)
                             if (std::find(next_group_extruders.begin(), next_group_extruders.end(), extruder_id) == next_group_extruders.end())
                                 next_group_extruders.push_back(extruder_id);
                     }
@@ -7000,7 +7055,7 @@ LayerResult GCode::process_layer(const Print& print,
 
                 const size_t chain_idx = it_chain->second;
                 const size_t pass_state_idx = pass_states.size();
-                pass_states.push_back(PassState{ &pass_ref, local_z_bucket_extruders(*pass_ref.bucket), chain_idx, 0, false, false });
+                pass_states.push_back(PassState{ &pass_ref, pass_ref.extruders, chain_idx, 0, false, false });
                 chains[chain_idx].push_back(pass_state_idx);
             }
 
@@ -7221,6 +7276,16 @@ LayerResult GCode::process_layer(const Print& print,
 
         emit_brims(extruder_id);
 
+        // Trolli Slicer: the walls that waited for the infill of this filament
+        if (const auto waiting = local_z_infill_round.find(extruder_id); waiting != local_z_infill_round.end()) {
+            for (const LocalZPassRef& pass_ref : waiting->second)
+                emit_local_z_pass_for_extruder(pass_ref, extruder_id);
+            if (std::abs(m_writer.get_position().z() - nominal_layer_z) > EPSILON) {
+                gcode += this->retract(false, false, LiftType::NormalLift);
+                m_writer.travel_to_z(gcode, nominal_layer_z, "Local-Z return to nominal layer");
+            }
+        }
+
         auto objects_by_extruder_it = by_extruder.find(extruder_id);
         if (objects_by_extruder_it == by_extruder.end())
             continue;
@@ -7336,22 +7401,7 @@ LayerResult GCode::process_layer(const Print& print,
                              " id:" + std::to_string(instance_to_print.print_object.get_id()) + " copy " + std::to_string(inst.id) + "\n";
                 }
                 // exclude objects
-                if (m_enable_exclude_object) {
-                    if (is_BBL_Printer()) {
-                        m_writer.set_object_start_str(std::string("; start printing object, unique label id: ") +
-                                                      std::to_string(instance_to_print.label_object_id) + "\n" + "M624 " +
-                                                      _encode_label_ids_to_base64({instance_to_print.label_object_id}) + "\n");
-                    } else {
-                        const auto gflavor = print.config().gcode_flavor.value;
-                        if (gflavor == gcfKlipper) {
-                            m_writer.set_object_start_str(std::string("EXCLUDE_OBJECT_START NAME=") +
-                                                          cached_instance_name(&instance_to_print.print_object, inst.id) + "\n");
-                        } else if (gflavor == gcfMarlinLegacy || gflavor == gcfMarlinFirmware || gflavor == gcfRepRapFirmware) {
-                            std::string str = std::string("M486 S") + std::to_string(inst.unique_id) + "\n";
-                            m_writer.set_object_start_str(str);
-                        }
-                    }
-                }
+                set_object_start_label(instance_to_print);
 
                 // Orca(#7946): set current obj regardless of the `enable_overhang_speed` value, because
                 // `enable_overhang_speed` is a PrintRegionConfig and here we don't have a region yet.
@@ -7498,23 +7548,7 @@ LayerResult GCode::process_layer(const Print& print,
                              " id:" + std::to_string(instance_to_print.print_object.get_id()) + " copy " + std::to_string(inst.id) + "\n";
                 }
                 // exclude objects
-                // Don't set m_gcode_label_objects_end if you don't had to write the m_gcode_label_objects_start.
-                if (!m_writer.is_object_start_str_empty()) {
-                    m_writer.set_object_start_str("");
-                } else if (m_enable_exclude_object) {
-                    if (is_BBL_Printer()) {
-                        m_writer.set_object_end_str(std::string("; stop printing object, unique label id: ") +
-                                                    std::to_string(instance_to_print.label_object_id) + "\n" + "M625\n");
-                    } else {
-                        const auto gflavor = print.config().gcode_flavor.value;
-                        if (gflavor == gcfKlipper) {
-                            m_writer.set_object_end_str(std::string("EXCLUDE_OBJECT_END NAME=") +
-                                                        cached_instance_name(&instance_to_print.print_object, inst.id) + "\n");
-                        } else if (gflavor == gcfMarlinLegacy || gflavor == gcfMarlinFirmware || gflavor == gcfRepRapFirmware) {
-                            m_writer.set_object_end_str(std::string("M486 S-1\n"));
-                        }
-                    }
-                }
+                set_object_end_label(instance_to_print);
             }
         }
     }
@@ -7523,7 +7557,7 @@ LayerResult GCode::process_layer(const Print& print,
             if (!iter->second.empty())
                 m_initial_layer_extruders.insert(iter->first);
         }
-        for (const LocalZPassRef& pass_ref : local_z_pass_refs)
+        for (const LocalZPassRef& pass_ref : local_z_all_pass_refs)
             for (const auto& by_pass_extruder : pass_ref.bucket->by_extruder)
                 m_initial_layer_extruders.insert(by_pass_extruder.first);
     }

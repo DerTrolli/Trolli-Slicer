@@ -82,6 +82,28 @@ inline void release_next_passes(const std::vector<size_t> &chain, PassStates &st
             states[*it].ready = true;
 }
 
+// Trolli Slicer: the walls of a gradient print in two passes, then the infill of the layer in its own round. A pass that ends
+// at the top of the layer has nothing above it in this layer, so it can wait for that round and print together with the infill
+// of its filament: one tool change less for each filament. Not on the bed, where the walls come first together with the brim.
+// `layer_extruders` are the filaments of the infill round. Used by the plan of the prime tower and by the G-code export,
+// which have to agree. Removes from `extruders` what waits and returns it.
+template<typename Plan>
+inline std::vector<unsigned int> take_passes_for_infill_round(const Plan                      &plan,
+                                                              double                           layer_print_z,
+                                                              const std::vector<unsigned int> &layer_extruders,
+                                                              std::vector<unsigned int>       &extruders)
+{
+    std::vector<unsigned int> waiting;
+    if (!plan.gradient || plan.z_lo < 1e-4 || plan.z_hi < layer_print_z - 1e-4)
+        return waiting;
+    const auto first_waiting = std::stable_partition(extruders.begin(), extruders.end(), [&layer_extruders](unsigned int extruder_id) {
+        return std::find(layer_extruders.begin(), layer_extruders.end(), extruder_id) == layer_extruders.end();
+    });
+    waiting.assign(first_waiting, extruders.end());
+    extruders.erase(first_waiting, extruders.end());
+    return waiting;
+}
+
 } // namespace LocalZOrderOptimizer
 } // namespace Slic3r
 

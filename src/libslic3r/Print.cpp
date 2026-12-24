@@ -174,7 +174,9 @@ static std::vector<unsigned int> rotate_extruders_to_start_with(const std::vecto
 static std::vector<LocalZWipeTowerToolchange> collect_local_z_wipe_tower_toolchanges(
     const Print                              &print,
     const std::vector<GCode::LayerToPrint>   &layers,
-    int                                       start_extruder)
+    int                                       start_extruder,
+    double                                    layer_print_z,
+    const std::vector<unsigned int>          &layer_extruders)
 {
     std::vector<LocalZWipeTowerPassRef> pass_refs;
     const bool  local_z_whole_objects_enabled = print.full_print_config().opt_bool("dithering_local_z_whole_objects");
@@ -266,6 +268,8 @@ static std::vector<LocalZWipeTowerToolchange> collect_local_z_wipe_tower_toolcha
                     pass_ref.extruders.push_back(unsigned(extruder_id));
             }
 
+            // Trolli Slicer: these change the tool together with the infill, which is planned after this.
+            LocalZOrderOptimizer::take_passes_for_infill_round(plan, layer_print_z, layer_extruders, pass_ref.extruders);
             if (!pass_ref.extruders.empty())
                 pass_refs.emplace_back(std::move(pass_ref));
         }
@@ -3423,7 +3427,8 @@ void Print::_make_wipe_tower()
 
                 if (layers_with_same_print_z != nullptr) {
                     const std::vector<LocalZWipeTowerToolchange> local_z_toolchanges =
-                        collect_local_z_wipe_tower_toolchanges(*this, *layers_with_same_print_z, int(current_extruder_id));
+                        collect_local_z_wipe_tower_toolchanges(*this, *layers_with_same_print_z, int(current_extruder_id), layer_tools.print_z,
+                                                               layer_tools.extruders);
                     for (const LocalZWipeTowerToolchange &toolchange : local_z_toolchanges) {
                         wipe_tower.plan_local_z_toolchange((float) layer_tools.print_z, (float) layer_tools.wipe_tower_layer_height,
                                                            toolchange.old_tool, toolchange.new_tool, effective_wipe_tower_volume(m_config, toolchange.new_tool));
