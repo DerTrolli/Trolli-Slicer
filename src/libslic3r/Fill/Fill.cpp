@@ -215,12 +215,20 @@ double calculate_infill_rotation_angle(const PrintObject* object,
     return angle;
 }
 
+// Trolli Slicer: the filament set for an infill, which may be a colour gradient. Like internal_solid_infill_uses_sparse_filament()
+// in ToolOrdering.cpp: inside a part with 100 % infill all of it is the sparse one.
+static unsigned int infill_filament_of(const PrintRegionConfig &config, ExtrusionRole role)
+{
+    const bool sparse = role == erInternalInfill || (role == erSolidInfill && std::abs(config.sparse_infill_density.value - 100.) < EPSILON);
+    return (unsigned int) std::max(0, sparse ? config.sparse_infill_filament.value : config.solid_infill_filament.value);
+}
+
 struct SurfaceFillParams
 {
 	// Zero based extruder ID.
     unsigned int 	extruder = 0;
-    // Trolli Slicer: for top and bottom faces of a colour gradient its filament id, else 0. Such a face mixes its lines, so it
-    // must not become one with a face beside it that happens to print in the same filament.
+    // Trolli Slicer: for the infill of a colour gradient, except bridges, its filament id, else 0. Such an infill mixes its lines,
+    // so it must not become one with an infill beside it that happens to print in the same filament.
     unsigned int 	gradient = 0;
 	// Infill pattern, adjusted for the density etc.
     InfillPattern  	pattern = InfillPattern(0);
@@ -853,8 +861,8 @@ std::vector<SurfaceFill> group_fills(const Layer &layer, LockRegionParam &lock_p
                 const unsigned int effective_extruder = layerm.extruder(extrusion_role);
 		        params.extruder 	 = effective_extruder;
                 const PrintObject::GradientCourses &gradient_courses = layer.object()->gradient_courses();
-                const unsigned int own_filament = (unsigned int) std::max(0, region_config.solid_infill_filament.value);
-                params.gradient = surface.is_solid() && surface.is_external() && !is_bridge && gradient_courses.count(own_filament) > 0 ? own_filament : 0;
+                const unsigned int own_filament = infill_filament_of(region_config, surface.is_external() ? erBottomSurface : surface.is_solid() ? erSolidInfill : erInternalInfill);
+                params.gradient = !is_bridge && gradient_courses.count(own_filament) > 0 ? own_filament : 0;
 		        params.pattern 		 = region_config.sparse_infill_pattern.value;
 		        params.density       = float(region_config.sparse_infill_density);
                 params.lateral_lattice_angle_1 = region_config.lateral_lattice_angle_1;
@@ -1105,6 +1113,8 @@ std::vector<SurfaceFill> group_fills(const Layer &layer, LockRegionParam &lock_p
 	            params.density 		 = 100.f;
 		        params.extrusion_role = erSolidInfill;
 		        const PrintRegionConfig &region_config = layerm.region().config();
+                const unsigned int own_filament = infill_filament_of(region_config, erSolidInfill);
+                params.gradient = layer.object()->gradient_courses().count(own_filament) > 0 ? own_filament : 0;
                 params.angle = calculate_infill_rotation_angle(layer.object(), layer.id(), region_config.solid_infill_direction.value,
                                                                region_config.solid_infill_rotate_template.value);
                 params.is_using_template_angle = !region_config.solid_infill_rotate_template.value.empty();
@@ -1183,11 +1193,18 @@ void export_group_fills_to_svg(const char *path, const std::vector<SurfaceFill> 
 }
 #endif
 
-// Trolli Slicer: the lines of a top or bottom face in a colour gradient, sorted by the filament each of them prints in. A line
-// that runs along the gradient changes its filament on the way. Returns one collection per filament.
+// Trolli Slicer: the lines of an infill in a colour gradient, sorted by the filament each of them prints in. A line that runs
+// along the gradient changes its filament on the way. Returns one collection per filament.
+// `shift` moves the choice of all lines, so that the layers of a stack do not repeat each other. With `together` all lines
+// make the same choice: then only the layers mix, and a layer needs no more filaments than the gradient has at its height.
+// A filament whose share is below `rare` is left out.
 static ExtrusionEntitiesPtr split_gradient_face(const ExtrusionEntityCollection &face, const std::vector<PrintObject::GradientOfLine> &lines,
-                                                size_t layer_idx, double z, double shortest)
+                                                size_t layer_idx, double z, double shortest, double shift = 0., bool together = false, double rare = 0.)
 {
+    const auto threshold_of = [shift, together, rare](long number) {
+        const double x = (together ? 0. : MixedGradient::line_threshold(number)) + shift;
+        return std::clamp(x - std::floor(x), rare, 1. - rare);
+    };
     // the painted line (step 5 of the gradient plan) at a point of the face
     struct Island { size_t line; const ExPolygon *area; BoundingBox box; };
     std::vector<Island> islands;
@@ -1231,7 +1248,7 @@ static ExtrusionEntitiesPtr split_gradient_face(const ExtrusionEntityCollection 
     long counter = 0; // for lines without a direction of their own
     for (const ExtrusionEntity *entity : face.entities) {
         const auto  *path      = dynamic_cast<const ExtrusionPath*>(entity);
-        const double threshold = MixedGradient::line_threshold(counter++);
+        const double threshold = threshold_of(counter++);
         if (path == nullptr || path->polyline.points.size() < 2) {
             if (entity->is_collection() && static_cast<const ExtrusionEntityCollection*>(entity)->empty())
                 continue;
@@ -1271,7 +1288,7 @@ static ExtrusionEntitiesPtr split_gradient_face(const ExtrusionEntityCollection 
             const bool choose = !number && since > 3.;
             if (choose)
                 since = 0.;
-            const double line_threshold = number ? MixedGradient::line_threshold(*number) : choose ? MixedGradient::line_threshold(++choices) : threshold;
+            const double line_threshold = number ? threshold_of(*number) : choose ? threshold_of(++choices) : threshold;
             if (!number && !choose && filament > 0 && points.size() > 2) {
                 pieces.push_back({1., filament});
             } else {
@@ -1315,24 +1332,29 @@ static ExtrusionEntitiesPtr split_gradient_face(const ExtrusionEntityCollection 
 
 // Of a layer that prints in two passes only the upper one could be seen on a top face, and inner infill is not worth the
 // second pass. So infill is never split in height, and these faces mix their lines.
-static void mix_gradient_faces(const Layer &layer, LayerRegion &region)
+// The filaments are translucent: the solid layers behind a face and the infill behind the walls shine through. In one filament
+// they would tint the gradient, so they follow it as well. Bridges stay whole, a line must not end in the air.
+static void mix_gradient_infill(const Layer &layer, LayerRegion &region)
 {
-    const PrintObject::GradientCourses &courses = layer.object()->gradient_courses();
-    const auto                          it      = courses.find((unsigned int) std::max(0, region.region().config().solid_infill_filament.value));
-    if (it == courses.end())
-        return;
-    // short lines hold worse on the bed
-    const double         shortest  = layer.id() == 0 ? 3. : 1.;
-    const size_t         layer_idx = size_t(std::max(0, int(layer.id()) - int(layer.object()->slicing_parameters().raft_layers())));
+    const PrintObject::GradientCourses &courses   = layer.object()->gradient_courses();
+    const PrintRegionConfig            &config    = region.region().config();
+    const size_t                        layer_idx = size_t(std::max(0, int(layer.id()) - int(layer.object()->slicing_parameters().raft_layers())));
     ExtrusionEntitiesPtr entities;
     for (ExtrusionEntity *entity : region.fills.entities) {
-        const auto         *face = dynamic_cast<const ExtrusionEntityCollection*>(entity);
-        const ExtrusionRole role = face == nullptr || face->empty() ? erNone : face->entities.front()->role();
-        if (role != erTopSolidInfill && role != erBottomSurface) {
+        const auto         *face  = dynamic_cast<const ExtrusionEntityCollection*>(entity);
+        const ExtrusionRole role  = face == nullptr || face->empty() ? erNone : face->entities.front()->role();
+        const bool          outer = role == erTopSolidInfill || role == erBottomSurface;
+        const auto          it    = outer || role == erSolidInfill || role == erInternalInfill ? courses.find(infill_filament_of(config, role)) : courses.end();
+        if (it == courses.end()) {
             entities.emplace_back(entity);
             continue;
         }
-        append(entities, split_gradient_face(*face, it->second, layer_idx, layer.slice_z, shortest));
+        // A single line of another colour behind a nearly pure face would show as a line.
+        const double rare = outer ? 0. : 0.12;
+        // short lines hold worse on the bed, and sparse ones on the crossings below them
+        const double shortest = layer.id() == 0 || role == erInternalInfill ? 3. : outer ? 1. : 2.;
+        append(entities, split_gradient_face(*face, it->second, layer_idx, layer.slice_z, shortest,
+                                             outer ? 0. : MixedGradient::layer_threshold(layer_idx), role == erInternalInfill, rare));
         delete entity;
     }
     region.fills.entities = std::move(entities);
@@ -1485,7 +1507,7 @@ void Layer::make_fills(FillAdaptive::Octree* adaptive_fill_octree, FillAdaptive:
 
     if (!this->object()->gradient_courses().empty())
         for (LayerRegion *layerm : m_regions)
-            mix_gradient_faces(*this, *layerm);
+            mix_gradient_infill(*this, *layerm);
 
     // add thin fill regions
     // Unpacks the collection, creates multiple collections per path.
