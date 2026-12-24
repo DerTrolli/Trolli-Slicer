@@ -4,7 +4,7 @@ Last updated 2026-12-24. The source now lives in this private repository.
 
 ## 1. Current state
 
-Installed: 0.3.4 (steps 1 to 5 of the gradient plan), sliced and measured, not printed; see `CHANGELOG.md`. The gradient brush of 0.2.0 is gone. Section 2 below is history: the plan that counts has five steps.
+Installed: 0.3.5 (steps 1 to 5 of the gradient plan, working Device page), sliced and measured, first prints running; see `CHANGELOG.md`. The gradient brush of 0.2.0 is gone. Section 2 below is history: the plan that counts has five steps.
 
 ### Gradient plan
 
@@ -15,6 +15,8 @@ Installed: 0.3.4 (steps 1 to 5 of the gradient plan), sliced and measured, not p
 - [ ] Step 5: every painted line with its own start and end (0.3.4: built, sliced and measured; waits for a print)
 - [ ] First print of a gradient. Then judge bottom faces with short repeats (up to 45 points off on the first layer, because a piece of line there is at least 3 mm long)
 - [ ] Wording in the paint tool: "turned with the model. It turns with the model."
+- [ ] Second start with "only one instance" crashes instead of handing the file over: invalid D-Bus interface name `com.snapmaker.snapmaker-orca...` in `src/slic3r/GUI/InstanceCheck.cpp` (3 places; the Flatpak may only own `io.github.Snapmaker.Snapmaker_Orca.InstanceCheck.*`)
+- [ ] Slicing from the command line drops the prime tower when a plate only uses one gradient (it counts as one filament: `disable_wipe_tower_after_mapping` in `src/Snapmaker_Orca.cpp`). The program window does it right.
 
 ### 0.2.0: still open
 
@@ -29,7 +31,8 @@ Installed: 0.3.4 (steps 1 to 5 of the gradient plan), sliced and measured, not p
 - [x] Device tab (printer's own web page, retries after a failed load), send plate / send all plates / export G-code / export each plate
 - [x] "Sync Filament Information" reads the loaded filaments over Moonraker (read only)
 - [x] Renamed to Trolli Slicer with its own icon and version; built and tested headless against a mock printer
-- [ ] First real use against the printer: upload, filament sync dialog, Device page
+- [x] First real upload to the printer (owner, 2026-12-24)
+- [ ] First real use against the printer: filament sync dialog, Device page (gray up to 0.3.4, fixed in 0.3.5)
 - [ ] Rename the remaining "Snapmaker Orca" message boxes (`SLIC3R_APP_FULL_NAME`)
 
 ## 2. Gradient v2 (history: replaced by the gradient plan above)

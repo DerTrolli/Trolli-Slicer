@@ -4,7 +4,7 @@
 // Preview of "gradient" mixed filaments (Full Spectrum colour mixing) on the 3D model.
 //
 // A gradient mixed filament is printed as a ramp through 2 to 4 filaments. The preview draws that ramp:
-//   * the shaders (gouraud, mm_gouraud) compute the gradient position t of a fragment from a plane (gradient_plane:
+//   * the shaders (gouraud, mm_gouraud, thumbnail) compute the gradient position t of a fragment from a plane (gradient_plane:
 //     t = dot(plane.xyz, world position) + plane.w, a repeating one starts again at every whole t) and look the colour up in a small table (gradient_lut),
 //   * every gradient, painted or assigned to an object or part, runs from the first to the last place that prints in it,
 //     in the direction it is locked to, or straight up from the bed. The slicer uses the same range (GradientField.hpp) and the same course

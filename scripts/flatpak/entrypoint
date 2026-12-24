@@ -1,7 +1,16 @@
 #!/usr/bin/env sh
 
-# Work-around https://gitlab.gnome.org/GNOME/gnome-build-meta/-/issues/754
-grep -q org.freedesktop.Platform.GL.nvidia /.flatpak-info && export WEBKIT_DISABLE_DMABUF_RENDERER=1
+# Trolli Slicer: the Device page (the printer's own web page) stayed gray on NVIDIA, because its web process crashed twice over.
+# 1. Work-around https://gitlab.gnome.org/GNOME/gnome-build-meta/-/issues/754: with the NVIDIA driver WebKit cannot open its GBM display.
+#    WEBKIT_DISABLE_DMABUF_RENDERER=1 avoids that, but then WebKitGTK 2.50 aborts as soon as a page needs a layer of its own
+#    (FrameRenderer::graphicsLayerFactory). Handing the finished pictures over in shared memory avoids both.
+if grep -q org.freedesktop.Platform.GL.nvidia /.flatpak-info; then
+    unset WEBKIT_DISABLE_DMABUF_RENDERER
+    export WEBKIT_DMABUF_RENDERER_FORCE_SHM=1
+fi
+# 2. WebKit looks for cameras and microphones through PipeWire. The sandbox has no PipeWire socket and libpipewire crashes when the
+#    connection fails. Without its modules it gives up cleanly. The slicer itself does not use PipeWire.
+[ -e "${XDG_RUNTIME_DIR:-/nonexistent}/pipewire-0" ] || export PIPEWIRE_MODULE_DIR=/nonexistent
 
 # Work-around https://github.com/bambulab/BambuStudio/issues/3440
 canonical_locale() {

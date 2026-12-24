@@ -50,6 +50,8 @@ public:
     wxWebView* get_browser() const { return m_browser; }
     // True when the last page load failed (printer off, wrong address, ...): the Device tab then tries again the next time it is opened.
     bool load_failed() const { return m_load_failed; }
+    // The process that shows the page has crashed (Linux): counts as a failed load.
+    void on_page_crashed(int reason);
 
 private:
     void SendAPIKey();

@@ -702,14 +702,15 @@ void GLVolume::simple_render(GLShaderProgram*        shader,
     // m_curLodLevel is already set before simple_render is called.
 
     // Gradient mixed filaments: draw the real colour ramp instead of one averaged colour, painted or assigned to the part.
-    // Only the Prepare-view shader ("gouraud") carries the ramp; ban_light draws encode the extruder in alpha and keep their colour.
+    // Only the shaders of the Prepare view ("gouraud") and of the pictures in the G-code and the project file ("thumbnail") carry the
+    // ramp; ban_light draws encode the extruder in alpha and keep their colour.
     std::vector<GUI::GradientPreview::Slot> gradient_slots;
     std::vector<GUI::GradientPreview::Ramp> gradient_ramps;
     int                                     part_gradient_slot = 0; // ramp of the unpainted surface
     int                                     part_gradient_line = 0; // and its line, if the gradient has several
     if (shader != nullptr && !picking && !ban_light && model_volume != nullptr && model_volume->is_model_part() &&
         (color_volume || (visible && !disabled && !force_neutral_color && model_volume->extruder_id() > GUI::wxGetApp().filaments_cnt())) &&
-        shader->get_name() == "gouraud") {
+        (shader->get_name() == "gouraud" || shader->get_name() == "thumbnail")) {
         gradient_slots = GUI::GradientPreview::build_slots(extruder_colors);
         if (!gradient_slots.empty()) {
             // The assembly view shows the parts in other places, but the ramp follows the way they stand on the bed.

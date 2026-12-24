@@ -7,6 +7,10 @@
 #include "slic3r/GUI/MainFrame.hpp"
 #include "common_func/common_func.hpp"
 
+#ifdef __linux__
+#include <glib-object.h>
+#endif
+
 #include <wx/sizer.h>
 #include <wx/string.h>
 #include <wx/toolbar.h>
@@ -21,6 +25,15 @@ namespace pt = boost::property_tree;
 
 namespace Slic3r {
 namespace GUI {
+
+#ifdef __linux__
+// Trolli Slicer: the page runs in a process of its own. If that one crashes, WebKit only leaves an empty view; note it, so that the
+// Device tab loads the page again the next time it is opened. (reason is WebKitWebProcessTerminationReason.)
+static void on_web_process_terminated(void* /*web_view*/, int reason, gpointer user_data)
+{
+    static_cast<PrinterWebView*>(user_data)->on_page_crashed(reason);
+}
+#endif
 
 PrinterWebView::PrinterWebView(wxWindow *parent)
         : wxPanel(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize)
@@ -53,12 +66,21 @@ PrinterWebView::PrinterWebView(wxWindow *parent)
     //Connect the idle events
     Bind(wxEVT_CLOSE_WINDOW, &PrinterWebView::OnClose, this);
 
+#ifdef __linux__
+    if (void* native = m_browser->GetNativeBackend(); native != nullptr)
+        g_signal_connect(native, "web-process-terminated", G_CALLBACK(on_web_process_terminated), this);
+#endif
+
  }
 
 PrinterWebView::~PrinterWebView()
 {
     BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << " Start";
     SetEvtHandlerEnabled(false);
+#ifdef __linux__
+    if (void* native = m_browser != nullptr ? m_browser->GetNativeBackend() : nullptr; native != nullptr)
+        g_signal_handlers_disconnect_by_data(native, this);
+#endif
     SSWCP::on_webview_delete(m_browser);
 
     wxGetApp().fltviews().remove_printer_view(this);
@@ -85,6 +107,12 @@ void PrinterWebView::load_url(wxString& url, wxString apikey)
     WebView::LoadUrl(m_browser, url);
 
     UpdateState();
+}
+
+void PrinterWebView::on_page_crashed(int reason)
+{
+    BOOST_LOG_TRIVIAL(error) << "Device page: the web process ended unexpectedly, reason " << reason;
+    m_load_failed = true;
 }
 
 void PrinterWebView::reload()
