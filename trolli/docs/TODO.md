@@ -4,7 +4,7 @@ Last updated 2026-12-24. The source now lives in this private repository.
 
 ## 1. Current state
 
-Installed: 0.3.6 (fewer stops on visible walls, larger mixing window), sliced and measured, first print with it on 2026-12-24; see `CHANGELOG.md`. The gradient brush of 0.2.0 is gone. Section 2 below is history: the plan that counts has five steps.
+Installed: 0.3.9 build 6 (fewer filament changes, see-through values), first prints with it on 2026-12-24; see `CHANGELOG.md`. The gradient brush of 0.2.0 is gone. Section 2 below is history: the plan that counts has five steps.
 
 ### 0.4.0 (branch `color-core`), order of work on 2026-12-24
 

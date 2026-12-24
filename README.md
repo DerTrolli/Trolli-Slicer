@@ -1,3 +1,5 @@
+<p align="center"><img src="resources/images/Snapmaker_Orca_192px.png" width="128" alt="Trolli Slicer logo"></p>
+
 # Trolli Slicer
 
 A personal fork of [Snapmaker Orca](https://github.com/Snapmaker/OrcaSlicer) 2.4.3 for Linux (Flatpak), made for the Snapmaker U1 with its four toolheads. It prints smoother colour gradients, sends files straight to the printer on the home network, and needs no Snapmaker account or cloud.
