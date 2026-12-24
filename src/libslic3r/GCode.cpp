@@ -9422,6 +9422,14 @@ void GCode::travel_to(GCodeString &gcode, const Point& point, ExtrusionRole role
     } else {
         // Reset the wipe path when traveling, so one would not wipe along an old path.
         m_wipe.reset_path();
+        // Trolli Slicer: "Reduce infill retraction" skips the retraction inside the infill. The infill of a gradient is cut into
+        // pieces of the different filaments, thousands of jumps that all leave a string. Pull the filament back for them, but
+        // without a lift and a wipe, which would take most of the time.
+        if (is_infill(role) && m_layer != nullptr && m_layer->object() != nullptr && m_layer->object()->has_gradient_filaments() &&
+            travel.length() > scale_(3.)) {
+            gcode += m_writer.retract();
+            gcode += m_writer.reset_e();
+        }
         // if (m_config.reduce_crossing_wall) {
         //     // If in the previous call of m_avoid_crossing_perimeters.travel_to was use_external_mp_once set to true restore this value
         //     for next call. if (used_external_mp_once) m_avoid_crossing_perimeters.use_external_mp_once(); travel =
