@@ -1353,6 +1353,21 @@ int GuideFrame::LoadProfileFamily(std::string strVendor, std::string strFilePath
 
         // BBS:Filament
         json pFilament = jLocal["filament_list"];
+        // Trolli Slicer: the index of the filament library is empty, its files are not (see PresetBundle::load_vendor_configs_from_json()).
+        const bool is_library = strVendor == PresetBundle::ORCA_FILAMENT_LIBRARY;
+        if (is_library && pFilament.empty()) {
+            pFilament = json::array();
+            boost::system::error_code ec;
+            for (boost::filesystem::recursive_directory_iterator it(vendor_dir / "filament", ec), end; !ec && it != end; it.increment(ec)) {
+                if (!boost::iequals(it->path().extension().string(), ".json"))
+                    continue;
+                std::string text;
+                LoadFile(it->path().string(), text);
+                const json file = json::parse(text, nullptr, false);
+                if (file.is_object() && file.contains("name") && file["name"].is_string())
+                    pFilament.push_back({{"name", file["name"]}, {"sub_path", it->path().lexically_relative(vendor_dir).generic_string()}});
+            }
+        }
         json tFilaList = m_OrcaFilaList;
         nsize          = pFilament.size();
 
@@ -1434,6 +1449,8 @@ int GuideFrame::LoadProfileFamily(std::string strVendor, std::string strFilePath
                 }
 
                 OneFF["models"]    = ModelList;
+                // for every printer
+                OneFF["library"]   = is_library && (!pPrinters.is_array() || pPrinters.empty());
                 OneFF["selected"] = 0;
 
                 slot = std::move(OneFF);

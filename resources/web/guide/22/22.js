@@ -98,7 +98,8 @@ function SortUI()
 		if( fModel=='')
 		{
 			// Orca: hide
-			// bFind=true;
+			// Trolli Slicer: the library of filaments from many makers. Snapmaker has presets of its own for its printers.
+			bFind=OneFila['library']===true && ModelList.some(function(OneMode){ return OneMode['vendor']!='Snapmaker'; });
 		}
 		else
 		{
