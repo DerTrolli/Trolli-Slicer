@@ -8,6 +8,7 @@
 The base project has objects whose names contain "Assign" (assigned to the gradient row) and "Painted" (painted with it), both
 27 mm cubes. "make" writes out.3mf.expect.json with the bed area of each cube and the course; "check" reads it.
   --copy   an identical copy of the assigned cube as an object of its own
+  --no-gradient  the gradient row becomes a plain 50/50 mix, for comparing two versions of the slicer
   --fixed  the assigned cube uses a plain 50/50 mix instead of the gradient (its share must then stay at 50 %)
 """
 import argparse
@@ -38,6 +39,8 @@ def make(args):
     parts = [("g" + ("".join(map(str, stops)) if len(stops) > 2 else "")) if re.fullmatch(r"g[\d/]*", p) else p for p in parts]
     parts = [f"r1/{start:.4f}/{end:.4f}" if p.startswith("r1/") else p for p in parts]
     rows[row] = ",".join(parts)
+    if args.no_gradient:
+        rows[row] = ",".join("z0" if p == "z2" else "cm0" if p == "cm3" else p for p in parts if not p.startswith("r1/"))
     physical = len(cfg["filament_colour"])
     if args.fixed:
         rows.append("1,2,1,1,50,0,g,w,m0,z0,xa0,xb0,d0,o0,u900,cm0")
@@ -143,6 +146,13 @@ def check(args):
             want = [target[step][f] / total[step] for f in filaments]
             errors.append(max(abs(a - b) for a, b in zip(got, want)))
             table.append([2 * step + 1] + [round(v, 4) for v in got + want])
+        if not table:
+            shares = defaultdict(float)
+            for tool, _, _, _, e in mine:
+                shares[tool + 1] += e
+            print(f"{kind:9s} too low for a full 2 mm step, not judged; whole height: "
+                  + ", ".join(f"F{f} {v / sum(shares.values()):.0%}" for f, v in sorted(shares.items())))
+            continue
         first, last = table[0][1:1 + len(filaments)], table[-1][1:1 + len(filaments)]
         good = max(errors) <= 0.10 and sum(errors) / len(errors) <= 0.03
         ends = (first[filaments.index(expect["stops"][0])], last[filaments.index(expect["stops"][-1])])
@@ -164,6 +174,7 @@ m.add_argument("base"); m.add_argument("out")
 m.add_argument("--stops", default="3,1"); m.add_argument("--ends", default="0.99,0.01")
 m.add_argument("--set", action="append", default=[]); m.add_argument("--zscale", type=float, default=1.0)
 m.add_argument("--turn", type=float, default=0.0); m.add_argument("--copy", action="store_true"); m.add_argument("--fixed", action="store_true")
+m.add_argument("--no-gradient", action="store_true")
 c = sub.add_parser("check")
 c.add_argument("project"); c.add_argument("gcode"); c.add_argument("--csv")
 a = p.parse_args()

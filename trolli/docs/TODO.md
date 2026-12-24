@@ -1,10 +1,18 @@
 # To-do list: Trolli Slicer
 
-Last updated 2026-12-23. The source now lives in this private repository.
+Last updated 2026-12-24. The source now lives in this private repository.
 
 ## 1. Current state
 
-Installed: 0.2.0 (gradient brush), built and tested headless; see `CHANGELOG.md`.
+Installed: 0.3.0 (step 1 of the gradient plan: one smooth gradient, bottom to top), sliced and measured, not printed; see `CHANGELOG.md`. The gradient brush of 0.2.0 is gone. Section 2 below is history: the plan that counts has five steps.
+
+### Gradient plan
+
+- [ ] Step 1: one smooth gradient, bottom to top (built as 0.3.0; waits for the owner's test of the two cubes, then a first small print)
+- [ ] Step 2: circular gradients and a repeat length in mm
+- [ ] Step 3: the gradient turns with the model (checkbox)
+- [ ] Step 4: top and bottom faces, first tilted print
+- [ ] Step 5: every painted line with its own start and end
 
 ### 0.2.0: still open
 
@@ -22,7 +30,7 @@ Installed: 0.2.0 (gradient brush), built and tested headless; see `CHANGELOG.md`
 - [ ] First real use against the printer: upload, filament sync dialog, Device page
 - [ ] Rename the remaining "Snapmaker Orca" message boxes (`SLIC3R_APP_FULL_NAME`)
 
-## 2. Gradient v2 (next, in this order)
+## 2. Gradient v2 (history: replaced by the gradient plan above)
 
 The older gradient filament (colour-mix panel, unchanged): it runs from the lowest to the highest painted layer of that gradient filament over ALL strokes (gaps filled), and the ratio depends on the layer height above the bed, not on the model's own orientation.
 
