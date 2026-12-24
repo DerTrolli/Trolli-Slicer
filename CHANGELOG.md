@@ -25,6 +25,7 @@ New
 
 Fixed
 - After a filament change the nozzle goes straight back to the model. Before, it drove around the prime tower although it was already high above it.
+- A plate on which everything has the same gradient could lose its prime tower when it was sliced right after loading, because a gradient counted as one filament.
 - Changing the filament of the sparse infill of a model with a gradient no longer turns the gradient into plain stripes until the next full slicing.
 - Anycubic Vyper, Raise3D Pro3 Plus and Wanhao D12: slicing stopped with an error, these profiles missed a line. The Vyper also pushed out plastic without waiting for the nozzle to heat up, and its bed was entered larger than in its manual. Not tested on a real printer.
 - Two small fixes from OrcaSlicer (16056, 16113).

@@ -1344,7 +1344,15 @@ Print::ApplyStatus Print::apply(const Model &model, DynamicPrintConfig new_full_
     m_default_object_config.option("mixed_filament_region_collapse", true);
     m_default_object_config.option("mixed_filament_definitions", true);
     // BBS
-    int used_filaments = this->extruders(true).size();
+    // Trolli Slicer: a body inside that was just switched on has no region yet, its filament counts too.
+    std::vector<unsigned int> known_filaments = this->extruders(true);
+    for (const PrintObject *object : m_objects)
+        for (const ModelObject *model_object : model.objects)
+            if (model_object->id() == object->model_object()->id())
+                for (const int filament : ColorCore::filaments(*model_object, new_full_config))
+                    known_filaments.emplace_back(filament - 1);
+    sort_remove_duplicates(known_filaments);
+    int used_filaments = known_filaments.size();
 
     //new_full_config.normalize_fdm(used_filaments);
     new_full_config.normalize_fdm_1();
@@ -1864,13 +1872,16 @@ Print::ApplyStatus Print::apply(const Model &model, DynamicPrintConfig new_full_
     }
 
     //BBS: check the config again
-    // Trolli Slicer: the bodies inside count too, new objects do not have their regions yet.
-    std::vector<unsigned int> used_filaments = this->extruders(true);
+    // Trolli Slicer: a gradient or a mix counts as the filaments it is made of. New objects do not have their regions yet, a plate
+    // with one gradient lost its prime tower here. The bodies inside count too.
+    std::vector<int> used_filaments_ids;
+    for (const unsigned int filament : this->extruders(true))
+        used_filaments_ids.emplace_back(int(filament) + 1);
+    m_mixed_filament_mgr.expand_virtual_extruder_ids(used_filaments_ids, num_extruders);
     for (const PrintObject *object : m_objects)
-        for (const int filament : ColorCore::filaments(*object->model_object(), new_full_config))
-            used_filaments.emplace_back(filament - 1);
-    sort_remove_duplicates(used_filaments);
-    int new_used_filaments = used_filaments.size();
+        append(used_filaments_ids, ColorCore::filaments(*object->model_object(), new_full_config));
+    sort_remove_duplicates(used_filaments_ids);
+    int new_used_filaments = used_filaments_ids.size();
     t_config_option_keys new_changed_keys = new_full_config.normalize_fdm_2(objects().size(), new_used_filaments);
     if (new_changed_keys.size() > 0) {
         BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << boost::format(", got new_changed_keys, size=%1%")%new_changed_keys.size();
