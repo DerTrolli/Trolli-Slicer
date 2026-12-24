@@ -1,100 +1,172 @@
 # Trolli Slicer
 
-A personal fork of [Snapmaker Orca](https://github.com/Snapmaker/OrcaSlicer) 2.4.3 for Linux (Flatpak): no Snapmaker login or cloud screens, plain Moonraker upload, per-plate export, gradient preview, own name and icon. Not affiliated with Snapmaker. AGPL-3.0, like its upstreams; this version was modified in December 2026.
+A personal fork of [Snapmaker Orca](https://github.com/Snapmaker/OrcaSlicer) 2.4.3 for Linux (Flatpak), made for the Snapmaker U1 with its four toolheads. It prints smoother colour gradients, sends files straight to the printer on the home network, and needs no Snapmaker account or cloud.
 
-- What changed, what was tested, what is still wrong: [CHANGELOG.md](CHANGELOG.md)
+Not affiliated with Snapmaker. Licensed under AGPL-3.0, like the projects it is based on. This version was modified in December 2026.
+
+- **How it works, in plain words:** [trolli/docs/HOW-IT-WORKS.md](trolli/docs/HOW-IT-WORKS.md)
+- **What changed in every version, what was tested, what is still wrong:** [CHANGELOG.md](CHANGELOG.md)
 - Moving your settings between builds: [MIGRATION.md](MIGRATION.md)
 - To-do list and research: [trolli/docs](trolli/docs)
 - Build and test scripts: [trolli/tools](trolli/tools)
 
-Clone with `git clone --recurse-submodules` (the printer profiles are a submodule).
-
-The GitHub Actions workflows from upstream are parked in `.github/workflows-upstream-disabled/` so they do not run on this repository.
-
-Everything below is the upstream README.
+**Status:** 0.3.9 is the last finished version, 0.4.0 is in preparation. Points marked 0.4.0 below are not in 0.3.9. Test results of the finished build: TODO-0.4.0
 
 ---
 
+## What is different from Snapmaker Orca 2.4.3
 
-<h1> <p "font-size:200px;"> Snapmaker Orca</p> </h1>
+"New" was not in the original. "Changed" was there and works differently now. "Fixed" was a fault. Where code or an idea came from another project, it is named; the links and licences are under [Credits](#credits-for-ported-code-and-ideas).
 
-[![Build all](https://github.com/Snapmaker/OrcaSlicer/actions/workflows/build_all.yml/badge.svg?branch=main)](https://github.com/Snapmaker/OrcaSlicer/actions/workflows/build_all.yml)
-<br>Snapmaker Orca is an open source slicer for FDM printers based on OrcaSlicer.
- 
+### Gradients and colour
 
+The original can already mix filaments and print a simple gradient. That part comes from the Full Spectrum family of slicers. This fork builds on it.
 
-# Download
+- **Changed: one smooth gradient without bands.** The thickness of the two colour passes follows the gradient. What one layer cannot show is spread over the neighbouring layers.
+- **Changed: pure ends.** New gradients start and end with one filament alone. Before, they ran from 80 % to 20 %. (The pure stretch around each colour is an idea from Snapmaker Orca 2.5.0-alpha.)
+- **Changed: 2 to 4 filaments in one gradient**, and painted and assigned gradients print the same way.
+- **New: circular gradients** that blend back to the first colour, and **"Repeat every ... mm"**.
+- **New: the gradient turns with the model.** Lay the model on its side and the colours stay where they are on it. "Always keep gradient from bottom up" switches this off, and "Re-align gradient to the bed" resets it. (The limit for the slope of a pass comes from OrcaSlicer-FullSpectrum.)
+- **New: every painted line has its own start and end**, so three stripes each run through all colours.
+- **New: top and bottom faces show the gradient.** Neighbouring lines change filament at different places.
+- **New: a gradient painted on a flat face runs across it.** Before, such a face had one colour. The walls of the first layer follow it too.
+- **New: the infill and the solid layers inside follow the gradient**, so that a wrong colour shines through less.
+- **New: gradients know how see-through a filament is** (transmission distance, TD). A more see-through filament gets a larger share. Values for Snapmaker's Full Spectrum colours are built in, and there is a field for other filaments. (Idea: OrcaSlicer-FullSpectrum.)
+- **New: quiet colour hints.** After slicing, a short note says when another colour will show through a wall or a face, and what helps. It can be switched off. (The estimate comes from Kromacut.)
+- **New in 0.4.0: "Solid body inside (experimental)"**, off by default. It prints a closed body in one filament, for example white, inside the model, so that neither the infill nor the colour of the other side shines through. It costs more filament changes, time and plastic.
+- **New: gradients are visible before slicing**, on the model in the 3D view and while painting.
+- **Changed: larger mixing window.** It can be resized, remembers its size, shows a scale in mm, and lets you drag filaments into order.
+- **Fixed:** an identical copy of an object with a gradient printed stripes; a gradient could print with the wrong tool.
 
-### Stable Release
-📥 **[Download the Latest Stable Release](https://github.com/Snapmaker/OrcaSlicer/releases/latest)**  
-Visit our GitHub Releases page for the latest stable version of Snapmaker Slicer, recommended for most users.
+### Print quality
 
-# How to install
-**Windows**: 
-1.  Download the installer for your preferred version from the [releases page](https://github.com/Snapmaker/OrcaSlicer/releases).
-    - *For convenience there is also a portable build available.*
-    - *If you have troubles to run the build, you might need to install following runtimes:*
-      - [MicrosoftEdgeWebView2RuntimeInstallerX64](https://github.com/SoftFever/OrcaSlicer/releases/download/v1.0.10-sf2/MicrosoftEdgeWebView2RuntimeInstallerX64.exe)
-          - [Details of this runtime](https://aka.ms/webview2)
-          - [Alternative Download Link Hosted by Microsoft](https://go.microsoft.com/fwlink/p/?LinkId=2124703)
-      - [vcredist2019_x64](https://github.com/SoftFever/OrcaSlicer/releases/download/v1.0.10-sf2/vcredist2019_x64.exe)
-          -  [Alternative Download Link Hosted by Microsoft](https://aka.ms/vs/17/release/vc_redist.x64.exe)
-          -  This file may already be available on your computer if you've installed visual studio.  Check the following location: `%VCINSTALLDIR%Redist\MSVC\v142`
+- **Changed: far fewer stops on visible gradient walls.** A wall no longer ends where its filament stays the same, and an uncut wall stays a closed loop. In the six test cubes the stops on the visible wall fell from 16,248 to 1,012, measured against our own version 0.3.5, not against the original. (Keeping such loops is an idea from OrcaSlicer-FullSpectrum.)
+- **Changed: hidden line ends.** Where the colour really changes, the outer wall begins and ends on the inner wall behind it. It needs at least two walls.
+- **Changed in 0.4.0: inner and outer wall in one go.** The rest of the inner wall is printed directly before its outer wall, without a retraction or a way back in between.
+- **Fixed: the nozzle no longer dips into the fresh prime tower** on its way to a thin gradient pass. In the test print file with six cubes: 182 dips with the original, 0 with 0.3.9.
+- **Fixed in 0.4.0: internal bridges** get the anchor area they were meant to have. (OrcaSlicer 16056)
+- **Fixed: the skirt** could be missing when a layer began with another filament than planned.
 
-**Mac**:
-1. Download the DMG for your computer: `arm64` version for Apple Silicon and `x86_64` for Intel CPU.  
-2. Drag Snapmaker_Orca.app to Application folder. 
-3. *If you want to run a build from a PR, you also need to follow the instructions below:*  
-    <details quarantine>
-    - Option 1 (You only need to do this once. After that the app can be opened normally.):
-      - Step 1: Hold _cmd_ and right click the app, from the context menu choose **Open**.
-      - Step 2: A warning window will pop up, click _Open_  
-      
-    - Option 2:  
-      Execute this command in terminal: `xattr -dr com.apple.quarantine /Applications/Snapmaker_Orca.app`
-      ```console
-          softfever@mac:~$ xattr -dr com.apple.quarantine /Applications/Snapmaker_Orca.app
-      ```
-    - Option 3:  
-        - Step 1: open the app, a warning window will pop up  
-            ![image](./SoftFever_doc/mac_cant_open.png)  
-        - Step 2: in `System Settings` -> `Privacy & Security`, click `Open Anyway`:  
-            ![image](./SoftFever_doc/mac_security_setting.png)  
-    </details>
-    
-**Linux (Ubuntu)**:
- 1. If you run into trouble executing it, try this command in the terminal:  
-    `chmod +x /path_to_appimage/Snapmaker_Orca_Linux.AppImage`
-    
-# How to compile
-- Windows 64-bit  
-  - Tools needed: Visual Studio 2019, Cmake, git, git-lfs, Strawberry Perl.
-      - You will require cmake version 3.14 or later, which is available [on their website](https://cmake.org/download/).
-      - Strawberry Perl is [available on their GitHub repository](https://github.com/StrawberryPerl/Perl-Dist-Strawberry/releases/).
-  - Run `build_release.bat` in `x64 Native Tools Command Prompt for VS 2019`
-  - Note: Don't forget to run `git lfs pull` after cloning the repository to download tools on Windows
+### Speed and fewer tool changes
 
-- Mac 64-bit  
-  - Tools needed: Xcode, Cmake, git, gettext, libtool, automake, autoconf, texinfo
-      - You can install most of them by running `brew install cmake gettext libtool automake autoconf texinfo`
-  - run `build_release_macos.sh`
-  - To build and debug in Xcode:
-      - run `Xcode.app`
-      - open ``build_`arch`/Snapmaker_Orca.Xcodeproj``
-      - menu bar: Product => Scheme => Snapmaker_Orca
-      - menu bar: Product => Scheme => Edit Scheme...
-          - Run => Info tab => Build Configuration: `RelWithDebInfo`
-          - Run => Options tab => Document Versions: uncheck `Allow debugging when browsing versions`
-      - menu bar: Product => Run
+- **Changed: the upper gradient walls print together with the infill of the same filament.** That saves two tool changes per layer with three colours. In the six test cubes: 809 to 541 colour changes, compared with our own version before this change, not with the original.
+- **Changed: each filament finishes walls and infill on one object** before it moves to the next object. This wins back part of the extra trips through open air that gradients cause, see the limits below.
+- **Changed: infill in a gradient is never split into two thin passes.** That only cost tool changes and is not visible.
+- **Changed in 0.4.0: straight way over the prime tower.** After a tool change the raised nozzle goes straight over the tower instead of around it. (Reported as Snapmaker/OrcaSlicer issue 1363.)
+- **Fixed in 0.4.0: the object nearest to the prime tower is printed last**, so the way to the next change is shorter. The original read the position of the tower wrongly. This also counts for prints without gradients. (Same fix as in EdgeSlicer.)
+- **Changed: colours that are not painted anywhere are skipped** when slicing. How much time that saves was not measured.
+- **Changed in 0.4.0: less work and memory while slicing.** (OrcaSlicer 16065, 16113, 16137 and 16183; one check switched off as in OrcaSlicer-FullSpectrum.)
 
-- Ubuntu 
-  - Dependencies **Will be auto-installed with the shell script**: `libmspack-dev libgstreamerd-3-dev libsecret-1-dev libwebkit2gtk-4.0-dev libosmesa6-dev libssl-dev libcurl4-openssl-dev eglexternalplatform-dev libudev-dev libdbus-1-dev extra-cmake-modules libgtk2.0-dev libglew-dev libudev-dev libdbus-1-dev cmake git texinfo`
-  - run 'sudo ./BuildLinux.sh -u'
-  - run './BuildLinux.sh -dsir'
+### Printer connection and privacy
 
+- **New: plain Moonraker upload.** Files go straight to the printer over the home network. (Moonraker is the network interface of Klipper printers such as the U1.)
+- **New: send one plate or all plates.** Files are only uploaded, nothing is started on the printer.
+- **New: uploads survive a weak Wi-Fi.** The slicer waits and tries again, up to 4 times, and never sends a file twice that may already be printing.
+- **Fixed: the connection test ends** after about 30 seconds at the latest.
+- **Changed: the Device tab shows the printer's own web page** (Fluidd or Mainsail), also with NVIDIA graphics cards, and tries again after a failed load.
+- **Changed: "Sync Filament Information"** reads the loaded filaments directly from the printer. It only reads.
+- **Fixed: honest upload percentage.** The original showed random numbers with newer systems (curl 8).
+- **Changed: no contact with Bambu Lab at the start, no log upload and no preset download from Snapmaker.**
+- **Fixed: security.** A project file that brings its own commands asks first. Foreign web pages cannot control the slicer or read your files through it. The printer's API key goes only to the address it was entered for. A certificate file that was entered is really checked. Downloads cannot land outside their folder.
 
-# Note: 
-If you're running Klipper, it's recommended to add the following configuration to your `printer.cfg` file.
+### Interface
+
+- **New: "Export each plate as G-code"** writes one file per plate, named after the project and the plate.
+- **Changed: simple Home page** with new project, open project and recent files.
+- **Changed: one title bar on Linux**, drawn by the desktop, so moving and maximizing work.
+- **Changed: print pictures show the gradient** on the printer's screen, in Fluidd and in the project file.
+- **Changed: own name, icon, build plate logo and version number**, and a splash screen that can be dark.
+- **New: update check** that only notifies. It is not active yet, because there is no public release page.
+
+### Other printers and filaments
+
+- **New: 46 Bambu Lab filaments for the U1**, with Bambu Lab's 331 official colours by name. Filament values and colours come from Bambu Studio, the printer-specific values from Snapmaker's presets.
+- **Changed: the sync button recognises Bambu Lab spools** that are set on the printer.
+- **New in 0.4.0: filaments of many makers in the setup assistant** for printers that are not from Snapmaker (Polymaker, Overture, SUNLU, eSUN, Bambu Lab and others).
+- **Fixed in 0.4.0: Anycubic Vyper, Raise3D Pro3 Plus and Wanhao D12** could not be sliced at all.
+- **Fixed in 0.4.0: Anycubic Vyper** waits for the nozzle to heat up, has the right bed size and a PLA preset of its own after Anycubic's manual.
+
+### Robustness
+
+- **Fixed: a raft under an object in a mixed colour** crashed the slicer.
+- **Fixed: cancelling a single object** at the printer also stops the walls of its gradients.
+- **Fixed: opening a file while the slicer is open** hands it to the open window instead of crashing.
+- **Fixed: undo and redo after filaments were deleted, merged or added** keep the right colours.
+- **Fixed: adding a filament or deleting a mix** no longer moves objects to another filament. Merging filaments moves manual filament changes only once (not tested by hand).
+- **Fixed: the "height weighted" mix setting** could change the wrong mix after another mix had been deleted.
+- **Fixed: "Replace with STL" and "Reload from disk"** keep paint only when the new mesh has the same triangles, and say so otherwise.
+- **Fixed: damaged project files** with huge or false mix lists are cut to a sensible size.
+- **Fixed in 0.4.0: the prime tower could go missing** when a whole plate had the same gradient.
+- **Fixed in 0.4.0: slicing again after a change of the walls** gives the same result as a fresh slice. (OrcaSlicer 17335)
+- **Changed: a spiral vase with a gradient is refused** with a message. It cannot work, because a gradient changes the filament within the layer.
+
+## Removed on purpose
+
+- Snapmaker login, account and cloud pages
+- The "Multi-device" and "Project" tabs, and Snapmaker's own device page
+- "Upload and Print": the slicer uploads, you start the print yourself
+- Preset updates from Snapmaker's server: presets come with a new version of the slicer
+- Log upload to Snapmaker, and requests to Bambu Lab at the start
+- Polymaker in the filament list of the U1 (replaced by Bambu Lab)
+
+"Removed" means hidden or switched off in the code. The changelog does not record a check with a network monitor.
+
+## Not tested, known limits
+
+- **Only the Snapmaker U1 is used for real prints.** Other printers, including the repaired ones, are not tested on a real printer.
+- **0.4.0 on the real printer:** TODO-0.4.0
+- **None of the Bambu Lab presets** is recorded as test-printed.
+- **Gradients take long and need a lot of filament** for the prime tower.
+- **More trips through open air than the original:** 3,508 against 2,283 in the six cubes with 0.3.9. That can leave strings.
+- **Infill colour could get into the walls**, because infill can now print before the upper walls of the next colour. Look for it in your prints.
+- **The colour estimates are not checked with a print**: neither the shares by TD nor the hints. For Snapmaker's gray the sources disagree (8.8 or 6.5).
+- **About 9 % of the printed length in the gradient cubes is only 0.04 mm high.** Whether thicker passes look better needs a test print.
+- **Short repeats look coarse on top and bottom faces**, most of all on the bottom.
+- **Layers of 0.30 mm and more** give coarser gradients. Bridges and ironing stay in one filament.
+- **Paint on two parts that touch counts as two lines.** Assign the parts to the gradient if they should share one.
+- **Gradients saved before 0.3.0** keep their 80 % to 20 % ends until you open the mix once and press OK.
+- **Device tab:** checked with a copy of the printer's page and a simulated printer; a check of the current version with the real one is not recorded. Buttons there that talk to the slicer, such as upload and download in Fluidd, may do nothing.
+- **Some message boxes** still say "Snapmaker Orca".
+
+Every version's own list is in the [changelog](CHANGELOG.md).
+
+---
+
+## Install (Linux)
+
+There is no public download yet. Build the Flatpak bundle first, see below. It needs the GNOME 49 runtime from Flathub. Then:
+
+```
+flatpak install --user trolli-slicer.flatpak
+flatpak run --branch=trolli io.github.Snapmaker.Snapmaker_Orca
+```
+
+It keeps the app ID and the settings folder of Snapmaker Orca on purpose, so your presets and projects carry over. Both programs then share the same settings: **back up the settings folder first**, see [MIGRATION.md](MIGRATION.md).
+
+Windows and macOS are not built or tested here. For those, use [Snapmaker's own releases](https://github.com/Snapmaker/OrcaSlicer/releases).
+
+## Build
+
+Clone with the printer profiles, which are a submodule:
+
+```
+git clone --recurse-submodules <address of this repository> ~/build/trolli-slicer/snapmaker-orca-linux
+cd ~/build/trolli-slicer/snapmaker-orca-linux
+trolli/tools/build/server-build.sh test     # checks the build container only
+trolli/tools/build/server-build.sh build    # writes ~/build/trolli-slicer/out/trolli-slicer.flatpak
+```
+
+- It needs Linux with rootless `podman`, `git`, `rsync` and `python3`. The compiler and all libraries are in the container.
+- The script expects the folder names above. Set `BASE` for another place, and `JOBS`, `MAKEJ`, `MEM` and `CPUS` to tune it. The default memory limit is 24 GB.
+- The automatic gradient tests run during the build, and a failing test stops it.
+- The first build takes well over an hour.
+
+The upstream build scripts (`build_flatpak.sh`, `build_linux.sh`, `build_release_macos.sh`, `build_release_vs2022.bat`) are still here, but are not used or tested for this fork. The GitHub Actions workflows from upstream are parked in `.github/workflows-upstream-disabled/` so that they do not run on this repository.
+
+### Note for other Klipper printers
+
+It is recommended to have this in `printer.cfg`:
+
 ```
 # Enable object exclusion
 [exclude_object]
@@ -104,18 +176,35 @@ If you're running Klipper, it's recommended to add the following configuration t
 resolution: 0.1
 ```
 
+---
 
-## Some background
-Snapmaker Orca is originally forked from Snapmaker_Orca.
+## Where it comes from
 
-Snapmaker_Orca is originally forked from Bambu Studio, it was previously known as BambuStudio-SoftFever.
-Bambu Studio is forked from [PrusaSlicer](https://github.com/prusa3d/PrusaSlicer) by Prusa Research, which is from [Slic3r](https://github.com/Slic3r/Slic3r) by Alessandro Ranellucci and the RepRap community. 
-Orca Slicer incorporates a lot of features from SuperSlicer by @supermerill
-Orca Slicer's logo is designed by community member Justin Levine(@freejstnalxndr)  
+Trolli Slicer is a fork of [Snapmaker Orca](https://github.com/Snapmaker/OrcaSlicer) by Snapmaker, which is based on [OrcaSlicer](https://github.com/OrcaSlicer/OrcaSlicer) by SoftFever. OrcaSlicer is forked from [Bambu Studio](https://github.com/bambulab/BambuStudio) by Bambu Lab and was first known as BambuStudio-SoftFever. Bambu Studio is forked from [PrusaSlicer](https://github.com/prusa3d/PrusaSlicer) by Prusa Research, which is from [Slic3r](https://github.com/Slic3r/Slic3r) by Alessandro Ranellucci and the RepRap community. OrcaSlicer also has many features from SuperSlicer by supermerill.
 
+By far the largest part of this program is their work.
 
-# License
-Snapmaker Orca is licensed under the GNU Affero General Public License, version 3. Snapmaker_Orca is based on Orca Slicer by SoftFever
+### Credits for ported code and ideas
+
+What this fork took over on top of Snapmaker Orca 2.4.3:
+
+| Project | Licence | What |
+|---|---|---|
+| [OrcaSlicer-FullSpectrum](https://github.com/ratdoux/OrcaSlicer-FullSpectrum) | AGPL-3.0 | Ideas: uncut gradient walls stay loops, slope limit of tilted passes, shares weighed by TD, a costly check only on request |
+| [Snapmaker Orca 2.5.0-alpha](https://github.com/Snapmaker/OrcaSlicer/tree/release_2.5.0) | AGPL-3.0 | Idea: a pure stretch around every colour of a gradient |
+| [EdgeSlicer](https://github.com/aceRage/EdgeSlicer) | AGPL-3.0 | Same fix: position of the prime tower in the object order |
+| Kromacut | AGPL-3.0 | How much of the plastic behind shows through, and the blending for it |
+| [OrcaSlicer](https://github.com/OrcaSlicer/OrcaSlicer) | AGPL-3.0 | Fixes from the numbers [16056](https://github.com/OrcaSlicer/OrcaSlicer/pull/16056), 16065, [16113](https://github.com/OrcaSlicer/OrcaSlicer/pull/16113), 16137, 16183 and [17335](https://github.com/OrcaSlicer/OrcaSlicer/pull/17335) |
+| [Bambu Studio](https://github.com/bambulab/BambuStudio) | AGPL-3.0 | Values and official colours of Bambu Lab's filaments |
+| [Snapmaker/OrcaSlicer issue 1363](https://github.com/Snapmaker/OrcaSlicer/issues/1363) | (report only) | The detour around the prime tower; the code here is our own |
+
+The changes in this fork were written with an AI assistant (Claude) and tried out by the owner on a Snapmaker U1.
+
+## License
+
+Trolli Slicer is licensed under the GNU Affero General Public License, version 3, see [LICENSE.txt](LICENSE.txt). It is based on Snapmaker Orca by Snapmaker.
+
+Snapmaker Orca is licensed under the GNU Affero General Public License, version 3. Snapmaker Orca is based on Orca Slicer by SoftFever.
 
 Orca Slicer is licensed under the GNU Affero General Public License, version 3. Orca Slicer is based on Bambu Studio by BambuLab.
 
@@ -129,9 +218,4 @@ The GNU Affero General Public License, version 3 ensures that if you use any par
 
 Orca Slicer includes a pressure advance calibration pattern test adapted from Andrew Ellis' generator, which is licensed under GNU General Public License, version 3. Ellis' generator is itself adapted from a generator developed by Sineos for Marlin, which is licensed under GNU General Public License, version 3.
 
-The Bambu networking plugin is based on non-free libraries from BambuLab. It is optional to the Orca Slicer and provides extended functionalities for Bambulab printer users.
-
-# Feedback & Contribution
-We greatly value feedback and contributions from our users. Your feedback will help us to further develop Snapmaker Orca for our community.
-- To submit a bug or feature request, file an issue in GitHub Issues or email us at support@snapmaker.com.
-- To contribute some code, make sure you have read and followed our guidelines for contributing.
+The Bambu networking plugin is based on non-free libraries from BambuLab. It is optional to the Orca Slicer and provides extended functionalities for Bambulab printer users. This fork neither loads nor downloads it at the start.

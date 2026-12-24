@@ -24,7 +24,7 @@ New
 - With the option off, slicing is the same as in 0.3.9 except for the points under "Fixed".
 
 Fixed
-- After a filament change the nozzle goes straight back to the model. Before, it drove around the prime tower although it was already high above it.
+- After a filament change the nozzle goes straight over the prime tower to the place where it cleans itself. Before, it drove around the tower although it was already high above it.
 - A plate on which everything has the same gradient could lose its prime tower when it was sliced right after loading, because a gradient counted as one filament.
 - Changing the filament of the sparse infill of a model with a gradient no longer turns the gradient into plain stripes until the next full slicing.
 - Gradients: the rest of the inner wall is printed directly before its outer wall and towards it. The nozzle goes on without a retraction and without a way back.
