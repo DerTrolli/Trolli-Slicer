@@ -188,7 +188,7 @@ Things we took back or got wrong:
 | 0.3.8 | Bambu Lab filaments, uploads that survive weak Wi-Fi | Benchy sliced; never installed on its own, its changes are part of 0.3.9 |
 | 0.3.9 | Fewer colour changes, see-through values, gradients across flat faces, security fixes | 47 automatic tests, eight projects checked move by move, ten upload cases with a simulated printer, hidden screen; not printed when its changelog entry was written |
 | 0.4.0 | Solid body inside (off by default), shorter ways, repaired profiles for other printers | 47 automatic tests, one independent check of all changes, 20 projects sliced and compared with 0.3.9, hidden screen; not printed when its changelog entry was written |
-| 0.5.0 | Bridges in one colour, repaired low towers; as switches: cleaner tops, fewer colour changes, better seams and supports; painting survives a cut; first Windows version | @TESTS@ |
+| 0.5.0 | Bridges in one colour, repaired low towers; as switches: cleaner tops, fewer colour changes, better seams and supports; painting survives a cut; first Windows version | 125 automatic tests, 33 slices checked move by move, compared with 0.4.0, independent checks of the finished program, Windows version tried on a rented computer; not printed when its changelog entry was written |
 
 ## Short answers to likely questions
 

@@ -80,6 +80,13 @@ Tested (nothing of it printed)
 - All switches off, against 0.4.0: ten gradient projects have the same moves. Seven differ, all because of the points under "New, always on" and "Fixed". Six single-color projects for the Vyper (Benchy, tree support, raft, scarf seam and others) have the same moves.
 - 33 slices, 16 of them with the new switches on, through the checker that compares every move with the plastic printed before it: no dips into the print or the tower. In the tower test 727 travels through plastic became 0. Wall ends in the air on the four Benchies: 21 before, 0 now.
 - Nine projects sliced twice: eight identical, one differs only in its raft and supports.
+- Windows version, on a rented Windows computer (Windows Server 2022, no graphics card): setup assistant with the Vyper, opening a project and a model, slicing in the window and without it. A gradient project gives the same filament (73.98 g) and the same 540 color changes as on Linux, a Vyper project the same filament (1.97 g). The estimated times differ by a few seconds.
+
+Known
+- Nothing of 0.5.0 has been printed, neither on the U1 nor on another printer.
+- The Windows version has not run on a normal home PC with a graphics card, and nothing was sent to a printer from it.
+- Smoother slopes and gradients do not work together on one plate.
+- Not tried in the window: connectors together with a groove cut, a texture made from a picture, the new switches in dark mode.
 
 ## 0.4.0 (solid body inside, off by default)
 

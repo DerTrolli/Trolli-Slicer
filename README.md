@@ -132,7 +132,7 @@ The original can already mix filaments and print a simple gradient. That part co
 - **Only the Snapmaker U1 is used for real prints.** Other printers, including the repaired ones, are not tested on a real printer.
 - **0.5.0 on the real printer:** no print yet. All new switches are off until they are proven on a print.
 - **Borders painted by hand over open air** stay where they are; only gradients and mixes keep bridges in one colour. The filling of a bridge keeps its own filament.
-- **Windows:** @WINSTATUS@
+- **Windows:** tested only on a rented Windows computer without a graphics card: setup, opening, slicing, same amounts as on Linux. Not yet on a normal PC, and nothing was sent to a printer from it.
 - **None of the Bambu Lab presets** is recorded as test-printed.
 - **Gradients take long and need a lot of filament** for the prime tower.
 - **More trips through open air than the original:** 3,508 against 2,283 in the six cubes with 0.3.9. That can leave strings.
