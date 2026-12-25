@@ -2364,6 +2364,7 @@ void  PrintObject::clear_shared_object()
         BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << boost::format(": this=%1%, clear previous shared object data %2%")%this %m_shared_object;
         m_layers.clear();
         m_support_layers.clear();
+        clear_local_z_plan();
 
         m_shared_object = nullptr;
 
@@ -2387,10 +2388,10 @@ void  PrintObject::copy_layers_from_shared_object()
         firstLayerObjSliceByVolume = m_shared_object->firstLayerObjSlice();
         firstLayerObjSliceByGroups = m_shared_object->firstLayerObjGroups();
 
-        // Trolli Slicer: an identical copy of an object only gets its layers from here. Without the passes of its gradients
-        // it would print them as plain stripes.
+        // Trolli Slicer: an identical copy of an object only gets its layers from here. Without the thin passes it would print
+        // its mixes as plain stripes. For fixed mixes as in OrcaSlicer-FullSpectrum 64bed1d07, AGPL-3.0. Empty without mixes.
+        set_local_z_plan(m_shared_object->m_local_z_intervals, m_shared_object->m_local_z_sublayer_plan);
         if (has_gradient_filaments() || m_shared_object->has_gradient_filaments()) {
-            set_local_z_plan(m_shared_object->m_local_z_intervals, m_shared_object->m_local_z_sublayer_plan);
             m_gradient_filaments = m_shared_object->m_gradient_filaments;
             m_gradient_courses   = m_shared_object->m_gradient_courses;
         }
