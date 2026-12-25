@@ -337,8 +337,11 @@ class KindTransfer
 {
 public:
     KindTransfer(const PaintSource &source, const PaintSource::Kind &kind, const indexed_triangle_set &mesh, const std::vector<int> *parents,
-                 const FaceTree &tree, const PaintTransferOptions &options)
-        : m_old(source.mesh()), m_kind(kind), m_mesh(mesh), m_parents(parents), m_tree(tree), m_options(options), m_min_cos(std::cos(options.max_angle * PI / 180.)), m_mirrored(source.mirrored())
+                 const FaceTree &tree, const std::vector<int> &lost, const PaintTransferOptions &options)
+        : m_old(source.mesh()), m_kind(kind), m_mesh(mesh), m_parents(parents), m_tree(tree), m_lost(lost), m_options(options)
+        // with parents only the very same surface counts, see find_lost()
+        , m_max_distance(parents ? 0.001 : options.max_distance), m_min_cos(parents ? 0.999 : std::cos(options.max_angle * PI / 180.))
+        , m_fill_gaps(!parents && options.fill_gaps), m_mirrored(source.mirrored())
     {}
 
     // false: more detail than there is room for
@@ -376,9 +379,12 @@ private:
     const PaintSource::Kind    &m_kind;
     const indexed_triangle_set &m_mesh;
     const std::vector<int>     *m_parents;
-    const FaceTree             &m_tree;
+    const FaceTree             &m_tree; // of all old triangles, with parents of m_lost
+    const std::vector<int>     &m_lost;
     const PaintTransferOptions &m_options;
+    const double                m_max_distance;
     const double                m_min_cos;
+    const bool                  m_fill_gaps;
     const bool                  m_mirrored;
 };
 
@@ -427,9 +433,12 @@ size_t KindTransfer::transfer_face(int face, double min_edge, Chunk &chunk, Scra
     Vec3f        q[3];
 
     s.old_faces.clear();
-    if (m_parents) {
-        const int parent = (*m_parents)[face];
-        if (parent < 0 || m_kind.root[parent] < 0)
+    const int  parent     = m_parents ? (*m_parents)[face] : -1;
+    const bool has_parent = parent >= 0;
+    if (m_parents && !has_parent && m_lost.empty())
+        return 0;
+    if (has_parent) {
+        if (m_kind.root[parent] < 0)
             return 0;
         this->old_corners(parent, q);
         if (q[0] == t[0] && q[1] == t[1] && q[2] == t[2]) {
@@ -446,16 +455,16 @@ size_t KindTransfer::transfer_face(int face, double min_edge, Chunk &chunk, Scra
     } else {
         if (length > 1e-14)
             normal /= length;
-        else if (m_options.fill_gaps)
+        else if (m_fill_gaps)
             normal = Vec3d::UnitZ(); // has no area, but it is listed as painted or not all the same
         else
             return 0;
-        const Vec3f margin = Vec3f::Constant(float(m_options.max_distance));
+        const Vec3f margin = Vec3f::Constant(float(m_max_distance));
         const Eigen::AlignedBox<float, 3> box(t[0].cwiseMin(t[1]).cwiseMin(t[2]) - margin, t[0].cwiseMax(t[1]).cwiseMax(t[2]) + margin);
         bool painted = false;
         int  same    = -1;
         AABBTreeIndirect::traverse(m_tree, AABBTreeIndirect::intersecting(box), [&](const FaceTree::Node &node) {
-            const int old_face = int(node.idx);
+            const int old_face = m_parents ? m_lost[node.idx] : int(node.idx);
             this->old_corners(old_face, q);
             const Vec3d  n = (q[1] - q[0]).cast<double>().cross((q[2] - q[0]).cast<double>());
             const double l = n.norm();
@@ -474,11 +483,11 @@ size_t KindTransfer::transfer_face(int face, double min_edge, Chunk &chunk, Scra
                 this->copy_face(face, same, 0.5 * length, chunk);
             return 0;
         }
-        if (!painted && !(m_options.fill_gaps && s.old_faces.empty()))
+        if (!painted && !(m_fill_gaps && s.old_faces.empty()))
             return 0;
     }
 
-    double reach = m_parents ? 0.001 : m_options.max_distance;
+    double reach = has_parent ? 0.001 : m_max_distance;
     auto   collect_all = [&]() {
         const Vec3f margin = Vec3f::Constant(float(reach));
         const Vec3f lo = t[0].cwiseMin(t[1]).cwiseMin(t[2]) - margin, hi = t[0].cwiseMax(t[1]).cwiseMax(t[2]) + margin;
@@ -512,7 +521,7 @@ size_t KindTransfer::transfer_face(int face, double min_edge, Chunk &chunk, Scra
         for (const Leaf3 &leaf : s.leaves3) {
             Leaf2 l;
             l.same_surface = true;
-            if (!m_parents) {
+            if (!has_parent) {
                 double lowest = std::numeric_limits<double>::max(), highest = -lowest;
                 for (const Vec3f &p : leaf.p) {
                     const double d = (p.cast<double>() - origin).dot(normal);
@@ -535,7 +544,7 @@ size_t KindTransfer::transfer_face(int face, double min_edge, Chunk &chunk, Scra
         }
     };
     flatten();
-    if (s.leaves2.empty() && !m_parents && m_options.fill_gaps) {
+    if (s.leaves2.empty() && !has_parent && m_fill_gaps) {
         // nothing in reach: the nearest old triangle, whatever its direction
         size_t nearest = 0;
         Vec3f  point;
@@ -566,7 +575,7 @@ size_t KindTransfer::transfer_face(int face, double min_edge, Chunk &chunk, Scra
     if (s.candidates.size() > MANY_LEAVES)
         min_edge *= 2.;
 
-    const double gap   = m_parents || m_options.fill_gaps ? std::numeric_limits<double>::max() : m_options.max_distance;
+    const double gap   = has_parent || m_fill_gaps ? std::numeric_limits<double>::max() : m_parents ? min_edge : m_max_distance;
     size_t       nodes = 0;
     for (;; min_edge *= 2.) {
         s.bits.clear();
@@ -636,6 +645,33 @@ bool KindTransfer::run(double min_edge, TriangleSelector::TriangleSplittingData 
         chunk = Chunk();
     }
     return true;
+}
+
+// A face that lies exactly in the plane of a cut is left out by cut_mesh(), and the cap that takes its place has no parent.
+// These are such painted triangles: no parent of any new one, and next to new ones without parent. For a cut that box is flat.
+std::vector<int> find_lost(const PaintSource &source, const indexed_triangle_set &mesh, const std::vector<int> &parents)
+{
+    const indexed_triangle_set       &old = source.mesh();
+    std::vector<bool>                 is_parent(old.indices.size());
+    Eigen::AlignedBox<float, 3>       box;
+    for (size_t face = 0; face < parents.size(); ++face)
+        if (parents[face] >= 0)
+            is_parent[parents[face]] = true;
+        else
+            for (int k = 0; k < 3; ++k)
+                box.extend(mesh.vertices[mesh.indices[face][k]]);
+    std::vector<int> lost;
+    if (box.isEmpty())
+        return lost;
+    box.min() -= Vec3f::Constant(float(EPSILON));
+    box.max() += Vec3f::Constant(float(EPSILON));
+    for (size_t face = 0; face < old.indices.size(); ++face) {
+        const auto &f = old.indices[face];
+        if (!is_parent[face] && box.contains(old.vertices[f[0]]) && box.contains(old.vertices[f[1]]) && box.contains(old.vertices[f[2]]) &&
+            std::any_of(source.kinds().begin(), source.kinds().end(), [face](const PaintSource::Kind &kind) { return !kind.empty() && kind.root[face] >= 0; }))
+            lost.push_back(int(face));
+    }
+    return lost;
 }
 
 double face_area(const indexed_triangle_set &its, size_t face)
@@ -794,9 +830,16 @@ PaintSet transfer_paint(const PaintSource &source, const indexed_triangle_set &m
     if (parents != nullptr && parents->size() != mesh.indices.size())
         return out;
 
-    FaceTree tree;
+    FaceTree         tree;
+    std::vector<int> lost;
     if (parents == nullptr)
         tree = AABBTreeIndirect::build_aabb_tree_over_indexed_triangle_set(source.mesh().vertices, source.mesh().indices);
+    else if (lost = find_lost(source, mesh, *parents); !lost.empty()) {
+        std::vector<stl_triangle_vertex_indices> faces;
+        for (int face : lost)
+            faces.push_back(source.mesh().indices[face]);
+        tree = AABBTreeIndirect::build_aabb_tree_over_indexed_triangle_set(source.mesh().vertices, faces);
+    }
 
     for (size_t i = 0; i < out.size(); ++i) {
         const PaintSource::Kind &kind = source.kinds()[i];
@@ -805,7 +848,7 @@ PaintSet transfer_paint(const PaintSource &source, const indexed_triangle_set &m
         for (size_t face = 0; stats != nullptr && face < kind.root.size(); ++face)
             if (kind.root[face] >= 0)
                 sums.area_before[i] += face_area(source.mesh(), face) * kind.painted_share(kind.root[face]);
-        const KindTransfer transfer(source, kind, mesh, parents, tree, options);
+        const KindTransfer transfer(source, kind, mesh, parents, tree, lost, options);
         double             min_edge = options.min_edge;
         // Too much detail for the memory: coarser, and in the end not at all.
         for (int attempt = 0; attempt < 5 && !transfer.run(min_edge, out[i], sums.area_after[i], sums.truncated); ++attempt) {

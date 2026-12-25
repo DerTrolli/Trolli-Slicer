@@ -743,6 +743,47 @@ TEST_CASE("Cut: connectors get the filament of their part and no paint", "[Paint
     }
 }
 
+// cut_mesh() leaves out what lies in the plane of the cut, the cap takes its place
+TEST_CASE("Cut keeps paint: faces in the plane of the cut", "[PaintTransfer][Cut]")
+{
+    // a step: 20 x 20 mm, 10 mm high, half of it 20 mm
+    indexed_triangle_set step;
+    for (float y : {0.f, 20.f})
+        for (const Vec2f &p : {Vec2f(0.f, 0.f), Vec2f(20.f, 0.f), Vec2f(20.f, 10.f), Vec2f(10.f, 10.f), Vec2f(10.f, 20.f), Vec2f(0.f, 20.f)})
+            step.vertices.emplace_back(p.x(), y, p.y());
+    for (int i : {4, 5, 0, 1}) {
+        const int next = (i + 1) % 6;
+        step.indices.emplace_back(3, i, next);
+        step.indices.emplace_back(9, next + 6, i + 6);
+    }
+    for (int i = 0; i < 6; ++i) {
+        const int next = (i + 1) % 6;
+        step.indices.emplace_back(i, i + 6, next + 6);
+        step.indices.emplace_back(i, next + 6, next);
+    }
+    REQUIRE(its_num_open_edges(step) == 0);
+    REQUIRE(its_volume(step) > 5900.f);
+
+    for (const auto &[name, height, mirror] : {std::tuple{"on the top", 20., 1.}, std::tuple{"on the bottom", 0., 1.}, std::tuple{"on the step", 10., 1.}, std::tuple{"on the step, mirrored", 10., -1.}}) {
+        Model        model;
+        ModelObject *object = add_object(model);
+        ModelVolume *volume = object->add_volume(TriangleMesh(step), false);
+        PaintSet     paint;
+        for (size_t kind = 0; kind < 4; ++kind)
+            paint[kind] = paint_bands(volume->mesh(), TILTED, kind == COLORS ? BANDS : std::vector<Band>{{9., 1}, {14., 2}, {1e9, 0}});
+        set_paint(*volume, std::move(paint));
+        volume->set_mirror(Vec3d(mirror, 1., 1.));
+        Cut cut(object, 0, Geometry::translation_transform(Vec3d(10., 10., height)), BOTH | ModelObjectCutAttribute::KeepPaint);
+        const ModelObjectPtrs &kept = cut.perform_with_plane();
+        for (size_t kind = 0; kind < 4; ++kind)
+            CHECK(same_areas(name, areas_of(model.objects, kind), areas_of(kept, kind), 0.01, 0.02));
+        for (const ModelObject *part : kept)
+            for (const ModelVolume *v : part->volumes)
+                for (const Data *data : all_kinds(*v))
+                    CHECK(reads_back(v->mesh(), *data));
+    }
+}
+
 TEST_CASE("Simplify keeps paint", "[PaintTransfer]")
 {
     // a ball with waves, simplified to a tenth and to a hundredth of its triangles

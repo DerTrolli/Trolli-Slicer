@@ -87,7 +87,7 @@ private:
 bool has_paint(const ModelVolume &volume);
 
 // The paint of `source` on another mesh. parents: for each new triangle the old one it lies in, -1 = new surface that stays
-// unpainted. nullptr: looks for the old surface next to each new triangle.
+// unpainted, except where a painted old triangle lay at the very same place that is no parent. nullptr: looks for the old surface next to each new triangle.
 PaintSet transfer_paint(const PaintSource &source, const indexed_triangle_set &mesh, const std::vector<int> *parents,
                         const PaintTransferOptions &options = {}, PaintTransferStats *stats = nullptr);
 
