@@ -33,6 +33,30 @@ TEST_CASE("Model surface above a point", "[SurfaceContour]")
     CHECK_THAT(top->z, WithinAbs(6., 1e-4));
 }
 
+TEST_CASE("Floor of a pocket", "[SurfaceContour]")
+{
+    // two blocks on each other, cut by a part with a flat underside, one with a slope (upside down) and one high above
+    indexed_triangle_set sloped = its_make_cube(2., 10., 6.);
+    for (Vec3f& v : sloped.vertices)
+        v = Vec3f(v.x() + 7.f, v.y(), v.z() + 3.f + (v.z() < 1.f && v.x() > 1.f ? 1.f : 0.f));
+    indexed_triangle_set flat = block(4., 10., 3.1, 5., 5.), above = block(10., 10., 7., 1., 1.);
+    const ModelSurface   pocket({block(10., 10., 0., 4., 4.), block(10., 10., 4., 2., 2.)}, {flat, sloped, above});
+    for (const double z : {1., 3.05, 3.1, double(3.1f)}) {
+        const auto floor = pocket.top_above(2.1, 4.9, z);
+        REQUIRE(floor);
+        CHECK_THAT(floor->z, WithinAbs(3.1, 1e-4));
+        CHECK_THAT(floor->slope, WithinAbs(0., 1e-4));
+    }
+    CHECK(!pocket.top_above(2.1, 4.9, 3.2)); // in the pocket
+    const auto slope = pocket.top_above(8.1, 4.9, 1.);
+    REQUIRE(slope);
+    CHECK_THAT(slope->z, WithinAbs(3.55, 1e-4));
+    CHECK_THAT(slope->slope, WithinAbs(std::atan(0.5), 1e-4));
+    const auto rim = pocket.top_above(5.1, 4.9, 1.);
+    REQUIRE(rim);
+    CHECK_THAT(rim->z, WithinAbs(6., 1e-4)); // the part above does not touch it
+}
+
 TEST_CASE("Nozzle height on a slope", "[SurfaceContour]")
 {
     const SurfaceContourLimits limits{0.2, 0.05, 35.};

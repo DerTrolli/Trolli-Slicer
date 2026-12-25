@@ -9,9 +9,9 @@ import json, math, re, sys, zipfile
 T10, T30 = math.tan(math.radians(10)), math.tan(math.radians(30))
 R = 20.0            # dome
 
-def box(x0, y0, z0, x1, y1, z1, top=None):
-    """top(x, y): height of the four upper corners"""
-    v = [(x, y, z0) for y in (y0, y1) for x in (x0, x1)] + [(x, y, top(x, y) if top else z1) for y in (y0, y1) for x in (x0, x1)]
+def box(x0, y0, z0, x1, y1, z1, top=None, bottom=None):
+    """top(x, y), bottom(x, y): height of the four upper or lower corners"""
+    v = [(x, y, bottom(x, y) if bottom else z0) for y in (y0, y1) for x in (x0, x1)] + [(x, y, top(x, y) if top else z1) for y in (y0, y1) for x in (x0, x1)]
     return v, [(0,2,3),(0,3,1),(4,5,7),(4,7,6),(0,1,5),(0,5,4),(2,6,7),(2,7,3),(0,4,6),(0,6,2),(1,3,7),(1,7,5)]
 
 def dome(n=180, rings=60):
@@ -31,6 +31,7 @@ def dome(n=180, rings=60):
 wedge10 = lambda x, y: 2 + (x + 20) * T10
 wedge30 = lambda x, y: 2 + (x + 10) * T30
 roof    = lambda x, y: 5 + (x + 10) * T10
+ramp    = lambda x, y: 6 + (x + 7) * T10
 
 def dome_top(x, y):
     r2 = x * x + y * y
@@ -38,7 +39,10 @@ def dome_top(x, y):
 def inside(hx, hy, fn):
     return lambda x, y: fn(x, y) if abs(x) < hx and abs(y) < hy else None
 def pocket_top(x, y):
-    return None if abs(x) < 5 and abs(y) < 5 else 10.0     # nothing says how high the floor of a pocket is
+    return 7.1 if abs(x) < 5 and abs(y) < 5 else 10.0
+
+def ramp_top(x, y):
+    return ramp(x, y) if abs(x) < 7 and abs(y) < 7 else 10.0
 
 # name, position, turned by (degrees), parts (mesh, type), surface in object coordinates
 OBJECTS = [
@@ -50,6 +54,7 @@ OBJECTS = [
     ("pocket",    90, 130,  0, [(box(-10, -10, 0, 10, 10, 10), "normal_part"), (box(-5, -5, 7.1, 5, 5, 12), "negative_part")], inside(10, 10, pocket_top)),
     ("two parts", 120, 130, 0, [(box(-10, -10, 0, 10, 10, 6), "normal_part"), (box(-10, -6, 3, 10, 6, 0, roof), "normal_part")],
      inside(10, 10, lambda x, y: max(6, roof(x, y)) if abs(y) < 6 else 6)),
+    ("ramp pocket", 150, 130, 0, [(box(-10, -10, 0, 10, 10, 10), "normal_part"), (box(-7, -7, 0, 7, 7, 12, None, ramp), "negative_part")], inside(10, 10, ramp_top)),
 ]
 
 def make(template, folder, prefix):
@@ -63,7 +68,7 @@ def make(template, folder, prefix):
             c = dict(base)
             c.update({"mixed_filament_definitions": "", "wall_filament": "1", "sparse_infill_filament": "1", "solid_infill_filament": "1", "enable_support": "0",
                       "raft_layers": "0", "enable_prime_tower": "0", "seam_slope_type": "none", "zaa_enabled": "1", "zaa_min_z": "0.05",
-                      "zaa_minimize_perimeter_height": "35", "brick_layers": "0", "color_core": "0"})
+                      "zaa_minimize_perimeter_height": "0", "brick_layers": "0", "color_core": "0"})
             c.update(extra)
             c["different_settings_to_system"][0] = ";".join(sorted(set(filter(None, c["different_settings_to_system"][0].split(";"))) | set(extra) | {"zaa_enabled"}))
             res = items = ms = ""
@@ -100,7 +105,8 @@ VARIANTS = {
     "arcs":    {"wall_generator": "arachne", "enable_arc_fitting": "1", "ironing_type": "top"},
     "body":    {"wall_generator": "classic", "color_core": "1", "color_core_filament": "2", "enable_prime_tower": "1"},
     "outer":   {"wall_generator": "classic", "wall_sequence": "outer wall/inner wall"},
-    "nolower": {"wall_generator": "classic", "zaa_minimize_perimeter_height": "0"},
+    "lower":   {"wall_generator": "classic", "zaa_minimize_perimeter_height": "35"},
+    "fuzzy":   {"wall_generator": "classic", "fuzzy_skin": "all"},
 }
 OBJECT_FILES = [("shapes", OBJECTS, None)]
 
@@ -120,7 +126,7 @@ def surface(x, y):
         return name, h, slope
     return None, None, 0
 
-def check(path, min_z=0.05, angle=35.0):
+def check(path, min_z=0.05, angle=0.0):
     text = open(path, errors="replace").read().split("\n")
     layers, x, y, z, kind = [], None, None, 0.0, ""
     lines = []                                   # layer, type, a, b, e

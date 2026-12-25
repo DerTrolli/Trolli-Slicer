@@ -32,11 +32,16 @@ public:
         double slope = 0.; // radians, 0 = flat
     };
 
-    explicit ModelSurface(std::vector<indexed_triangle_set> parts) : m_parts(std::move(parts))
+    // `negative`: the parts that are cut out of the others
+    explicit ModelSurface(std::vector<indexed_triangle_set> parts, std::vector<indexed_triangle_set> negative = {})
+        : m_parts(std::move(parts)), m_negative(std::move(negative))
     {
         m_meshes.reserve(m_parts.size());
         for (const indexed_triangle_set& part : m_parts)
             m_meshes.emplace_back(part);
+        m_negative_meshes.reserve(m_negative.size());
+        for (const indexed_triangle_set& part : m_negative)
+            m_negative_meshes.emplace_back(part);
     }
     ModelSurface(const ModelSurface&)            = delete;
     ModelSurface& operator=(const ModelSurface&) = delete;
@@ -61,12 +66,25 @@ public:
             if (!higher)
                 break;
         }
+        if (!top)
+            return top;
+        // The floor of a pocket or engraving: the object ends where a negative part begins. Its underside is that floor.
+        const double start = z - EPSILON; // the slice can lie exactly in the floor
+        for (const AABBMesh& mesh : m_negative_meshes) {
+            const AABBMesh::hit_result hit = mesh.query_ray_hit(Vec3d(x, y, start), Vec3d(0., 0., 1.));
+            if (!hit.is_hit())
+                continue;
+            if (hit.normal().z() > 0.)
+                return {}; // the point is inside the negative part
+            if (const double hit_z = start + hit.distance(); hit.normal().z() < 0. && hit_z < top->z)
+                top = Hit{hit_z, std::acos(std::min(1., -hit.normal().z()))};
+        }
         return top;
     }
 
 private:
-    std::vector<indexed_triangle_set> m_parts;
-    std::vector<AABBMesh>             m_meshes;
+    std::vector<indexed_triangle_set> m_parts, m_negative;
+    std::vector<AABBMesh>             m_meshes, m_negative_meshes;
 };
 
 // Heights of the lines that one layer of one object has got so far, on a grid. No later line of the layer may go below them.

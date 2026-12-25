@@ -8661,13 +8661,15 @@ std::unique_ptr<const GCode::PathHeights> GCode::begin_surface_contour(const Pri
     auto&              surface = m_model_surfaces[&object];
     if (!surface) {
         // the same coordinates as in the slices
-        std::vector<indexed_triangle_set> parts;
+        std::vector<indexed_triangle_set> parts, negative;
         for (const ModelVolume* volume : object.model_object()->volumes)
-            if (volume->is_model_part()) {
-                parts.emplace_back(volume->mesh().its);
-                its_transform(parts.back(), object.trafo_centered() * volume->get_matrix(), true);
+            // a negative part only cuts the parts before it in the list
+            if (volume->is_model_part() || (volume->is_negative_volume() && !parts.empty())) {
+                auto& meshes = volume->is_model_part() ? parts : negative;
+                meshes.emplace_back(volume->mesh().its);
+                its_transform(meshes.back(), object.trafo_centered() * volume->get_matrix(), true);
             }
-        surface = std::make_shared<const ModelSurface>(std::move(parts));
+        surface = std::make_shared<const ModelSurface>(std::move(parts), std::move(negative));
     }
     auto contour       = std::make_unique<const SurfaceContour>(*surface, contoured, *m_layer, region_config, m_nominal_z);
     m_local_z_gradient = contour.get();
