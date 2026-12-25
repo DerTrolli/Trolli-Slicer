@@ -638,6 +638,8 @@ private:
     bool                                m_enable_extrusion_role_markers;
     // Keeps track of the last extrusion role passed to the processor
     ExtrusionRole                       m_last_processor_extrusion_role;
+    // Trolli Slicer: the last wall was an outer wall with retract_after_outer_wall on, the next travel ignores the threshold
+    bool                                m_retract_after_last_path { false };
     // How many times will change_layer() be called?
     // change_layer() will update the progress bar.
     unsigned int                        m_layer_count;

@@ -23,6 +23,7 @@ add_executable(${_TEST_NAME}_tests
 	test_gradient_bake.cpp
 	test_filament_renumber_log.cpp
 	test_mixed_gradient.cpp
+	test_walls.cpp
 	test_show_through.cpp
 	test_face_stack.cpp
 	test_gradient_faces.cpp

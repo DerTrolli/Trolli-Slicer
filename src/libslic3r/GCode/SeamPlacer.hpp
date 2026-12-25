@@ -44,6 +44,8 @@ struct Perimeter {
   size_t end_index{}; //inclusive!
   size_t seam_index{};
   float flow_width{};
+  // Trolli Slicer: the points are stored counter-clockwise, does the loop print the other way round?
+  bool print_clockwise = false;
 
   // During alignment, a final position may be stored here. In that case, finalized is set to true.
   // Note that final seam position is not limited to points of the perimeter loop. In theory it can be any position
@@ -71,6 +73,9 @@ struct SeamCandidate {
   // distance inside the merged layer regions, for detecting perimeter points which are hidden indside the print (e.g. multimaterial join)
   // Negative sign means inside the print, comes from EdgeGrid structure
   float embedded_distance;
+  // Trolli Slicer: length of the hidden wall that prints after this point, up to seam_embedded_headroom. 0 for visible points and when
+  // the option is off.
+  float embedded_headroom = 0.0f;
   float local_ccw_angle;
   EnforcedBlockedSeamPoint type;
   bool central_enforcer; //marks this candidate as central point of enforced segment on the perimeter - important for alignment
@@ -127,6 +132,16 @@ public:
 
   // For long polygon sides, if they are close to the custom seam drawings, they are oversampled with this step size
   static constexpr float enforcer_oversampling_distance = 0.2f;
+
+  // Trolli Slicer: seam_embedded_headroom, from Bambu Studio (see SeamPlacer.cpp)
+  // Points more than this far inside the layer are hidden
+  static constexpr float embedded_distance_threshold = -0.5f;
+  // Hidden edges get candidates at this distance, so that the seam is not limited to the corners
+  static constexpr float embedded_oversampling_distance = 0.5f;
+  // Smaller differences do not count when the best point is picked, visibility and angle decide then
+  static constexpr float embedded_headroom_quantum = 0.5f;
+  // When seams are aligned, a point may have this much less hidden wall after it than the best one
+  static constexpr float embedded_headroom_tolerance = 1.0f;
 
   // When searching for seam clusters for alignment:
   // following value describes, how much worse score can point have and still be picked into seam cluster instead of original seam point on the same layer

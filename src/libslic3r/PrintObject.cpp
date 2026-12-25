@@ -1527,6 +1527,46 @@ void PrintObject::detect_surfaces_type()
                         }
                     }
 
+                    // Trolli Slicer: grow the top surfaces, so that the top lines run through under raised features and join separate tops.
+                    // From OrcaSlicer PR 14296 in the form of PR 14929, https://github.com/OrcaSlicer/OrcaSlicer/pull/14929, AGPL-3.0.
+                    // The original top stays and bottom surfaces are never claimed, so this only adds area.
+                    const PrintRegionConfig &region_config = layerm->region().config();
+                    if (const double expansion = region_config.top_surface_expansion.value;
+                        expansion > 0. && region_config.top_shell_layers.value > 0 && region_config.top_surface_density.value > 0. && !top.empty()) {
+                        const ExPolygons tops       = union_ex(to_expolygons(top));
+                        const int        wall_loops = region_config.only_one_wall_top.value ? std::min(region_config.wall_loops.value, 1) :
+                                                                                              region_config.wall_loops.value;
+                        const double     wall_band  = wall_loops <= 0 ? 0. : double(layerm->flow(frExternalPerimeter).scaled_width()) +
+                                                                             double(layerm->flow(frPerimeter).scaled_spacing()) * double(wall_loops - 1);
+                        const double     margin     = scale_(region_config.top_surface_expansion_margin.value);
+                        const float      min_top    = float(layerm->flow(frTopSolidInfill).scaled_width());
+                        const auto       direction  = region_config.top_surface_expansion_direction.value;
+                        ExPolygons       grown;
+                        // Every island on its own: a top must not grow over a gap into its neighbour.
+                        for (const ExPolygon &island : union_ex(layerm_slices_surfaces)) {
+                            const ExPolygons infill_region = wall_band > 0. ? offset_ex(island, -float(wall_band)) : ExPolygons{island};
+                            const ExPolygons island_top    = intersection_ex(tops, infill_region);
+                            if (opening_ex(island_top, min_top).empty())
+                                continue; // only the walls are open to the top here
+                            ExPolygons expanded = offset_ex(island_top, float(scale_(expansion)));
+                            if (direction != TopSurfaceExpansionDirection::InwardAndOutward) {
+                                // the top with its holes closed tells inward from outward
+                                ExPolygons outline;
+                                outline.reserve(island_top.size());
+                                for (const ExPolygon &ex : island_top)
+                                    outline.emplace_back(ex.contour);
+                                outline  = union_ex(outline);
+                                expanded = direction == TopSurfaceExpansionDirection::Inward ?
+                                    intersection_ex(expanded, outline) :
+                                    diff_ex(expanded, diff_ex(outline, island_top));
+                            }
+                            append(grown, intersection_ex(expanded, margin > 0. ? offset_ex(infill_region, -float(margin)) : infill_region));
+                        }
+                        append(grown, tops);
+                        top.clear();
+                        surfaces_append(top, diff_ex(union_ex(grown), to_expolygons(bottom)), stTop);
+                    }
+
         #ifdef SLIC3R_DEBUG_SLICE_PROCESSING
                     {
                         static int iRun = 0;
