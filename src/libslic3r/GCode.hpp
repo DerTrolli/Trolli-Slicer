@@ -277,6 +277,8 @@ public:
 
     void            travel_to(GCodeString &gcode, const Point& point, ExtrusionRole role, std::string_view comment, double z = DBL_MAX);
     bool            needs_retraction(const Polyline& travel, ExtrusionRole role, LiftType& lift_type);
+    // Trolli Slicer: a short way from one line of a gradient face to the next one, see gradient_face_travel
+    bool            stays_on_gradient_face(const Polyline& travel) const;
     std::string     retract(bool toolchange = false, bool is_last_retraction = false, LiftType lift_type = LiftType::NormalLift, ExtrusionRole role = erNone);
     std::string     unretract(float extra_retract = 0.f) { return m_writer.unlift() + m_writer.unretract(extra_retract); }
     std::string     set_extruder(unsigned int extruder_id, double print_z, bool by_object=false);
@@ -644,6 +646,8 @@ private:
     // Current layer processed. In sequential printing mode, only a single copy will be printed.
     // In non-sequential mode, all its copies will be printed.
     const Layer*                        m_layer;
+    // Trolli Slicer: scaled length of a travel that needs no retraction now, 0 = the normal rules
+    double                              m_face_travel { 0. };
     // m_layer is an object layer and it is being printed over raft surface.
     bool                                m_object_layer_over_raft;
     //double                              m_volumetric_speed;
