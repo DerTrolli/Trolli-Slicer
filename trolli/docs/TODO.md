@@ -25,6 +25,7 @@ Installed: 0.4.0 build 1 since 2026-12-24; see `CHANGELOG.md`. The gradient brus
 5. Install only with the slicer closed; backup of the settings; the old version stays as a package
 
 Later
+- [ ] No color change inside a wall that bridges open air (found by the owner on 2026-12-25; measured in the four Benchies, z 34.25 at the front window): package `bridge`
 - [ ] Solid body: close the gaps found by `body.py` in `k-benchyp` (z 7.85 downwards, sides at 8.85 to 10.85) and in `h-*` (`only_modifier`: open where the modifier ends). The gradient cubes on their edge (`k-x-lying`) took the checker too long: make it faster
 - [ ] Raft + "no sparse layers": the nozzle dips into the prime tower (test project `f-one`: raft 3, tree supports; `slicetest/out/f-one`). Check with 0.3.9 first, then fix
 - [ ] Setup assistant with the filament library: look at it in the hidden window, for the Vyper and the U1
