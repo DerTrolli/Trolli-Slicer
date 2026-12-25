@@ -67,6 +67,10 @@ To be exact about it:
 - **Another infill change went the other way.** When the infill began to follow the gradient in 0.3.7, the changes on these cubes went up a little, from 793 to 806.
 - **Version 0.4.0 on the same cubes:** still 541 changes and the same tower, but 5 h 18 min instead of 5 h 32 min, because the ways are shorter.
 
+### Three changes instead of four
+
+In a layer with three colours, the upper round still has to come back to the colour it began with. If every gradient puts its filaments on top of each other in the same order, one more change can go. Version 0.5.0 has a switch for it, **"Fewer tool changes in gradients"**, off by default. On the six cubes: 408 changes instead of 541, and 4 h 48 min instead of 5 h 18 min. On the four Benchies: 723 instead of 926, and half an hour less. The price is a small mark that may show where the middle colour is pure. A print has to show whether it is visible.
+
 ### The four Benchies
 
 The same project of four small boats in a rainbow gradient, sliced with two of our versions:
@@ -95,6 +99,20 @@ On the six cubes, the stops on the visible wall fell from 16,248 to 1,012, compa
 
 Version 0.4.0 goes one step further. The rest of the inner wall is printed directly before its outer wall and leads right to it. The nozzle does not pull back the filament and does not travel in between. Result on the six cubes: 11,444 stops with pulling back became 9,066, about a fifth less. All lines get the same amount of plastic as before.
 
+## Tops and bottoms: a stack of see-through sheets
+
+The tops of the printed cubes had random stripes and a crisscross of colours. The reason: a layer of 0.2 mm is see-through. You see the top layer and, through it, the layers below, whose lines run the other way.
+
+Version 0.5.0 has a switch that plans the top layers **together**, off by default. The slicer calculates which colour you see when these sheets lie on each other, and chooses the filaments of all of them so that the result comes close to the gradient. In the calculated pictures the stripes and the crisscross become clean bands. The nozzle also pulls the filament back on the tops only 21 times instead of 432, so there should be fewer little drops. It is a calculation so far, not a print.
+
+A second switch is for a top in another colour than the sides, like yellow over magenta. The solid layers below keep the yellow for as many layers as you set. By calculation, 8 layers make the magenta faint and 12 hide it.
+
+## Bridges in one colour
+
+A printer can lay a line across a gap, like a rope over a ditch, if both ends hold. This is a **bridge**. The Benchy has one over its front window. A gradient could change its colour in the middle of that rope. Then two loose ends would meet in the air and both fall down.
+
+Since 0.5.0 a wall over open air is printed in **one colour, in one go, at the full height of the layer**, and it holds on to solid ground at both ends. In the four Benchies, 21 wall ends hung in the air before. Now there are none. If you look closely you can find the bridge as one thin line in a single colour.
+
 ## The prime tower
 
 Next to a model in several colours stands a block that nobody ordered. This is the **prime tower**. A toolhead that has been waiting drips a little, and its first plastic does not flow evenly. So after each change it first prints a bit on the tower, and only then on the model.
@@ -106,6 +124,8 @@ What was improved:
 - **Fewer changes need less tower.** That is the drop from 10.6 to 7.2 m of filament above.
 - **The nozzle no longer dips into the fresh tower.** On the six cubes this happened 182 times with the original slicer, 97 times with 0.3.7 and not once with 0.3.9.
 - **Shorter ways in 0.4.0.** After a change, the raised nozzle goes straight over the tower instead of around it. The object nearest to the tower is printed last. On the six cubes the extra way around the tower fell from 10.9 m to 1.6 m.
+
+- **Low towers in 0.5.0.** With "No sparse layers" the tower only grows when it is needed. With a raft or a gradient the nozzle dipped into it, up to 0.85 mm. That is repaired.
 
 There is also something you can save with settings alone. For four small boats, the well-known "Benchy" test model, less cleaning per change brought the tower from 42 g down to 22 g. That was only sliced. A print has to show whether the colours stay clean.
 
@@ -133,12 +153,13 @@ Things we took back or got wrong:
 ## What is still open or unproven
 
 - **The colours.** The correction for see-through filaments is calculated, not proven on a print. For Snapmaker's gray, even the maker gives two values, 8.8 and 6.5.
-- **The tops.** Seen from above, the colours still mix in visible stripes, and the layer below shines through. The sides are much better. This is the next big improvement.
+- **The tops.** Seen from above, the colours of the printed cubes mix in visible stripes, and the layer below shines through. The new planning of 0.5.0 looks much better in the calculation. It needs a print.
 - **Strings on the outside**, because of the many trips through open air.
 - **Very thin lines.** About 9 per cent of the printed length in the gradient cubes is only 0.04 mm high. Thicker might look cleaner, or coarser.
 - **The solid body inside**, on a print. So far it was only sliced.
+- **All new switches of 0.5.0**, on a print. They are off until then.
 - **Other printers.** Only the Snapmaker U1 is really tested.
-- **Three changes per layer instead of four** may be possible, at least for upright gradients. That is an idea for later.
+- **Windows.** The program was made for Linux. The Windows version is new and was only tested by a script.
 
 ## Which version brought what
 
@@ -160,7 +181,8 @@ Things we took back or got wrong:
 | 0.3.7 | The inside follows the gradient | Cubes sliced against 0.3.6, hidden screen; six cubes printed: sides clean with barely any bulging, tops striped, fine strings outside |
 | 0.3.8 | Bambu Lab filaments, uploads that survive weak Wi-Fi | Benchy sliced; never installed on its own, its changes are part of 0.3.9 |
 | 0.3.9 | Fewer colour changes, see-through values, gradients across flat faces, security fixes | 47 automatic tests, eight projects checked move by move, ten upload cases with a simulated printer, hidden screen; not printed when its changelog entry was written |
-| 0.4.0 | Solid body inside (off by default), shorter ways, repaired profiles for other printers | 47 automatic tests, one independent check of all changes, 20 projects sliced and compared with 0.3.9, hidden screen; not printed yet |
+| 0.4.0 | Solid body inside (off by default), shorter ways, repaired profiles for other printers | 47 automatic tests, one independent check of all changes, 20 projects sliced and compared with 0.3.9, hidden screen; not printed when its changelog entry was written |
+| 0.5.0 | Bridges in one colour, repaired low towers; as switches: cleaner tops, fewer colour changes, better seams and supports; first Windows version | @TESTS@ |
 
 ## Short answers to likely questions
 
@@ -180,4 +202,4 @@ Yes. The licence, AGPL-3.0, allows changes. Whoever passes the program on has to
 Because of the colour changes. A plain cube needs none. Our six cubes in three colours need 541, and after each one the new head is cleaned on the tower. The slicer estimates five and a half hours for them.
 
 **Can I have it?**
-Not as a finished download yet. It is a private project, tested on one printer. A public version is the plan for 1.0.
+Not as a public download yet. It is a private project, tested on one printer. There is a Linux version and, since 0.5.0, a Windows version that runs from a folder. A public version is the plan for 1.0.

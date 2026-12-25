@@ -1,6 +1,6 @@
 # To-do list: Trolli Slicer
 
-Last updated 2026-12-24. The source now lives in this private repository.
+Last updated 2026-12-25. The source now lives in this private repository.
 
 ## 1. Current state
 
@@ -25,39 +25,42 @@ Installed: 0.4.0 build 1 since 2026-12-24; see `CHANGELOG.md`. The gradient brus
 5. Install only with the slicer closed; backup of the settings; the old version stays as a package
 
 Later
-- [ ] No color change inside a wall that bridges open air (found by the owner on 2026-12-25; measured in the four Benchies, z 34.25 at the front window): package `bridge`
-- [ ] Solid body: close the gaps found by `body.py` in `k-benchyp` (z 7.85 downwards, sides at 8.85 to 10.85) and in `h-*` (`only_modifier`: open where the modifier ends). The gradient cubes on their edge (`k-x-lying`) took the checker too long: make it faster
-- [ ] Raft + "no sparse layers": the nozzle dips into the prime tower (test project `f-one`: raft 3, tree supports; `slicetest/out/f-one`). Check with 0.3.9 first, then fix
+- [x] No color change inside a wall that bridges open air (found by the owner on 2026-12-25; measured in the four Benchies, z 34.25 at the front window): package `bridge` **0.5.0:** done, always on; 21 wall ends in the air in the four Benchies before, 0 now.
+- [x] Solid body: close the gaps found by `body.py` in `k-benchyp` (z 7.85 downwards, sides at 8.85 to 10.85) and in `h-*` (`only_modifier`: open where the modifier ends). The gradient cubes on their edge (`k-x-lying`) took the checker too long: make it faster **0.5.0:** done; most gaps were false alarms of the checker, which is corrected.
+- [x] Raft + "no sparse layers": the nozzle dips into the prime tower (test project `f-one`: raft 3, tree supports; `slicetest/out/f-one`). Check with 0.3.9 first, then fix **0.5.0:** done; all lines of a tower layer have one height.
 - [ ] Setup assistant with the filament library: look at it in the hidden window, for the Vyper and the U1
 - [ ] The GNOME 49 runtime is out of support since 2026-10-18: move to a newer one
 - [ ] Test print of the body: 1, 2, 3 colored walls and several colored layers over white, and a Benchy
 - [ ] Result of the six cubes printed with 0.3.7 (photos in `trolli/docs/prints`, 2026-12-24): sides very good, barely any bulging. Left to do, all at the top faces:
-  - [ ] Stripes and a "random" look where lines of pure colors lie side by side (steep and dense gradients); jagged ends of the lines at the borders
-  - [ ] Crisscross of blue and red on the straight dense gradient: the lines of the layer below, turned by 90 degrees, shine through. Plan the top layers together, not each on its own
-  - [ ] Magenta from inside through an unpainted yellow top: more solid layers in the color of the face, or the solid body
-  - [ ] Teardrops where top lines begin: look at the first millimeter after a retraction (extra pressure, short lines), compare with a print without gradients
+  - [x] Stripes and a "random" look where lines of pure colors lie side by side (steep and dense gradients); jagged ends of the lines at the borders **0.5.0:** switch "Plan top and bottom layers of gradients together"; needs a print.
+  - [x] Crisscross of blue and red on the straight dense gradient: the lines of the layer below, turned by 90 degrees, shine through. Plan the top layers together, not each on its own **0.5.0:** same switch; needs a print.
+  - [x] Magenta from inside through an unpainted yellow top: more solid layers in the color of the face, or the solid body **0.5.0:** switch "Solid layers in the color of the face"; needs a print.
+  - [x] Teardrops where top lines begin: look at the first millimeter after a retraction (extra pressure, short lines), compare with a print without gradients **0.5.0:** "No retraction on gradient faces up to": 21 instead of 432 retractions on the tops; needs a print.
   - [ ] Fine strings on the outside, had to be removed with a torch. 0.3.9 and 0.4.0 have fewer trips and retractions: compare on the next print
-- [ ] Mixing at top and bottom faces by stacking layers after their TD (transition depth). Start: Kromacut `autoPaintModel.ts` `calculateTransitionThickness` (AGPL-3.0)
+- [x] Mixing at top and bottom faces by stacking layers after their TD (transition depth). Start: Kromacut `autoPaintModel.ts` `calculateTransitionThickness` (AGPL-3.0) **0.5.0:** done as part of the planned faces.
+
+- [ ] Windows version (wish of the owner, 2026-12-25, for a second person with an Anycubic Vyper): built on GitHub from branches `windows-*`, a folder without installer. Every new version: build both, compare the slices
+- [ ] Thick seams on round parts of an Anycubic Vyper (reported 2026-12-25; staggered inner seams and coasting did not help). Published firmware has no linear advance, so pressure advance does nothing there. Test print with numbered cylinders, then a better Vyper preset
 
 ### Optimizations found on 2026-12-24, for the next versions
 
 - [ ] Plan the tower from the same simplified paths that are exported (move the simplify block in `Print::process()` before `psWipeTower`): only if a slice logs `sequence mismatch`, `reserve exhausted` or `falling back`. None of the 0.3.9 test slices does: https://github.com/ratdoux/OrcaSlicer-FullSpectrum/commit/63117732a
 - [ ] `LocalZLoopPieces::beside()`: skip pieces whose boxes are far apart, if layers with thousands of pieces ever get slow (axis-parallel lines have "undefined" boxes)
 - [ ] `tool_change_lifts()` skips commands it does not know. Right for the U1; stricter for other printers
-- [ ] Pull back when the tower is crossed between purge and tower wall. Cleaner tower only, and our version would differ from the tested one: https://github.com/OrcaSlicer/OrcaSlicer/pull/18464
-- [ ] Copies of an object with a fixed mix keep their thin passes. Correct (`Print.cpp:2377`), but no effect with the owner's settings and needs its own slice: https://github.com/ratdoux/OrcaSlicer-FullSpectrum/commit/64bed1d07
-- [ ] Three instead of four tool changes per layer, first for upright gradients (rank per plate). Own idea and the largest possible gain, but needs a printed comparison (`MixedGradient.hpp` `cut_at`): no URL
+- [x] Pull back when the tower is crossed between purge and tower wall. Cleaner tower only, and our version would differ from the tested one: https://github.com/OrcaSlicer/OrcaSlicer/pull/18464 **0.5.0:** switch, off.
+- [x] Copies of an object with a fixed mix keep their thin passes. Correct (`Print.cpp:2377`), but no effect with the owner's settings and needs its own slice: https://github.com/ratdoux/OrcaSlicer-FullSpectrum/commit/64bed1d07 **0.5.0:** done.
+- [x] Three instead of four tool changes per layer, first for upright gradients (rank per plate). Own idea and the largest possible gain, but needs a printed comparison (`MixedGradient.hpp` `cut_at`): no URL **0.5.0:** switch "Fewer tool changes in gradients", off; needs a printed comparison.
 - [ ] Shorter order of wall pieces within a pass, with the pairs from A1 as units. Own idea, related: https://github.com/Snapmaker/OrcaSlicer/pull/1156
-- [ ] Skip clipping when the boxes are apart. Traps: an empty include mask means "do not clip", and boxes of axis-parallel lines are "undefined": https://github.com/ratdoux/OrcaSlicer-FullSpectrum/commit/50c0d4f66
-- [ ] Tower passes in parallel; pays off on large models: https://github.com/Snapmaker/OrcaSlicer/tree/release_2.5.0 (c264cb9a3)
-- [ ] Tower with several material groups (PLA + PETG): do not fill over fresh purge lines. Old code confirmed at `WipeTower2.cpp:2861`: https://github.com/Snapmaker/OrcaSlicer/commit/852dc60
-- [ ] Fixed mixes: keep infill with its own filament out of the wall passes: https://github.com/Snapmaker/OrcaSlicer/pull/1369
-- [ ] Preview colours meet the pure filament at both ends: https://github.com/ratdoux/OrcaSlicer-FullSpectrum/commit/64bed1d07
+- [x] Skip clipping when the boxes are apart. Traps: an empty include mask means "do not clip", and boxes of axis-parallel lines are "undefined": https://github.com/ratdoux/OrcaSlicer-FullSpectrum/commit/50c0d4f66 **0.5.0:** done.
+- [x] Tower passes in parallel; pays off on large models: https://github.com/Snapmaker/OrcaSlicer/tree/release_2.5.0 (c264cb9a3) **0.5.0:** done.
+- [x] Tower with several material groups (PLA + PETG): do not fill over fresh purge lines. Old code confirmed at `WipeTower2.cpp:2861`: https://github.com/Snapmaker/OrcaSlicer/commit/852dc60 **0.5.0:** done.
+- [x] Fixed mixes: keep infill with its own filament out of the wall passes: https://github.com/Snapmaker/OrcaSlicer/pull/1369 **0.5.0:** done.
+- [x] Preview colours meet the pure filament at both ends: https://github.com/ratdoux/OrcaSlicer-FullSpectrum/commit/64bed1d07 **0.5.0:** done.
 - [ ] Thin passes not below the nozzle's minimum height, only after a test print: https://github.com/Snapmaker/OrcaSlicer/commit/67b0ebae5
 - [ ] Lower passes: objects in a shorter round. Own idea, about a minute: no URL
 - [ ] Shorter order of infill and support paths; changes almost every G-code: https://github.com/OrcaSlicer/OrcaSlicer/pull/16492
-- [ ] Print by object: stay high after a filament change: https://github.com/OrcaSlicer/OrcaSlicer/pull/18153
-- [ ] `append` without a new allocation on every call, and real moves for Polygon/Polyline. The second needs a search for uses after a move: https://github.com/OrcaSlicer/OrcaSlicer/pull/15985
+- [x] Print by object: stay high after a filament change: https://github.com/OrcaSlicer/OrcaSlicer/pull/18153 **0.5.0:** done.
+- [x] `append` without a new allocation on every call, and real moves for Polygon/Polyline. The second needs a search for uses after a move: https://github.com/OrcaSlicer/OrcaSlicer/pull/15985 **0.5.0:** the first half is done.
 - [ ] Faster conflict check. Only 0.05 s on the Benchies, so low priority: https://github.com/OrcaSlicer/OrcaSlicer/pull/17335
 - [ ] PETG HF first layer 230 instead of 245 C, only after a test print: https://raw.githubusercontent.com/bambulab/BambuStudio/master/resources/profiles/BBL/filament/Bambu%20PETG%20HF%20%40BBL%20X1C.json
 

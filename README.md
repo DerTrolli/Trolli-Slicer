@@ -2,7 +2,7 @@
 
 # Trolli Slicer
 
-A personal fork of [Snapmaker Orca](https://github.com/Snapmaker/OrcaSlicer) 2.4.3 for Linux (Flatpak), made for the Snapmaker U1 with its four toolheads. It prints smoother colour gradients, sends files straight to the printer on the home network, and needs no Snapmaker account or cloud.
+A personal fork of [Snapmaker Orca](https://github.com/Snapmaker/OrcaSlicer) 2.4.3 for Linux (Flatpak) and, since 0.5.0, Windows, made for the Snapmaker U1 with its four toolheads. It prints smoother colour gradients, sends files straight to the printer on the home network, and needs no Snapmaker account or cloud.
 
 Not affiliated with Snapmaker. Licensed under AGPL-3.0, like the projects it is based on. This version was modified in December 2026.
 
@@ -12,7 +12,7 @@ Not affiliated with Snapmaker. Licensed under AGPL-3.0, like the projects it is 
 - To-do list and research: [trolli/docs](trolli/docs)
 - Build and test scripts: [trolli/tools](trolli/tools)
 
-**Status:** 0.4.0, built on 2026-12-24. 47 automatic tests passed, 20 projects sliced and checked by script, started and sliced in a hidden window. Not printed yet.
+**Status:** @STATUS@
 
 ---
 
@@ -36,6 +36,9 @@ The original can already mix filaments and print a simple gradient. That part co
 - **New: gradients know how see-through a filament is** (transmission distance, TD). A more see-through filament gets a larger share. Values for Snapmaker's Full Spectrum colours are built in, and there is a field for other filaments. (Idea: OrcaSlicer-FullSpectrum.)
 - **New: quiet colour hints.** After slicing, a short note says when another colour will show through a wall or a face, and what helps. It can be switched off. (The estimate comes from Kromacut.)
 - **New in 0.4.0: "Solid body inside (experimental)"**, off by default. It prints a closed body in one filament, for example white, inside the model, so that neither the infill nor the colour of the other side shines through. It costs more filament changes, time and plastic.
+- **New in 0.5.0: bridges in one colour.** Where a gradient wall crosses open air, like the beam over the front window of the Benchy, it is printed in one filament and one full layer, with solid ground at both ends. Two colours cannot meet in the air. Always on.
+- **New in 0.5.0: "Plan top and bottom layers of gradients together"**, off by default. The visible layer and those behind it are planned as a stack of see-through sheets, so that clean bands take the place of random stripes. It also avoids nearly all retractions on such faces. Calculated, not printed yet.
+- **New in 0.5.0: "Solid layers in the color of the face"**, off by default. A yellow top over magenta sides keeps yellow below it for as many layers as you set.
 - **New: gradients are visible before slicing**, on the model in the 3D view and while painting.
 - **Changed: larger mixing window.** It can be resized, remembers its size, shows a scale in mm, and lets you drag filaments into order.
 - **Fixed:** an identical copy of an object with a gradient printed stripes; a gradient could print with the wrong tool.
@@ -47,17 +50,21 @@ The original can already mix filaments and print a simple gradient. That part co
 - **Changed in 0.4.0: inner and outer wall in one go.** The rest of the inner wall is printed directly before its outer wall, without a retraction or a way back in between.
 - **Fixed: the nozzle no longer dips into the fresh prime tower** on its way to a thin gradient pass. In the test print file with six cubes: 182 dips with the original, 0 with 0.3.9.
 - **Fixed in 0.4.0: internal bridges** get the anchor area they were meant to have. (OrcaSlicer 16056)
+- **New switches in 0.5.0, all off by default:** retract after outer wall (OrcaSlicer), hidden wall after the seam (Bambu Studio), top surface expansion under raised text (OrcaSlicer), slower short support lines (OrcaSlicer), pull back when crossing the tower (idea: OrcaSlicer 18464).
+- **Fixed in 0.5.0: "No sparse layers" on the prime tower with a raft or gradients.** The nozzle printed parts too high and dipped into the tower, up to 0.85 mm.
+- **Fixed in 0.5.0: leaving an outer wall without pulling back** in gradients and mixes, 26 times in one test, now 4 very short ones.
 - **Fixed: the skirt** could be missing when a layer began with another filament than planned.
 
 ### Speed and fewer tool changes
 
 - **Changed: the upper gradient walls print together with the infill of the same filament.** That saves two tool changes per layer with three colours. In the six test cubes: 809 to 541 colour changes, compared with our own version before this change, not with the original.
+- **New in 0.5.0: "Fewer tool changes in gradients"**, off by default. With three filaments most layers need three instead of four changes. Six cubes: 541 to 408 changes, 30 minutes less. A small mark is possible where the middle filament is pure.
 - **Changed: each filament finishes walls and infill on one object** before it moves to the next object. This wins back part of the extra trips through open air that gradients cause, see the limits below.
 - **Changed: infill in a gradient is never split into two thin passes.** That only cost tool changes and is not visible.
 - **Changed in 0.4.0: straight way over the prime tower.** After a tool change the raised nozzle goes straight over the tower instead of around it. (Reported as Snapmaker/OrcaSlicer issue 1363.)
 - **Fixed in 0.4.0: the object nearest to the prime tower is printed last**, so the way to the next change is shorter. The original read the position of the tower wrongly. This also counts for prints without gradients. (Same fix as in EdgeSlicer.)
 - **Changed: colours that are not painted anywhere are skipped** when slicing. How much time that saves was not measured.
-- **Changed in 0.4.0: less work and memory while slicing.** (OrcaSlicer 16065, 16113, 16137 and 16183; one check switched off as in OrcaSlicer-FullSpectrum.)
+- **Changed in 0.4.0: less work and memory while slicing.** (OrcaSlicer 16065, 16113, 16137 and 16183; one check switched off as in OrcaSlicer-FullSpectrum.) 0.5.0 slices the plate with four Benchies about 10 % faster again.
 
 ### Printer connection and privacy
 
@@ -87,9 +94,12 @@ The original can already mix filaments and print a simple gradient. That part co
 - **New in 0.4.0: filaments of many makers in the setup assistant** for printers that are not from Snapmaker (Polymaker, Overture, SUNLU, eSUN, Bambu Lab and others).
 - **Fixed in 0.4.0: Anycubic Vyper, Raise3D Pro3 Plus and Wanhao D12** could not be sliced at all.
 - **Fixed in 0.4.0: Anycubic Vyper** waits for the nozzle to heat up, has the right bed size and a PLA preset of its own after Anycubic's manual.
+- **Fixed in 0.5.0:** some Flashforge, Dremel and Folgertech presets wait for the hot nozzle before the priming line; Dremel 3D40 and 3D45 and Anycubic Kobra 2, Max and Plus can be sliced again; 25 presets print the first layer slower.
+- **New in 0.5.0: every other printer says "Not tested on a real printer"** below its name.
 
 ### Robustness
 
+- **Fixed in 0.5.0: the same project gives the same G-code every time.** Before, two slices could differ, in the original too.
 - **Fixed: a raft under an object in a mixed colour** crashed the slicer.
 - **Fixed: cancelling a single object** at the printer also stops the walls of its gradients.
 - **Fixed: opening a file while the slicer is open** hands it to the open window instead of crashing.
@@ -116,8 +126,9 @@ The original can already mix filaments and print a simple gradient. That part co
 ## Not tested, known limits
 
 - **Only the Snapmaker U1 is used for real prints.** Other printers, including the repaired ones, are not tested on a real printer.
-- **0.4.0 on the real printer:** no print yet.
-- **Raft together with "no sparse layers" on the prime tower:** the nozzle can dip into the tower (0.85 mm in a test Benchy with a raft of 3 layers). Not solved. Without a raft it does not happen in any test.
+- **0.5.0 on the real printer:** no print yet. All new switches are off until they are proven on a print.
+- **Borders painted by hand over open air** stay where they are; only gradients and mixes keep bridges in one colour. The filling of a bridge keeps its own filament.
+- **Windows:** @WINSTATUS@
 - **None of the Bambu Lab presets** is recorded as test-printed.
 - **Gradients take long and need a lot of filament** for the prime tower.
 - **More trips through open air than the original:** 3,508 against 2,283 in the six cubes with 0.3.9. That can leave strings.
@@ -135,7 +146,11 @@ Every version's own list is in the [changelog](CHANGELOG.md).
 
 ---
 
-## Install (Linux)
+## Install on Windows
+
+There is no installer. Unpack the whole ZIP file and start `Trolli Slicer.exe` in it. Settings are kept in the folder `data_dir` next to the program, an installed Snapmaker Orca is left alone, and deleting the folder removes everything. Windows warns at the first start because the program is not signed. See [trolli/docs/WINDOWS.txt](trolli/docs/WINDOWS.txt).
+
+## Install on Linux
 
 There is no public download yet. Build the Flatpak bundle first, see below. It needs the GNOME 49 runtime from Flathub. Then:
 
@@ -146,7 +161,7 @@ flatpak run --branch=trolli io.github.Snapmaker.Snapmaker_Orca
 
 It keeps the app ID and the settings folder of Snapmaker Orca on purpose, so your presets and projects carry over. Both programs then share the same settings: **back up the settings folder first**, see [MIGRATION.md](MIGRATION.md).
 
-Windows and macOS are not built or tested here. For those, use [Snapmaker's own releases](https://github.com/Snapmaker/OrcaSlicer/releases).
+macOS is not built or tested here. For it, use [Snapmaker's own releases](https://github.com/Snapmaker/OrcaSlicer/releases).
 
 ## Build
 
@@ -163,6 +178,8 @@ trolli/tools/build/server-build.sh build    # writes ~/build/trolli-slicer/out/t
 - The script expects the folder names above. Set `BASE` for another place, and `JOBS`, `MAKEJ`, `MEM` and `CPUS` to tune it. The default memory limit is 24 GB.
 - The automatic gradient tests run during the build, and a failing test stops it.
 - The first build takes well over an hour.
+
+**Windows:** a push to a branch named `windows-...` builds the ZIP on GitHub's Windows machines, slices two test projects there, compares them with the Linux results and takes pictures of the window (`.github/workflows/windows.yml`). Snapmaker's crash reports and connection program are left out.
 
 The upstream build scripts (`build_flatpak.sh`, `build_linux.sh`, `build_release_macos.sh`, `build_release_vs2022.bat`) are still here, but are not used or tested for this fork. The GitHub Actions workflows from upstream are parked in `.github/workflows-upstream-disabled/` so that they do not run on this repository.
 
@@ -197,8 +214,8 @@ What this fork took over on top of Snapmaker Orca 2.4.3:
 | [Snapmaker Orca 2.5.0-alpha](https://github.com/Snapmaker/OrcaSlicer/tree/release_2.5.0) | AGPL-3.0 | Idea: a pure stretch around every colour of a gradient |
 | [EdgeSlicer](https://github.com/aceRage/EdgeSlicer) | AGPL-3.0 | Same fix: position of the prime tower in the object order |
 | Kromacut | AGPL-3.0 | How much of the plastic behind shows through, and the blending for it |
-| [OrcaSlicer](https://github.com/OrcaSlicer/OrcaSlicer) | AGPL-3.0 | Fixes from the numbers [16056](https://github.com/OrcaSlicer/OrcaSlicer/pull/16056), 16065, [16113](https://github.com/OrcaSlicer/OrcaSlicer/pull/16113), 16137, 16183 and [17335](https://github.com/OrcaSlicer/OrcaSlicer/pull/17335) |
-| [Bambu Studio](https://github.com/bambulab/BambuStudio) | AGPL-3.0 | Values and official colours of Bambu Lab's filaments |
+| [OrcaSlicer](https://github.com/OrcaSlicer/OrcaSlicer) | AGPL-3.0 | Retract after outer wall, top surface expansion, slower small support lines, the idea to pull back over the tower ([18464](https://github.com/OrcaSlicer/OrcaSlicer/pull/18464)), staying high after a change when printing by object ([18153](https://github.com/OrcaSlicer/OrcaSlicer/pull/18153)); fixes from the numbers [16056](https://github.com/OrcaSlicer/OrcaSlicer/pull/16056), 16065, [16113](https://github.com/OrcaSlicer/OrcaSlicer/pull/16113), 16137, 16183 and [17335](https://github.com/OrcaSlicer/OrcaSlicer/pull/17335) |
+| [Bambu Studio](https://github.com/bambulab/BambuStudio) | AGPL-3.0 | Values and official colours of Bambu Lab's filaments; the hidden wall after the seam |
 | [Snapmaker/OrcaSlicer issue 1363](https://github.com/Snapmaker/OrcaSlicer/issues/1363) | (report only) | The detour around the prime tower; the code here is our own |
 
 The changes in this fork were written with an AI assistant (Claude) and tried out by the owner on a Snapmaker U1.
