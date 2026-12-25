@@ -1755,13 +1755,13 @@ const std::array<const char*, 5> mixable_filament_keys{"wall_filament", "sparse_
                                                        "support_interface_filament"};
 } // anonymous namespace
 
-bool Tab::z_shift_allows(const std::string& opt_key, const DynamicPrintConfig& config) const
+bool Tab::z_shift_allows(const std::string& opt_key, const DynamicPrintConfig& config, const ModelObjectPtrs& changed) const
 {
     Plater* plater = wxGetApp().plater();
     if (opt_key == "zaa_enabled")
-        return !config.opt_bool(opt_key) || plater->resolve_z_shift_conflict(Plater::ZShiftTrigger::SwitchOn);
+        return !config.opt_bool(opt_key) || plater->resolve_z_shift_conflict(Plater::ZShiftTrigger::SwitchOn, changed);
     if (std::find(mixable_filament_keys.begin(), mixable_filament_keys.end(), opt_key) != mixable_filament_keys.end())
-        return !Plater::is_mixed_filament_id(config.opt_int(opt_key)) || plater->resolve_z_shift_conflict(Plater::ZShiftTrigger::AssignMix);
+        return !Plater::is_mixed_filament_id(config.opt_int(opt_key)) || plater->resolve_z_shift_conflict(Plater::ZShiftTrigger::AssignMix, changed);
     return true;
 }
 
@@ -3591,7 +3591,7 @@ void TabPrintModel::on_value_change(const std::string& opt_key, const boost::any
     if (!has_key(k))
         return;
     const std::unique_ptr<ConfigOption> wanted(m_config->option(k)->clone());
-    if (!z_shift_allows(k, *m_config)) {
+    if (!z_shift_allows(k, *m_config, wxGetApp().obj_list()->get_selected_objects())) {
         m_back_to_sys = false;
         update_model_config(); // show the stored value again
         return;

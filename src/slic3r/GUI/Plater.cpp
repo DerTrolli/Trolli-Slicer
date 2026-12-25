@@ -17533,59 +17533,71 @@ bool Plater::has_incompatible_mixed_filament_in_use() const
     return p && p->has_incompatible_mixed_filament_in_use();
 }
 
-static void for_each_model_config(const Model& model, const std::function<void(ModelConfig&)>& fn)
+static void for_each_config(ModelObject& object, const std::function<void(ModelConfig&)>& fn)
 {
-    for (ModelObject* object : model.objects) {
-        fn(object->config);
-        for (ModelVolume* volume : object->volumes)
-            if (volume->is_model_part() || volume->is_modifier())
-                fn(volume->config);
-        for (auto& range : object->layer_config_ranges)
-            fn(range.second);
-    }
+    fn(object.config);
+    for (ModelVolume* volume : object.volumes)
+        if (volume->is_model_part() || volume->is_modifier())
+            fn(volume->config);
+    for (auto& range : object.layer_config_ranges)
+        fn(range.second);
 }
 
-// Does anything print with a mix or gradient? A row in the list that nobody uses does not count. `name`: the first object that does.
-static bool mix_in_use(const Model& model, wxString& name)
+// Does the object print with a mix or gradient? A row in the list that nobody uses does not count.
+static bool prints_with_mix(const ModelObject& object)
 {
-    if (model.objects.empty())
-        return false;
     const DynamicPrintConfig& preset = wxGetApp().preset_bundle->prints.get_edited_preset().config;
     auto uses_mix = [](const ConfigOption* opt) { return opt != nullptr && Plater::is_mixed_filament_id(opt->getInt()); };
     static const std::array<const char*, 3> region_keys{"wall_filament", "sparse_infill_filament", "solid_infill_filament"};
     static const std::array<const char*, 2> support_keys{"support_filament", "support_interface_filament"};
 
-    for (const ModelObject* object : model.objects) {
-        bool found = false;
-        for (const ModelVolume* volume : object->volumes)
-            for (const int filament : volume->get_extruders())
-                found |= Plater::is_mixed_filament_id(filament);
-        auto look = [&found, &uses_mix](const ModelConfig& config, auto& keys) {
-            for (const char* key : keys)
-                found |= uses_mix(config.option(key));
-        };
-        look(object->config, region_keys);
-        for (const ModelVolume* volume : object->volumes)
-            if (volume->is_model_part() || volume->is_modifier())
-                look(volume->config, region_keys);
-        for (const auto& range : object->layer_config_ranges) {
-            found |= uses_mix(range.second.option("extruder"));
-            look(range.second, region_keys);
-        }
-        // the filament of an object goes before those of the preset
-        if (!object->config.has("extruder") || object->config.extruder() == 0)
-            for (const char* key : region_keys)
-                found |= !object->config.has(key) && uses_mix(preset.option(key));
-        auto option = [object, &preset](const char* key) { return object->config.has(key) ? object->config.option(key) : preset.option(key); };
-        if (option("enable_support")->getBool() || option("enforce_support_layers")->getInt() > 0 || option("raft_layers")->getInt() > 0)
-            for (const char* key : support_keys)
-                found |= uses_mix(option(key));
-        if (found) {
-            name = from_u8(object->name);
-            return true;
-        }
+    bool found = false;
+    for (const ModelVolume* volume : object.volumes)
+        for (const int filament : volume->get_extruders())
+            found |= Plater::is_mixed_filament_id(filament);
+    auto look = [&found, &uses_mix](const ModelConfig& config) {
+        for (const char* key : region_keys)
+            found |= uses_mix(config.option(key));
+    };
+    look(object.config);
+    for (const ModelVolume* volume : object.volumes)
+        if (volume->is_model_part() || volume->is_modifier())
+            look(volume->config);
+    for (const auto& range : object.layer_config_ranges) {
+        found |= uses_mix(range.second.option("extruder"));
+        look(range.second);
     }
-    return false;
+    // the filament of an object goes before those of the preset
+    if (!object.config.has("extruder") || object.config.extruder() == 0)
+        for (const char* key : region_keys)
+            found |= !object.config.has(key) && uses_mix(preset.option(key));
+    auto option = [&object, &preset](const char* key) { return object.config.has(key) ? object.config.option(key) : preset.option(key); };
+    if (option("enable_support")->getBool() || option("enforce_support_layers")->getInt() > 0 || option("raft_layers")->getInt() > 0)
+        for (const char* key : support_keys)
+            found |= uses_mix(option(key));
+    return found;
+}
+
+static bool prints_with_slopes(ModelObject& object)
+{
+    bool on = !object.config.has("zaa_enabled") && wxGetApp().preset_bundle->prints.get_edited_preset().config.opt_bool("zaa_enabled");
+    for_each_config(object, [&on](ModelConfig& config) {
+        if (const ConfigOption* opt = config.option("zaa_enabled"))
+            on |= opt->getBool();
+    });
+    return on;
+}
+
+// These objects and all others that are sliced together with one of them.
+static std::set<ModelObject*> with_plate_neighbors(const PartPlateList& plates, const ModelObjectPtrs& objects)
+{
+    std::set<ModelObject*> out(objects.begin(), objects.end());
+    for (int i = 0; i < plates.get_plate_count(); ++i) {
+        const ModelObjectPtrs on_plate = plates.get_plate(i)->get_objects_on_this_plate();
+        if (std::any_of(on_plate.begin(), on_plate.end(), [&objects](ModelObject* o) { return std::find(objects.begin(), objects.end(), o) != objects.end(); }))
+            out.insert(on_plate.begin(), on_plate.end());
+    }
+    return out;
 }
 
 bool Plater::is_mixed_filament_id(int filament_id)
@@ -17594,27 +17606,46 @@ bool Plater::is_mixed_filament_id(int filament_id)
     return bundle != nullptr && filament_id > 0 && bundle->mixed_filaments.is_mixed(unsigned(filament_id), bundle->filament_presets.size());
 }
 
-bool Plater::z_shift_in_use() const
+bool Plater::z_shift_in_use(const ModelObjectPtrs& objects) const
 {
-    bool on = wxGetApp().preset_bundle->prints.get_edited_preset().config.opt_bool("zaa_enabled");
-    for_each_model_config(model(), [&on](ModelConfig& config) {
-        if (const ConfigOption* opt = config.option("zaa_enabled"))
-            on |= opt->getBool();
-    });
-    return on;
+    const std::set<ModelObject*> all = with_plate_neighbors(p->partplate_list, objects.empty() ? model().objects : objects);
+    return std::any_of(all.begin(), all.end(), [](ModelObject* object) { return prints_with_slopes(*object); }) ||
+           (objects.empty() && wxGetApp().preset_bundle->prints.get_edited_preset().config.opt_bool("zaa_enabled"));
 }
 
-bool Plater::resolve_z_shift_conflict(ZShiftTrigger why)
+bool Plater::resolve_z_shift_conflict(ZShiftTrigger why, const ModelObjectPtrs& changed)
 {
     if (wxGetApp().preset_bundle == nullptr || wxGetApp().preset_bundle->printers.get_edited_preset().printer_technology() != ptFFF)
         return true;
     if (m_z_shift_dialog_open)
         return false;
-    if (why != ZShiftTrigger::SwitchOn && !this->z_shift_in_use())
-        return true;
-    wxString object_name;
-    if ((why == ZShiftTrigger::SwitchOn || why == ZShiftTrigger::Loaded) && !mix_in_use(model(), object_name))
-        return true;
+    const bool             preset_on = wxGetApp().preset_bundle->prints.get_edited_preset().config.opt_bool("zaa_enabled");
+    std::set<ModelObject*> switch_off; // the objects that lose their own setting, if the user wants that
+    wxString               object_name;
+    if (why == ZShiftTrigger::SwitchOn || why == ZShiftTrigger::Loaded) {
+        for (ModelObject* object : model().objects) {
+            if (!prints_with_mix(*object))
+                continue;
+            const std::set<ModelObject*> neighbors = with_plate_neighbors(p->partplate_list, {object});
+            if (std::none_of(neighbors.begin(), neighbors.end(), [&changed](ModelObject* o) {
+                    return changed.empty() ? prints_with_slopes(*o) : std::find(changed.begin(), changed.end(), o) != changed.end();
+                }))
+                continue;
+            if (object_name.empty())
+                object_name = from_u8(object->name);
+            switch_off.insert(neighbors.begin(), neighbors.end());
+        }
+        if (switch_off.empty())
+            return true;
+    } else if (why == ZShiftTrigger::AddMix) {
+        // Nothing prints with the new mix yet. Slopes of single objects can be on another plate, the question comes when the mix is used.
+        if (!preset_on)
+            return true;
+    } else {
+        if (!this->z_shift_in_use(changed))
+            return true;
+        switch_off = with_plate_neighbors(p->partplate_list, changed.empty() ? model().objects : changed);
+    }
     m_z_shift_dialog_open = true;
     ScopeGuard closed([this]() { m_z_shift_dialog_open = false; });
 
@@ -17636,11 +17667,12 @@ bool Plater::resolve_z_shift_conflict(ZShiftTrigger why)
         return false;
 
     take_snapshot("Switch off smoother slopes");
-    for_each_model_config(model(), [](ModelConfig& config) {
-        if (const ConfigOption* opt = config.option("zaa_enabled"); opt != nullptr && opt->getBool())
-            config.erase("zaa_enabled");
-    });
-    if (Tab* tab = wxGetApp().get_tab(Preset::TYPE_PRINT)) {
+    for (ModelObject* object : switch_off)
+        for_each_config(*object, [](ModelConfig& config) {
+            if (const ConfigOption* opt = config.option("zaa_enabled"); opt != nullptr && opt->getBool())
+                config.erase("zaa_enabled");
+        });
+    if (Tab* tab = wxGetApp().get_tab(Preset::TYPE_PRINT); tab != nullptr && preset_on) {
         DynamicPrintConfig config = *tab->get_config();
         config.set_key_value("zaa_enabled", new ConfigOptionBool(false));
         tab->load_config(config);

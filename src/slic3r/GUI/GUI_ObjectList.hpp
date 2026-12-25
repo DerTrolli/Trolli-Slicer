@@ -330,6 +330,7 @@ public:
 
     wxPoint             get_mouse_position_in_control() const { return wxGetMousePosition() - this->GetScreenPosition(); }
     int                 get_selected_obj_idx() const;
+    std::vector<ModelObject*> get_selected_objects() const; // also those of selected parts, height ranges and copies
     ModelConfig&        get_item_config(const wxDataViewItem& item) const;
 
     void                changed_object(const int obj_idx = -1) const;

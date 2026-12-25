@@ -710,9 +710,10 @@ public:
         Loaded          // a project or preset came in that may use both
     };
     // Asks the user if there is a conflict. False: do not go on with what was about to happen.
-    bool resolve_z_shift_conflict(ZShiftTrigger why);
-    // Are smoother slopes on in the preset or in any object, part or height range?
-    bool z_shift_in_use() const;
+    // `changed`: the objects it happens to, empty = all. Only objects on the same plate can be in conflict, like in Print::validate().
+    bool resolve_z_shift_conflict(ZShiftTrigger why, const std::vector<ModelObject*>& changed = {});
+    // Do these objects, or others on their plates, print with smoother slopes? Without objects: does anything, or the preset?
+    bool z_shift_in_use(const std::vector<ModelObject*>& objects = {}) const;
     static bool is_mixed_filament_id(int filament_id);
 
     bool is_export_gcode_scheduled() const;

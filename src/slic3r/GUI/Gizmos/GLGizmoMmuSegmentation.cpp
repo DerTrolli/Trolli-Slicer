@@ -324,17 +324,26 @@ bool GLGizmoMmuSegmentation::on_number_key_down(int number)
     return true;
 }
 
+// The object that is painted, or an object on the same plate.
+bool GLGizmoMmuSegmentation::slopes_in_use() const
+{
+    ModelObject* object = m_c->selection_info()->model_object();
+    return wxGetApp().plater()->z_shift_in_use(object != nullptr ? ModelObjectPtrs{object} : ModelObjectPtrs{});
+}
+
 // Trolli Slicer: no painting with a mix while smoother slopes are on. The question may only open after ImGui has
 // finished drawing; the wanted filament waits until then.
 void GLGizmoMmuSegmentation::pick_filament(size_t idx)
 {
     m_wanted_filament_id = 0;
     if (idx < m_display_filament_ids.size() && idx != m_selected_extruder_idx &&
-        Plater::is_mixed_filament_id(int(m_display_filament_ids[idx])) && wxGetApp().plater()->z_shift_in_use()) {
+        Plater::is_mixed_filament_id(int(m_display_filament_ids[idx])) && slopes_in_use()) {
         m_wanted_filament_id = m_display_filament_ids[idx];
-        wxGetApp().CallAfter([]() {
+        ModelObject*          object = m_c->selection_info()->model_object();
+        const ModelObjectPtrs changed = object != nullptr ? ModelObjectPtrs{object} : ModelObjectPtrs{};
+        wxGetApp().CallAfter([changed]() {
             if (Plater* plater = wxGetApp().plater())
-                plater->resolve_z_shift_conflict(Plater::ZShiftTrigger::PaintMix);
+                plater->resolve_z_shift_conflict(Plater::ZShiftTrigger::PaintMix, changed);
         });
         return;
     }
@@ -347,10 +356,10 @@ void GLGizmoMmuSegmentation::check_picked_filament()
         if (auto it = std::find_if(m_display_filament_ids.begin(), m_display_filament_ids.end(), wanted); it != m_display_filament_ids.end())
             m_selected_extruder_idx = size_t(it - m_display_filament_ids.begin());
     };
-    if (m_wanted_filament_id > 0 && !wxGetApp().plater()->z_shift_in_use()) {
+    if (m_wanted_filament_id > 0 && !slopes_in_use()) {
         select([this](unsigned int id) { return id == m_wanted_filament_id; });
         m_wanted_filament_id = 0;
-    } else if (Plater::is_mixed_filament_id(int(selected_filament_id())) && wxGetApp().plater()->z_shift_in_use())
+    } else if (Plater::is_mixed_filament_id(int(selected_filament_id())) && slopes_in_use())
         select([](unsigned int id) { return !Plater::is_mixed_filament_id(int(id)); });
 }
 

@@ -48,6 +48,7 @@ namespace Slic3r {
 
 class ModelConfig;
 class ObjectBase;
+class ModelObject;
 
 namespace GUI {
 
@@ -469,7 +470,8 @@ protected:
     ConfigManipulation m_config_manipulation;
     ConfigManipulation get_config_manipulation();
     // Trolli Slicer: false if the user must not or does not want to combine this new value with what is in use already.
-    bool               z_shift_allows(const std::string& opt_key, const DynamicPrintConfig& config) const;
+    // `changed`: the objects that get the setting, empty = all
+    bool               z_shift_allows(const std::string& opt_key, const DynamicPrintConfig& config, const std::vector<ModelObject*>& changed = {}) const;
     std::map<std::string, int> m_last_filament_ids; // the filament settings of the process preset before a change
     friend class EditGCodeDialog;
 };

@@ -157,6 +157,7 @@ private:
     unsigned int selected_filament_id() const;                      // 0 = none
     void         pick_filament(size_t idx);                         // index into m_display_filament_ids
     void         check_picked_filament();
+    bool         slopes_in_use() const;
     bool         is_gradient_filament(unsigned int filament_id) const;
     void         render_gradient_info(unsigned int filament_id, float wrap_width, float max_tooltip_width);
     void         realign_gradient(unsigned int filament_id); // lock it to "up" as the object stands now
