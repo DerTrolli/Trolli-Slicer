@@ -48,8 +48,8 @@ int main(int argc, char **argv)
         return 2;
     }
     set_logging_level(1);
-    set_data_dir(std::string(argv[2]) + "/no-data-dir");
     fs::create_directories(argv[2]);
+    set_data_dir(argv[2]); // only a name for the program, nothing is read from there
 
     const std::string        library = "OrcaFilamentLibrary"; // first, others inherit from it
     std::vector<std::string> vendors;

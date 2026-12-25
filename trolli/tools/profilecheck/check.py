@@ -70,7 +70,7 @@ class Maker:
         self.presets, self.broken, self.library = {}, [], library
         for f in sorted(glob.glob(f"{glob.escape(root)}/{glob.escape(vendor)}/**/*.json", recursive=True)):
             try:
-                with open(f, encoding="utf-8") as file:
+                with open(f, encoding="utf-8-sig") as file:
                     j = json.load(file)
             except (OSError, ValueError) as e:
                 self.broken.append((os.path.relpath(f, root), str(e)))
