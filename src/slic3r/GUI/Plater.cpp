@@ -100,6 +100,7 @@
 #include "libslic3r/Polygon.hpp"
 #include "libslic3r/Print.hpp"
 #include "libslic3r/PrintConfig.hpp"
+#include "libslic3r/PrinterMixing.hpp"
 #include "libslic3r/ProjectSchemaVersion.hpp"
 #include "libslic3r/SLAPrint.hpp"
 #include "libslic3r/Utils.hpp"
@@ -1284,6 +1285,8 @@ struct Sidebar::priv
     PlaterPresetComboBox *combo_sla_material;
     PlaterPresetComboBox* combo_printer = nullptr;
     Label*                m_text_printer_untested = nullptr; // Trolli Slicer: note under the printer
+    Label*                m_text_color_mix_hint   = nullptr; // Trolli Slicer: what this printer means for mixed colors
+    wxString              m_color_mix_hint;                  // the same text without line breaks
     int                   m_hints_width = 0;                 // width the grey lines of text are wrapped to
     wxBoxSizer *sizer_params;
 
@@ -3601,12 +3604,13 @@ void Sidebar::wrap_hints(bool force)
     if (width <= 0 || (!force && width == p->m_hints_width))
         return;
     p->m_hints_width = width;
-    for (Label* hint : {p->m_text_printer_untested})
+    for (Label* hint : {p->m_text_printer_untested, p->m_text_color_mix_hint})
         if (hint != nullptr) {
             hint->Wrap(width);
             hint->InvalidateBestSize();
         }
     p->m_panel_printer_content->Layout();
+    p->m_panel_filament_content->Layout();
     m_scrolled_sizer->Layout();
 }
 
@@ -3633,6 +3637,7 @@ void Sidebar::update_all_preset_comboboxes(bool reload_printer_view)
         p->m_text_printer_untested->Show(!is_snapmaker_u1);
         wrap_hints(true);
     }
+    update_color_mix_ability();
 
     p->combo_printer->set_show_machine_connecting_button(false);
     p->combo_printer->set_show_connection_button(false);
@@ -4235,9 +4240,8 @@ void Sidebar::on_filaments_change(size_t num_filaments)
         const bool can_add = pb->mixed_filaments.total_filaments(combos_filament().size()) < MAXIMUM_FILAMENT_NUMBER;
         if (p->m_bpButton_add_filament)
             p->m_bpButton_add_filament->Enable(can_add);
-        if (p->m_btn_add_color_mix)
-            p->m_btn_add_color_mix->Enable(can_add);
     }
+    update_color_mix_ability();
 }
 
 
@@ -6593,6 +6597,8 @@ void Sidebar::init_color_mix_panel(wxWindow* parent, wxSizer* sizer)
     p->m_scrolled_color_mix->SetSizer(scrolled_sizer);
 
     sizer->Add(p->m_panel_color_mix_title, 0, wxEXPAND, 0);
+    p->m_text_color_mix_hint = new_sidebar_hint(parent);
+    sizer->Add(p->m_text_color_mix_hint, 0, wxLEFT | wxRIGHT | wxTOP, FromDIP(8));
     sizer->Add(p->m_scrolled_color_mix, 0, wxEXPAND, 0);
 
     // Add button: open dialog to create new mix
@@ -6696,9 +6702,49 @@ void Sidebar::edit_mix(const MixedFilament before)
     m_scrolled_sizer->Layout();
 }
 
+// Trolli Slicer: new mixes only where the printer can change filament without somebody beside it. Existing mixes stay as they
+// are, deleting them would lose paint.
+void Sidebar::update_color_mix_ability()
+{
+    PresetBundle* pb = wxGetApp().preset_bundle;
+    if (!pb || !p->m_btn_add_color_mix || !p->m_text_color_mix_hint) return;
+
+    const Preset&             printer = pb->printers.get_edited_preset();
+    const DynamicPrintConfig& config  = printer.config;
+    MixingAbility             ability = MixingAbility::Tools;
+    if (const auto* nozzles = config.option<ConfigOptionFloats>("nozzle_diameter"); nozzles && printer.printer_technology() == ptFFF)
+        ability = mixing_ability(nozzles->values.size(), config.opt_bool("manual_filament_change"), config.opt_string("change_filament_gcode"),
+                                 config.opt_string("printer_model") + "\n" + printer.name);
+
+    p->m_btn_add_color_mix->Enable(can_mix_colors(ability) &&
+                                   pb->mixed_filaments.total_filaments(p->combos_filament.size()) < MAXIMUM_FILAMENT_NUMBER);
+
+    wxString text;
+    switch (ability) {
+    case MixingAbility::ByHand:
+        text = _L("This printer changes filament by hand. A mix or gradient needs hundreds of changes, so new mixes are switched off."); break;
+    case MixingAbility::No:
+        text = _L("Both heads print the same in this mode, so colors cannot be mixed."); break;
+    case MixingAbility::Changer:
+        text = _L("This printer changes filament in one nozzle. Mixes and gradients take long and use much filament."); break;
+    case MixingAbility::Unknown:
+        text = _L("Only works if this printer has a filament changer."); break;
+    case MixingAbility::Tools: break;
+    }
+    const auto* colors = pb->project_config.option<ConfigOptionStrings>("filament_colour");
+    const bool  show   = !text.empty() && colors && colors->values.size() >= 2; // as the title above it
+    if (show == p->m_text_color_mix_hint->IsShown() && text == p->m_color_mix_hint)
+        return;
+    p->m_color_mix_hint = text;
+    p->m_text_color_mix_hint->SetLabel(text);
+    p->m_text_color_mix_hint->Show(show);
+    wrap_hints(true);
+}
+
 void Sidebar::update_color_mix_panel()
 {
     if (!p->m_panel_color_mix_content) return;
+    update_color_mix_ability();
 
     auto* co = wxGetApp().preset_bundle
                    ? wxGetApp().preset_bundle->project_config.option<ConfigOptionStrings>("filament_colour")
@@ -7081,9 +7127,8 @@ void Sidebar::update_color_mix_panel()
         const bool can_add = preset_bundle->mixed_filaments.total_filaments(num_physical) < MAXIMUM_FILAMENT_NUMBER;
         if (p->m_bpButton_add_filament)
             p->m_bpButton_add_filament->Enable(can_add);
-        if (p->m_btn_add_color_mix)
-            p->m_btn_add_color_mix->Enable(can_add);
     }
+    update_color_mix_ability();
 }
 
 void Sidebar::update_mixed_filament_panel(bool sync_manager)
@@ -8266,9 +8311,8 @@ void Sidebar::on_filaments_delete(size_t filament_id)
         const bool can_add = pb->mixed_filaments.total_filaments(p->combos_filament.size()) < MAXIMUM_FILAMENT_NUMBER;
         if (p->m_bpButton_add_filament)
             p->m_bpButton_add_filament->Enable(can_add);
-        if (p->m_btn_add_color_mix)
-            p->m_btn_add_color_mix->Enable(can_add);
     }
+    update_color_mix_ability();
 }
 
 void Sidebar::edit_filament() {
@@ -24134,6 +24178,9 @@ void Plater::on_config_change(const DynamicPrintConfig &config)
         else if (opt_key == "print_sequence") {
             update_scheduled = true;
             print_sequence_changed = true;
+        }
+        else if (opt_key == "manual_filament_change" || opt_key == "change_filament_gcode") {
+            p->sidebar->update_color_mix_ability();
         }
         else if (opt_key == "printer_model") {
             p->reset_gcode_toolpaths();

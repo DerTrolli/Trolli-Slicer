@@ -1,4 +1,4 @@
-// Trolli Slicer: loading the presets of a maker (support interface speed in percent, include).
+// Trolli Slicer: loading the presets of a maker (support interface speed in percent, include), and which printers can mix colors.
 #include <catch2/catch_test_macros.hpp>
 
 #include <string>
@@ -8,6 +8,7 @@
 #include <boost/nowide/fstream.hpp>
 
 #include "libslic3r/PresetBundle.hpp"
+#include "libslic3r/PrinterMixing.hpp"
 
 using namespace Slic3r;
 namespace fs = boost::filesystem;
@@ -153,4 +154,25 @@ TEST_CASE("A printer whose include is missing is left out", "[VendorProfiles]")
     CHECK(maker.gcode("child of broken", "machine_start_gcode") == "no such printer");
     CHECK(maker.gcode("good", "machine_start_gcode") == "start root");
     CHECK(maker.bundle.has_errors());
+}
+
+TEST_CASE("Which printers can print mixed colors", "[VendorProfiles]")
+{
+    CHECK(mixing_ability(4, false, "", "Snapmaker U1") == MixingAbility::Tools);
+    CHECK(mixing_ability(4, false, "M600", "Snapmaker U1") == MixingAbility::Tools);
+    CHECK(mixing_ability(1, false, "M600", "Creality K1C") == MixingAbility::ByHand);
+    CHECK(mixing_ability(1, false, "; pause\n  m600 ; change\nG1 E1", "") == MixingAbility::ByHand);
+    CHECK(mixing_ability(1, false, "M400\nM600 B10 X115", "") == MixingAbility::ByHand);
+    CHECK(mixing_ability(1, false, "{if layer_num > 0}PAUSE{endif}", "") == MixingAbility::ByHand);
+    CHECK(mixing_ability(1, true, "", "") == MixingAbility::ByHand);
+    CHECK(mixing_ability(1, false, "", "") == MixingAbility::Unknown);
+    CHECK(mixing_ability(1, false, "; M600\n\n;PAUSE", "") == MixingAbility::Unknown);
+    CHECK(mixing_ability(1, false, "M620 S[next_extruder]A\nM106 P1 S0\nM400\nT[next_extruder]", "Bambu Lab X1 Carbon") == MixingAbility::Changer);
+    CHECK(mixing_ability(1, false, "M6000\nM1007 S0", "") == MixingAbility::Changer);
+    CHECK(mixing_ability(2, false, "", "RatRig V-Core 4 IDEX 300 COPY MODE") == MixingAbility::No);
+    CHECK(mixing_ability(2, false, "", "EXO42 IDRE\nEXO42 IDRE Mirror Mode (0.4 nozzle)") == MixingAbility::No);
+    CHECK(can_mix_colors(MixingAbility::Tools));
+    CHECK(can_mix_colors(MixingAbility::Unknown));
+    CHECK_FALSE(can_mix_colors(MixingAbility::ByHand));
+    CHECK_FALSE(can_mix_colors(MixingAbility::No));
 }
