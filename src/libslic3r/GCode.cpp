@@ -5977,11 +5977,7 @@ LayerResult GCode::process_layer(const Print& print,
             if (entities.filament_override != 0)
                 return entities.filament_override;
             const ExtrusionRole role = entities.entities.empty() ? erNone : entities.entities.front()->role();
-            if (role == erSolidInfill && std::abs(region.config().sparse_infill_density.value - 100.) < EPSILON)
-                return unsigned(region.config().sparse_infill_filament.value);
-            if (is_solid_infill(role))
-                return unsigned(region.config().solid_infill_filament.value);
-            return unsigned(region.config().sparse_infill_filament.value);
+            return infill_filament_id_1based(region, role);
         }
         return layer_tools.extruder_override == 0 ? unsigned(region.config().wall_filament.value) : layer_tools.extruder_override;
     };
@@ -6446,6 +6442,7 @@ LayerResult GCode::process_layer(const Print& print,
                             entity_type == ObjectByExtruder::Island::Region::PERIMETERS ||
                             (local_z_infill_enabled && entity_type == ObjectByExtruder::Island::Region::INFILL &&
                              extrusions->filament_override == 0 &&
+                             local_z_infill_follows_wall(region, extrusions->entities.front()->role()) &&
                              (local_z_ctx == nullptr || !local_z_ctx->has_gradient || !local_z_ctx->infill_masks_union_for_base_exclude.empty())));
                         const bool local_z_infill_beside_gradient =
                             entity_type == ObjectByExtruder::Island::Region::INFILL && local_z_ctx != nullptr && local_z_ctx->has_gradient;

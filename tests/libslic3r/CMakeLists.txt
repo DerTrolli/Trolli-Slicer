@@ -29,6 +29,7 @@ add_executable(${_TEST_NAME}_tests
 	test_gradient_field.cpp
 	test_file_uri.cpp
 	test_local_z_order_optimizer.cpp
+	test_local_z_infill_filament.cpp
 	test_placeholder_parser.cpp
 	test_polygon.cpp
 	test_multipoint_length.cpp
