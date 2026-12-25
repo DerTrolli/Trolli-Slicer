@@ -1,0 +1,188 @@
+# Trolli Slicer for Windows: a folder that runs without installation. Runs on branches named windows-*.
+# Without Snapmaker's crash reports (Sentry) and without its connection program.
+name: Windows
+on:
+  push:
+    branches: ['windows-*']
+    paths-ignore: ['**.md']
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: false
+permissions:
+  contents: read
+env:
+  WindowsSdkDir: 'C:\Program Files (x86)\Windows Kits\10\'
+jobs:
+  key:
+    name: Key
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      deps: ${{ steps.k.outputs.deps }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: k
+        run: echo "deps=win-deps-$(git rev-parse HEAD:deps | cut -c1-16)" >> "$GITHUB_OUTPUT"
+
+  deps:
+    needs: key
+    name: Libraries ${{ matrix.part }}
+    runs-on: windows-2022
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: occt
+            targets: dep_OCCT dep_OpenCSG dep_GLFW dep_NLopt dep_Cereal dep_libnoise
+          - part: opencv
+            targets: dep_OpenCV dep_OpenSSL dep_CURL
+          - part: wx
+            targets: dep_wxWidgets
+          - part: boost
+            targets: dep_Boost dep_OpenVDB dep_CGAL
+    steps:
+      - uses: actions/checkout@v5
+      - id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: deps/build/OrcaSlicer_dep
+          key: ${{ needs.key.outputs.deps }}-${{ matrix.part }}
+          lookup-only: true
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: lukka/get-cmake@latest
+        with:
+          cmakeVersion: "~3.28.0"
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: microsoft/setup-msbuild@v2
+      - name: Build
+        if: steps.cache.outputs.cache-hit != 'true'
+        shell: cmd
+        run: |
+          echo processors: %NUMBER_OF_PROCESSORS%
+          where perl cmake
+          mkdir deps\build
+          cd deps\build
+          cmake .. -G "Visual Studio 17 2022" -A x64 -DDESTDIR="%CD%/OrcaSlicer_dep" -DCMAKE_BUILD_TYPE=Release -DDEP_DEBUG=OFF -DORCA_INCLUDE_DEBUG_INFO=OFF -DSLIC3R_SENTRY=OFF || exit /b 1
+          cmake --build . --config Release --target ${{ matrix.targets }} -- -m || exit /b 1
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: deps/build/OrcaSlicer_dep
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+  compile:
+    name: Compile ${{ matrix.part }}
+    needs: [key, deps]
+    if: ${{ !contains(github.event.head_commit.message, '[libraries only]') }}
+    runs-on: windows-2022
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: core
+            targets: libslic3r libslic3r_cgal app_common
+            options: ''
+          - part: gui
+            targets: libslic3r_gui
+            options: '-p:BuildProjectReferences=false'
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+      - uses: ./.github/actions/win-prepare
+        with:
+          key: ${{ needs.key.outputs.deps }}
+      - name: The last build of this half
+        uses: actions/cache/restore@v4
+        with:
+          path: build
+          key: win-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: win-${{ matrix.part }}-
+      - run: python trolli/tools/build/ci_mtimes.py build
+      - name: Configure
+        shell: cmd
+        run: call trolli\tools\build\windows-configure.bat
+      - name: Compile
+        shell: cmd
+        timeout-minutes: 320
+        run: cmake --build build --config Release --target ${{ matrix.targets }} -- -m ${{ matrix.options }} -v:minimal -clp:Summary -flp:logfile=errors-${{ matrix.part }}.txt;errorsonly
+      - name: Errors
+        if: failure()
+        shell: cmd
+        run: type errors-${{ matrix.part }}.txt
+      - name: Keep the compiled files
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: build
+          key: win-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+  package:
+    name: Link, test and pack
+    needs: [key, compile]
+    runs-on: windows-2022
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+      - uses: ./.github/actions/win-prepare
+        with:
+          key: ${{ needs.key.outputs.deps }}
+      - uses: actions/cache/restore@v4
+        with:
+          path: build
+          key: win-gui-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: win-gui-
+          fail-on-cache-miss: true
+      - run: Move-Item build build_gui
+      - uses: actions/cache/restore@v4
+        with:
+          path: build
+          key: win-core-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: win-core-
+          fail-on-cache-miss: true
+      - name: Put the two halves together
+        shell: cmd
+        run: |
+          robocopy build_gui\src\slic3r build\src\slic3r /MIR /COPY:DAT /DCOPY:DAT /NFL /NDL /NJH
+          if %ERRORLEVEL% GEQ 8 exit /b 1
+          rmdir /s /q build_gui
+          python trolli\tools\build\ci_mtimes.py build
+      - name: Link
+        shell: cmd
+        run: |
+          cmake --build build --config Release --target ALL_BUILD -- -m -v:minimal -clp:Summary || exit /b 1
+          call scripts\run_gettext.bat
+          cmake --build build --config Release --target install -- -v:minimal || exit /b 1
+      - name: Pack
+        id: pack
+        shell: pwsh
+        run: |
+          $v = [regex]::Match((Get-Content version.inc -Raw), 'TROLLI_VERSION "(.*?)"').Groups[1].Value
+          $name = "Trolli-Slicer-$v-Windows"
+          Move-Item build\Snapmaker_Orca $name
+          New-Item -ItemType Directory "$name\data_dir" | Out-Null
+          Copy-Item trolli\docs\WINDOWS.txt "$name\READ ME FIRST.txt"
+          (Get-ChildItem $name -Recurse | Measure-Object Length -Sum).Sum / 1MB
+          Get-ChildItem $name | Format-Table Name, Length
+          "name=$name" >> $env:GITHUB_OUTPUT
+          & 'C:\Program Files\7-Zip\7z.exe' a -tzip -mx7 -r "$name.zip" $name | Select-Object -Last 3
+          Get-FileHash "$name.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.pack.outputs.name }}
+          path: ${{ steps.pack.outputs.name }}.zip
+          compression-level: 0
+          retention-days: 5
+      - name: Slice and open the window
+        shell: pwsh
+        run: trolli\tools\build\windows-smoke.ps1 -App "${{ steps.pack.outputs.name }}" -Out smoke
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke
+          path: smoke
+          retention-days: 5
