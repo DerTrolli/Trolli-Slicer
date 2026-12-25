@@ -74,9 +74,9 @@ function Page($script) {
     $ws = [Net.WebSockets.ClientWebSocket]::new(); $no = [Threading.CancellationToken]::None
     $ws.ConnectAsync($t.webSocketDebuggerUrl, $no).Wait()
     $q = @{ id = 1; method = 'Runtime.evaluate'; params = @{ expression = $script; returnByValue = $true } } | ConvertTo-Json -Depth 5 -Compress
-    $ws.SendAsync([Text.Encoding]::UTF8.GetBytes($q), 'Text', $true, $no).Wait()
+    $ws.SendAsync([ArraySegment[byte]]::new([Text.Encoding]::UTF8.GetBytes($q)), [Net.WebSockets.WebSocketMessageType]::Text, $true, $no).Wait()
     $buf = [byte[]]::new(1MB); $text = ''
-    do { $r = $ws.ReceiveAsync($buf, $no).Result; $text += [Text.Encoding]::UTF8.GetString($buf, 0, $r.Count) } until ($r.EndOfMessage)
+    do { $r = $ws.ReceiveAsync([ArraySegment[byte]]::new($buf), $no).Result; $text += [Text.Encoding]::UTF8.GetString($buf, 0, $r.Count) } until ($r.EndOfMessage)
     $ws.Dispose()
     $a = ($text | ConvertFrom-Json).result
     if ($a.exceptionDetails) { return "ERROR $($a.exceptionDetails.exception.description)" }
