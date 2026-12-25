@@ -3,7 +3,7 @@
    check.py [profiles folder] [--all]
 A finding is a reason to look at the preset by hand, not a proof: some printers do the missing step in a macro of their firmware.
 Three lists: findings (exit code 1 if there is one), known points that were left on purpose, and information (--all shows every line of it)."""
-import collections, glob, json, os, re, sys
+import collections, json, os, re, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(HERE, "../../../src/libslic3r")
@@ -68,7 +68,7 @@ class Maker:
     """All presets of one maker; `value` finds a setting like the program does: own keys, included presets, parent."""
     def __init__(self, root, vendor, library=None):
         self.presets, self.broken, self.library = {}, [], library
-        for f in sorted(glob.glob(f"{glob.escape(root)}/{glob.escape(vendor)}/**/*.json", recursive=True)):
+        for f in sorted(os.path.join(d, n) for d, _, names in os.walk(f"{root}/{vendor}") for n in names if n.endswith(".json")):
             try:
                 with open(f, encoding="utf-8-sig") as file:
                     j = json.load(file)
