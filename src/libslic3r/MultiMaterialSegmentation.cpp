@@ -8,6 +8,7 @@
 #include "MutablePolygon.hpp"
 #include "format.hpp"
 
+#include <tuple>
 #include <algorithm>
 #include <utility>
 #include <unordered_set>
@@ -704,16 +705,15 @@ static std::vector<std::vector<PaintedLine>> post_process_painted_lines(const st
     if (painted_lines.empty())
         return {};
 
-    auto comp = [&contours](const PaintedLine &first, const PaintedLine &second) {
-        Point first_start_p = contours[first.contour_idx].segment_start(first.line_idx);
-        return first.contour_idx < second.contour_idx ||
-               (first.contour_idx == second.contour_idx &&
-                (first.line_idx < second.line_idx ||
-                 (first.line_idx == second.line_idx &&
-                  ((first.projected_line.a - first_start_p).cast<double>().squaredNorm() < (second.projected_line.a - first_start_p).cast<double>().squaredNorm() ||
-                   ((first.projected_line.a - first_start_p).cast<double>().squaredNorm() == (second.projected_line.a - first_start_p).cast<double>().squaredNorm() &&
-                    (first.projected_line.b - first.projected_line.a).cast<double>().squaredNorm() < (second.projected_line.b - second.projected_line.a).cast<double>().squaredNorm())))));
+    // Trolli Slicer: the lines come from several threads. The last three keys decide between two colors on the same stretch, which was
+    // a matter of chance before (idea from OrcaSlicer PR 15899, AGPL-3.0).
+    auto key = [&contours](const PaintedLine &l) {
+        const Point start = contours[l.contour_idx].segment_start(l.line_idx);
+        return std::make_tuple(l.contour_idx, l.line_idx, (l.projected_line.a - start).cast<double>().squaredNorm(),
+                               (l.projected_line.b - l.projected_line.a).cast<double>().squaredNorm(), l.color,
+                               l.projected_line.a.x(), l.projected_line.a.y(), l.projected_line.b.x(), l.projected_line.b.y());
     };
+    auto comp = [&key](const PaintedLine &first, const PaintedLine &second) { return key(first) < key(second); };
     std::sort(painted_lines.begin(), painted_lines.end(), comp);
 
     std::vector<std::vector<PaintedLine>> filtered_painted_lines(contours.size());
