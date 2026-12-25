@@ -737,7 +737,39 @@ static bool mm_paint_applies_to_parent_region(const PrintObjectRegions::LayerRan
     return root_model_part != nullptr && root_model_part->is_mm_painted();
 }
 
-PrintRegionConfig region_config_from_model_volume(const PrintRegionConfig &default_or_parent_region_config, const DynamicPrintConfig *layer_range_config, const ModelVolume &volume, size_t num_extruders);
+PrintRegionConfig region_config_from_model_volume(const PrintRegionConfig &default_or_parent_region_config, const DynamicPrintConfig *layer_range_config, const ModelVolume &volume, size_t num_extruders, bool several_filaments);
+
+// Trolli Slicer: does this object print in more than one filament? Asked for color_face_layers only, false if that is not used.
+// The body inside (color_core) does not count, it stays behind its own number of layers.
+static bool has_several_filaments(const ModelObject &object, const PrintRegionConfig &default_region_config,
+                                  const std::vector<unsigned int> &painting_extruders, size_t num_physical, size_t num_total)
+{
+    static const std::string key { "color_face_layers" };
+    if (default_region_config.color_face_layers.value <= 0 && ! object.config.has(key) &&
+        std::none_of(object.volumes.begin(), object.volumes.end(), [](const ModelVolume *volume) { return volume->config.has(key); }) &&
+        std::none_of(object.layer_config_ranges.begin(), object.layer_config_ranges.end(), [](const auto &range) { return range.second.has(key); }))
+        return false;
+
+    std::set<int> filaments(painting_extruders.begin(), painting_extruders.end());
+    const auto add = [&filaments](const PrintRegionConfig &config) {
+        filaments.insert({ config.wall_filament.value, config.solid_infill_filament.value, config.sparse_infill_filament.value });
+    };
+    const auto add_part = [&](const ModelVolume &part, const DynamicPrintConfig *range) {
+        const PrintRegionConfig config = region_config_from_model_volume(default_region_config, range, part, num_total, false);
+        add(config);
+        for (const ModelVolume *modifier : object.volumes)
+            if (modifier->is_modifier())
+                add(region_config_from_model_volume(config, nullptr, *modifier, num_total, false));
+    };
+    for (const ModelVolume *part : object.volumes)
+        if (part->is_model_part()) {
+            add_part(*part, nullptr);
+            for (const auto &range : object.layer_config_ranges)
+                add_part(*part, &range.second.get());
+        }
+    // The numbers after the physical filaments are mixtures and gradients.
+    return filaments.size() > 1 || (! filaments.empty() && *filaments.rbegin() > int(num_physical));
+}
 
 void print_region_ref_inc(PrintRegion &r) { ++ r.m_ref_cnt; }
 void print_region_ref_reset(PrintRegion &r) { r.m_ref_cnt = 0; }
@@ -757,6 +789,7 @@ bool verify_update_print_object_regions(
     ModelVolumePtrs                     model_volumes,
     const PrintRegionConfig            &default_region_config,
     size_t                              num_extruders,
+    bool                                several_filaments,
     PrintObjectRegions                 &print_object_regions,
     const std::function<void(const PrintRegionConfig&, const PrintRegionConfig&, const t_config_option_keys&)> &callback_invalidate)
 {
@@ -803,7 +836,7 @@ bool verify_update_print_object_regions(
                             } else if (PrintObjectRegions::BoundingBox parent_bbox = find_modifier_volume_extents(layer_range, parent_region_id); parent_bbox.intersects(*bbox))
                                 // Such parent region does not exist. If it is needed, then we need to reslice.
                                 // Only create new region for a modifier, which actually modifies config of it's parent.
-                                if (PrintRegionConfig config = region_config_from_model_volume(parent_region.region->config(), nullptr, **it_model_volume, num_extruders);
+                                if (PrintRegionConfig config = region_config_from_model_volume(parent_region.region->config(), nullptr, **it_model_volume, num_extruders, several_filaments);
                                     config != parent_region.region->config())
                                     // This modifier newly overrides a region, which it did not before. We need to reslice.
                                     return false;
@@ -811,8 +844,8 @@ bool verify_update_print_object_regions(
                     }
                 }
                 PrintRegionConfig cfg = region.parent == -1 ?
-                    region_config_from_model_volume(default_region_config, layer_range.config, **it_model_volume, num_extruders) :
-                    region_config_from_model_volume(layer_range.volume_regions[region.parent].region->config(), nullptr, **it_model_volume, num_extruders);
+                    region_config_from_model_volume(default_region_config, layer_range.config, **it_model_volume, num_extruders, several_filaments) :
+                    region_config_from_model_volume(layer_range.volume_regions[region.parent].region->config(), nullptr, **it_model_volume, num_extruders, several_filaments);
                 if (cfg != region.region->config()) {
                     // Region configuration changed.
                     if (print_region_ref_cnt(*region.region) == 0) {
@@ -1006,6 +1039,7 @@ static PrintObjectRegions* generate_print_object_regions(
     const PrintRegionConfig                     &default_region_config,
     const Transform3d                           &trafo,
     size_t                                       num_extruders,
+    bool                                         several_filaments,
     const float                                  xy_contour_compensation,
     const std::vector<unsigned int>             &painting_extruders,
     const bool                                   has_painted_fuzzy_skin)
@@ -1066,7 +1100,7 @@ static PrintObjectRegions* generate_print_object_regions(
                         // Add a model volume, assign an existing region or generate a new one.
                         layer_range.volume_regions.push_back({
                             &volume, -1,
-                            get_create_region(region_config_from_model_volume(default_region_config, layer_range.config, volume, num_extruders)),
+                            get_create_region(region_config_from_model_volume(default_region_config, layer_range.config, volume, num_extruders, several_filaments)),
                             bbox
                         });
                     } else if (volume.is_negative_volume()) {
@@ -1083,7 +1117,7 @@ static PrintObjectRegions* generate_print_object_regions(
                             if (parent_volume.is_model_part() || parent_volume.is_modifier())
                                 if (PrintObjectRegions::BoundingBox parent_bbox = find_modifier_volume_extents(layer_range, parent_region_id); parent_bbox.intersects(*bbox)) {
                                     // Only create new region for a modifier, which actually modifies config of it's parent.
-                                    if (PrintRegionConfig config = region_config_from_model_volume(parent_region.region->config(), nullptr, volume, num_extruders);
+                                    if (PrintRegionConfig config = region_config_from_model_volume(parent_region.region->config(), nullptr, volume, num_extruders, several_filaments);
                                         config != parent_region.region->config()) {
                                         added = true;
                                         layer_range.volume_regions.push_back({ &volume, parent_region_id, get_create_region(std::move(config)), bbox });
@@ -2015,6 +2049,7 @@ Print::ApplyStatus Print::apply(const Model &model, DynamicPrintConfig new_full_
                 }
             }
         }
+        const bool several_filaments = has_several_filaments(model_object, m_default_region_config, painting_extruders, num_extruders, num_total_filaments);
         if (model_object_status.print_object_regions_status == ModelObjectStatus::PrintObjectRegionsStatus::Valid) {
             // Verify that the trafo for regions & volume bounding boxes thus for regions is still applicable.
             auto invalidate = [it_print_object, it_print_object_end, update_apply_status]() {
@@ -2041,6 +2076,7 @@ Print::ApplyStatus Print::apply(const Model &model, DynamicPrintConfig new_full_
                     print_object.model_object()->volumes,
                     m_default_region_config,
                     num_total_filaments,
+                    several_filaments,
                     *print_object_regions,
                     [it_print_object, it_print_object_end, &update_apply_status](const PrintRegionConfig &old_config, const PrintRegionConfig &new_config, const t_config_option_keys &diff_keys) {
                         for (auto it = it_print_object; it != it_print_object_end; ++it)
@@ -2066,6 +2102,7 @@ Print::ApplyStatus Print::apply(const Model &model, DynamicPrintConfig new_full_
                 m_default_region_config,
                 model_object_status.print_instances.front().trafo,
                 num_total_filaments ,
+                several_filaments,
                 print_object.is_mm_painted() ? 0.f : float(print_object.config().xy_contour_compensation.value),
                 painting_extruders,
                 print_object.is_fuzzy_skin_painted());

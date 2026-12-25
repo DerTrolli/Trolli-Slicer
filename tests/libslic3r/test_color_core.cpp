@@ -11,6 +11,7 @@
 #include "libslic3r/TriangleSelector.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <vector>
 
@@ -134,6 +135,72 @@ TEST_CASE("Faces keep their color straight down for color_face_layers", "[ColorC
     REQUIRE(yellow[2].size() == off.size());
     for (size_t i = 0; i < off.size(); ++i)
         CHECK(std::abs(yellow[2][i] - off[i]) < 0.01);
+}
+
+TEST_CASE("color_face_layers leaves objects in one filament alone", "[ColorCore][ColorFace]")
+{
+    Model        model;
+    ModelObject *plain = model.add_object(), *other = model.add_object();
+    ModelVolume *plain_part = plain->add_volume(make_cube(10., 10., 6.));
+    ModelVolume *low = other->add_volume(make_cube(10., 10., 3.)), *high = other->add_volume(make_cube(10., 10., 3.));
+    high->translate(0., 0., 3.);
+    for (ModelObject *object : {plain, other})
+        object->add_instance();
+    other->instances.front()->set_offset(Vec3d(30., 0., 0.));
+
+    DynamicPrintConfig config = two_filaments();
+    config.set("color_face_layers", 8);
+    Print print;
+    print.set_status_silent();
+    // the largest numbers of top layers, bottom layers and paint layers
+    const auto layers_of = [&](const ModelObject *object) {
+        print.apply(model, config);
+        std::array<int, 4> out{};
+        for (const PrintObject *print_object : print.objects())
+            if (print_object->model_object()->id() == object->id())
+                for (const PrintRegion &region : print_object->all_regions()) {
+                    const PrintRegionConfig &c = region.config();
+                    out = {std::max(out[0], c.top_shell_layers.value), std::max(out[1], c.bottom_shell_layers.value),
+                           std::max(out[2], c.top_color_penetration_layers.value), std::max(out[3], c.bottom_color_penetration_layers.value)};
+                }
+        return out;
+    };
+    const std::array<int, 4> normal{5, 3, 5, 3}, raised{8, 8, 8, 8};
+    CHECK(layers_of(plain) == normal);
+    CHECK(layers_of(other) == normal);
+    // the filament is the same for all parts, wherever it is set
+    plain->config.set("extruder", 1);
+    plain_part->config.set("extruder", 2);
+    other->config.set("extruder", 2);
+    CHECK(layers_of(plain) == normal);
+    CHECK(layers_of(other) == normal);
+    // a part in another filament, and back
+    high->config.set("extruder", 1);
+    CHECK(layers_of(other) == raised);
+    CHECK(layers_of(plain) == normal);
+    high->config.set("extruder", 2);
+    CHECK(layers_of(other) == normal);
+    // the body inside does not count
+    plain->config.set("color_core", true);
+    plain->config.set("color_core_filament", 1);
+    CHECK(layers_of(plain) == normal);
+    plain->config.set("color_core", false);
+    // a height range in another filament
+    plain->layer_config_ranges[{2., 4.}].set("layer_height", 0.2);
+    plain->layer_config_ranges[{2., 4.}].set("extruder", 1);
+    CHECK(layers_of(plain) == raised);
+    plain->layer_config_ranges.clear();
+    CHECK(layers_of(plain) == normal);
+    // paint, set for this object only
+    config.set("color_face_layers", 0);
+    plain->config.set("color_face_layers", 8);
+    TriangleSelector selector(plain_part->mesh());
+    selector.set_facet(0, EnforcerBlockerType(1));
+    plain_part->mmu_segmentation_facets.set(selector);
+    CHECK(layers_of(plain) == raised);
+    CHECK(layers_of(other) == normal);
+    plain_part->mmu_segmentation_facets.reset();
+    CHECK(layers_of(plain) == normal);
 }
 
 TEST_CASE("The body stays behind the walls and everything around it is solid", "[ColorCore]")
