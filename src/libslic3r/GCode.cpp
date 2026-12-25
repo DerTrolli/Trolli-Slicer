@@ -7407,10 +7407,13 @@ LayerResult GCode::process_layer(const Print& print,
             // Disable vase mode for layers that has toolchange
             result.spiral_vase_enable = false;
         }
+        const bool at_the_tower = !gcode_toolchange.empty();
         gcode += std::move(gcode_toolchange);
 
         // let analyzer tag generator aware of a role type change
-        if (layer_tools.has_wipe_tower && m_wipe_tower)
+        // Trolli Slicer: after Local-Z passes this part can start without a visit to the tower. Then keep the role, or the
+        // retraction after an outer wall is lost.
+        if (layer_tools.has_wipe_tower && m_wipe_tower && (at_the_tower || local_z_pass_refs.empty()))
             m_last_processor_extrusion_role = erWipeTower;
 
         emit_brims(extruder_id);
