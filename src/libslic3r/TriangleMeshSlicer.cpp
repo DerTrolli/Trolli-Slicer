@@ -11,6 +11,7 @@
 #include <cmath>
 #include <deque>
 #include <queue>
+#include <tuple>
 #include <mutex>
 #include <utility>
 
@@ -507,6 +508,20 @@ void slice_facet_at_zs(
     }
 }
 
+// Trolli Slicer: several threads collect the lines of a layer, so their order was a matter of chance, and with it the order of
+// the islands and the start points of the loops. In a fixed order the same model gives the same G-code every time.
+// From OrcaSlicer PR 15563 (8e064659ad) and 15899 (390b7d8e6d), AGPL-3.0.
+static void sort_intersection_lines(std::vector<IntersectionLines> &lines)
+{
+    tbb::parallel_for(tbb::blocked_range<size_t>(0, lines.size()), [&lines](const tbb::blocked_range<size_t> &range) {
+        for (size_t i = range.begin(); i < range.end(); ++ i)
+            std::sort(lines[i].begin(), lines[i].end(), [](const IntersectionLine &l, const IntersectionLine &r) {
+                return std::make_tuple(l.edge_a_id, l.edge_b_id, l.a_id, l.b_id, l.a.x(), l.a.y(), l.b.x(), l.b.y(), l.edge_type, l.flags) <
+                       std::make_tuple(r.edge_a_id, r.edge_b_id, r.a_id, r.b_id, r.a.x(), r.a.y(), r.b.x(), r.b.y(), r.edge_type, r.flags);
+            });
+    });
+}
+
 template<typename TransformVertex, typename ThrowOnCancel>
 static inline std::vector<IntersectionLines> slice_make_lines(
     const std::vector<stl_vertex>                   &vertices,
@@ -528,6 +543,7 @@ static inline std::vector<IntersectionLines> slice_make_lines(
             }
         }
     );
+    sort_intersection_lines(lines);
     return lines;
 }
 
@@ -971,6 +987,10 @@ inline std::pair<SlabLines, SlabLines> slice_slabs_make_lines(
             }
         }
     );
+    for (SlabLines *slab_lines : { &lines_top, &lines_bottom }) {
+        sort_intersection_lines(slab_lines->at_slice);
+        sort_intersection_lines(slab_lines->between_slices);
+    }
     return out;
 }
 
