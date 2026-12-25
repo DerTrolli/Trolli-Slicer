@@ -14,6 +14,7 @@
 #include "GCode/LocalZLoopPieces.hpp"
 #include "WallBridges.hpp"
 #include "GCode/PrintExtents.hpp"
+#include "GCode/SurfaceContour.hpp"
 #include "GCode/Thumbnails.hpp"
 #include "GCode/WipeTower.hpp"
 #include "GCode/WipeTower2.hpp"
@@ -4609,6 +4610,164 @@ private:
     std::vector<const MixedGradient::PassSurface*> m_surfaces; // of all regions, each one once
 };
 
+// Trolli Slicer: smoother slopes, see GCode/SurfaceContour.hpp. Walls and top surfaces of one layer follow the model.
+struct GCode::SurfaceContour final : GCode::PathHeights
+{
+    static constexpr double SAMPLE_LENGTH   = 0.1;   // mm
+    static constexpr double MERGE_TOLERANCE = 0.002; // mm
+    static constexpr double OPENING         = 0.2;   // mm, radius of the opening of the nozzle
+
+    // `layer_top`: top of the layer in the coordinates of the slices, without raft. `nominal_z`: nozzle Z at that top.
+    SurfaceContour(const ModelSurface& surface, const ContouredLayer& contoured, const Layer& layer, const PrintRegionConfig& config, double nominal_z)
+        : m_surface(surface)
+        , m_exposed(contoured.exposed)
+        , m_printed(*contoured.printed)
+        , m_slice_z(layer.slice_z)
+        , m_layer_top(layer.print_z - layer.object()->slicing_parameters().object_print_z_min)
+        , m_nominal_z(nominal_z)
+    {
+        m_limits.height     = layer.height;
+        m_limits.min_z      = std::min(config.zaa_min_z.value, 0.5 * layer.height);
+        m_limits.wall_angle = config.zaa_minimize_perimeter_height.value;
+    }
+
+    bool   lower() const override { return true; }
+    bool   has_surface() const override { return true; }
+    double clear_z() const override { return m_nominal_z; }
+    double hop_z(const Point& a, const Point& b) const override
+    {
+        const Vec2d  from = unscale(a), along = unscale(b) - from;
+        const size_t count   = this->sample_count(along);
+        double       highest = m_limits.min_z - m_limits.height;
+        for (size_t i = 0; i <= count && highest < 0.; ++i) {
+            const Vec2d p   = from + double(i) / double(count) * along;
+            const auto  hit = m_surface.top_above(p.x(), p.y(), m_slice_z);
+            highest = hit ? this->highest_around(p, std::max(highest, hit->z - m_layer_top)) : 0.;
+        }
+        return m_nominal_z + std::min(0., highest);
+    }
+    double nozzle_z(const Point& point) const override { return m_nominal_z + this->offset(unscale(point)); }
+    double start_flow(const Point& point) const override { return this->flow_height(this->offset(unscale(point))); }
+
+    void begin_path(const ExtrusionPath& path) const override
+    {
+        m_role        = path.role();
+        m_width       = path.width;
+        m_path_height = path.height;
+        if (!path.polyline.empty() && path.first_point() != m_last_point)
+            m_printed.settle();
+    }
+    void end_path(const ExtrusionPath& path, bool flat) const override
+    {
+        if (path.is_force_no_extrusion() || m_role == erIroning)
+            return; // no plastic, or a film that does not stand in the way
+        m_last_point = path.last_point();
+        for (size_t i = 1; i < path.polyline.points.size(); ++i) {
+            const Vec2d  from = unscale(path.polyline.points[i - 1]), along = unscale(path.polyline.points[i]) - from;
+            const size_t count = this->sample_count(along);
+            if (!flat)
+                this->sample(path.polyline.points[i - 1], path.polyline.points[i]);
+            for (size_t j = 0; j <= count; ++j)
+                if (const Vec2d p = from + double(j) / double(count) * along; this->is_exposed(p, 0.5)) // all lines that reach a contoured one
+                    m_printed.add(p, flat ? 0. : m_samples[j], std::max(0.1, 0.5 * path.width - 0.05));
+        }
+    }
+
+    bool affects(const ExtrusionPath& path) const override
+    {
+        if (!is_contoured_role(path.role()) || path.is_force_no_extrusion())
+            return false;
+        for (size_t i = 1; i < path.polyline.points.size(); ++i) {
+            this->sample(path.polyline.points[i - 1], path.polyline.points[i]);
+            if (std::any_of(m_samples.begin(), m_samples.end(), [](double d) { return std::abs(d) > MERGE_TOLERANCE; }))
+                return true;
+        }
+        return false;
+    }
+
+    void subdivide(const Point& a, const Point& b, std::vector<Piece>& pieces) const override
+    {
+        this->sample(a, b);
+        merge_contour_heights(m_samples, MERGE_TOLERANCE, m_ends);
+        pieces.clear();
+        double from = m_samples.front();
+        for (const auto& [index, d] : m_ends) {
+            Piece piece;
+            piece.t           = index + 1 == m_samples.size() ? 1. : double(index) / double(m_samples.size() - 1);
+            piece.z           = m_nominal_z + d;
+            piece.flow_height = this->flow_height(0.5 * (from + d));
+            pieces.emplace_back(piece);
+            from = d;
+        }
+    }
+
+private:
+    static size_t sample_count(const Vec2d& along) { return std::max<size_t>(1, size_t(std::ceil(along.norm() / SAMPLE_LENGTH))); }
+    // On other surfaces nothing is found near the top of the layer; this only saves time.
+    bool is_exposed(const Vec2d& p, double around = 0.05) const
+    {
+        const Point   point  = Point::new_scale(p.x(), p.y());
+        const coord_t margin = scale_(0.5 * m_width + around);
+        return std::any_of(m_exposed.begin(), m_exposed.end(), [&point, margin](const BoundingBox& bbox) {
+            return point.x() >= bbox.min.x() - margin && point.x() <= bbox.max.x() + margin && point.y() >= bbox.min.y() - margin &&
+                   point.y() <= bbox.max.y() + margin;
+        });
+    }
+    double offset(const Vec2d& p) const
+    {
+        if (!is_contoured_role(m_role) || !this->is_exposed(p))
+            return 0.;
+        const std::optional<ModelSurface::Hit> hit = m_surface.top_above(p.x(), p.y(), m_slice_z);
+        if (!hit)
+            return 0.;
+        double d = surface_contour_offset(m_limits, m_role, m_width, hit->z - m_layer_top, hit->slope);
+        // At the foot of a step the opening of the nozzle would reach into the higher line on the step: stay as high as that one.
+        // On every slope for gap infill, whose neighbors are very close, and for ironing, which runs over finished lines.
+        const bool close = m_role == erGapFill || m_role == erIroning;
+        d = this->highest_around(p, d, close ? nullptr : &*hit);
+        // Never into a line that is there already.
+        return d < 0. ? m_printed.at(p, d, m_role == erIroning ? OPENING : 0.1) : d;
+    }
+    // `d`, or the height of the surface within the opening of the nozzle if that is higher, up to the top of the layer.
+    // `step_from`: look at steps only, not at the slope itself.
+    double highest_around(const Vec2d& p, double d, const ModelSurface::Hit* step_from = nullptr) const
+    {
+        for (int i = 0; i < 8 && d < -0.01; ++i) {
+            const Vec2d next  = p + OPENING * Vec2d(std::cos(i * M_PI / 4.), std::sin(i * M_PI / 4.));
+            const auto  other = m_surface.top_above(next.x(), next.y(), m_slice_z);
+            if (other && (step_from == nullptr || other->z - step_from->z > OPENING * std::tan(std::max(step_from->slope, other->slope)) + 0.03))
+                d = std::max(d, std::min(0., other->z - m_layer_top));
+        }
+        return d;
+    }
+    // Ironing presses, it does not fill.
+    double flow_height(double d) const { return m_role == erIroning ? m_path_height : m_path_height + d; }
+    // Heights from a to b, both included.
+    void sample(const Point& a, const Point& b) const
+    {
+        const Vec2d  from = unscale(a), along = unscale(b) - from;
+        const size_t count = this->sample_count(along);
+        m_samples.clear();
+        for (size_t i = 0; i <= count; ++i)
+            m_samples.emplace_back(this->offset(from + double(i) / double(count) * along));
+    }
+
+    const ModelSurface&             m_surface;
+    const std::vector<BoundingBox>& m_exposed;
+    PrintedHeights&                 m_printed;
+    double                          m_slice_z;
+    double                          m_layer_top;
+    double                          m_nominal_z;
+    SurfaceContourLimits            m_limits;
+    // of the path that is being printed
+    mutable ExtrusionRole           m_role        = erNone;
+    mutable double                  m_width       = 0.;
+    mutable double                  m_path_height = 0.;
+    mutable Point                   m_last_point{std::numeric_limits<coord_t>::max(), 0};
+    mutable std::vector<double>                    m_samples;
+    mutable std::vector<std::pair<size_t, double>> m_ends;
+};
+
 // Trolli Slicer: the boxes around the areas of an include mask. A path outside of all of them has nothing in the mask and needs
 // no clipping. The idea is from OrcaSlicer-FullSpectrum 50c0d4f66, AGPL-3.0. Only min and max count here: BoundingBox::defined is
 // false for a box without width, like the one of a line parallel to an axis.
@@ -8477,6 +8636,53 @@ void GCode::apply_region_config(const PrintRegionConfig& region_config)
     }
 }
 
+std::unique_ptr<const GCode::PathHeights> GCode::begin_surface_contour(const PrintRegionConfig& region_config)
+{
+    // The first layer stays flat. Local-Z passes set their own heights, Print::validate() keeps the two apart.
+    if (!region_config.zaa_enabled.value || m_local_z_gradient != nullptr || m_spiral_vase || m_layer == nullptr || m_layer->lower_layer == nullptr ||
+        dynamic_cast<const SupportLayer*>(m_layer) != nullptr)
+        return nullptr;
+    if (std::abs(m_contoured_z - m_layer->print_z) > EPSILON) {
+        m_contoured_z = m_layer->print_z;
+        m_contoured_layers.clear();
+    }
+    ContouredLayer& contoured = m_contoured_layers[{m_layer, m_origin.x(), m_origin.y()}];
+    if (!contoured.printed) {
+        contoured.printed = std::make_shared<PrintedHeights>();
+        // Slopes that are too steep for any line to follow leave slivers only.
+        for (const ExPolygon& area : opening_ex(m_layer->upper_layer == nullptr ? m_layer->lslices : diff_ex(m_layer->lslices, m_layer->upper_layer->lslices),
+                                                float(scale_(0.02))))
+            contoured.exposed.emplace_back(get_extents(area));
+    }
+    contoured.printed->settle();
+    if (contoured.exposed.empty())
+        return nullptr;
+    const PrintObject& object = *m_layer->object();
+    auto&              surface = m_model_surfaces[&object];
+    if (!surface) {
+        // the same coordinates as in the slices
+        std::vector<indexed_triangle_set> parts;
+        for (const ModelVolume* volume : object.model_object()->volumes)
+            if (volume->is_model_part()) {
+                parts.emplace_back(volume->mesh().its);
+                its_transform(parts.back(), object.trafo_centered() * volume->get_matrix(), true);
+            }
+        surface = std::make_shared<const ModelSurface>(std::move(parts));
+    }
+    auto contour       = std::make_unique<const SurfaceContour>(*surface, contoured, *m_layer, region_config, m_nominal_z);
+    m_local_z_gradient = contour.get();
+    return contour;
+}
+
+void GCode::end_surface_contour(GCodeString& gcode)
+{
+    m_local_z_gradient = nullptr;
+    if (std::abs(m_writer.get_position().z() - m_nominal_z) > EPSILON && !m_need_change_layer_lift_z && m_last_pos_defined) {
+        gcode += this->retract(false, false, LiftType::NormalLift);
+        m_writer.travel_to_z(gcode, m_nominal_z, "back to the top of the layer");
+    }
+}
+
 // Trolli Slicer: does the nozzle leave this wall from a visible outer wall?
 // From OrcaSlicer PR 16982 (is_outer_wall), https://github.com/OrcaSlicer/OrcaSlicer/pull/16982, AGPL-3.0.
 static bool ends_on_outer_wall(const ExtrusionEntity& wall)
@@ -8518,6 +8724,8 @@ void GCode::extrude_perimeters(GCodeString &gcode,
             if (!should_print)
                 continue;
 
+            const auto contour = this->begin_surface_contour(region_config);
+            ScopeGuard reset_contour([this, &contour]() { if (contour) m_local_z_gradient = nullptr; });
             for (const ExtrusionEntity* ee : region.perimeters) {
                 const size_t size_before = gcode.size();
                 this->extrude_entity(gcode, *ee, "perimeter", -1., region.perimeters);
@@ -8525,6 +8733,8 @@ void GCode::extrude_perimeters(GCodeString &gcode,
                 if (gcode.size() != size_before)
                     m_retract_after_last_path = m_config.retract_after_outer_wall.value && !m_config.spiral_mode.value && ends_on_outer_wall(*ee);
             }
+            if (contour)
+                this->end_surface_contour(gcode);
         }
 }
 
@@ -8549,6 +8759,8 @@ void GCode::extrude_infill(GCodeString &gcode, const Print& print, const std::ve
                 ExtrusionRole last_face   = erNone;
                 ScopeGuard    face_guard([this]() { m_face_travel = 0.; });
                 chain_and_reorder_extrusion_entities(extrusions, &m_last_pos);
+                const auto contour = this->begin_surface_contour(region_config);
+                ScopeGuard reset_contour([this, &contour]() { if (contour) m_local_z_gradient = nullptr; });
                 for (const ExtrusionEntity* fill : extrusions) {
                     auto* eec = dynamic_cast<const ExtrusionEntityCollection*>(fill);
                     if (eec) {
@@ -8566,6 +8778,8 @@ void GCode::extrude_infill(GCodeString &gcode, const Print& print, const std::ve
                         this->extrude_entity(gcode, *fill, extrusion_name);
                     }
                 }
+                if (contour)
+                    this->end_surface_contour(gcode);
             }
         }
 }

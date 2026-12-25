@@ -46,6 +46,8 @@ class GCode;
 namespace { struct Item; }
 struct PrintInstance;
 class ConstPrintObjectPtrsAdaptor;
+class ModelSurface;
+class PrintedHeights;
 
 class OozePrevention {
 public:
@@ -731,8 +733,20 @@ private:
     // follow the gradient.
     struct PathHeights;
     struct LocalZGradient;
+    struct SurfaceContour;
     const PathHeights* m_local_z_gradient = nullptr;
     double             path_heights_flow_ratio(const ExtrusionPath& path) const;
+    // Smoother slopes: follow the model on the walls or infill of m_layer, until end_surface_contour(). Null if there is nothing to follow.
+    std::unique_ptr<const PathHeights> begin_surface_contour(const PrintRegionConfig& region_config);
+    void                               end_surface_contour(GCodeString& gcode);
+    std::map<const PrintObject*, std::shared_ptr<const ModelSurface>> m_model_surfaces; // made when needed
+    struct ContouredLayer
+    {
+        std::vector<BoundingBox>        exposed; // no layer above them
+        std::shared_ptr<PrintedHeights> printed;
+    };
+    std::map<std::tuple<const Layer*, double, double>, ContouredLayer> m_contoured_layers; // of every copy of an object, at m_contoured_z
+    double                                                             m_contoured_z = -1.;
     // Highest nozzle Z along the end of the last gradient path, where the nozzle wipes back over it.
     double m_gradient_wipe_z = std::numeric_limits<double>::lowest();
     int m_start_gcode_filament = -1;
