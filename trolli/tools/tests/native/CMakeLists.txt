@@ -6,6 +6,7 @@ find_package(libnoise REQUIRED)
 
 add_executable(trolli_gradient_tests
     main.cpp
+    ${CMAKE_SOURCE_DIR}/tests/libslic3r/test_aabb_first_hit.cpp
     ${CMAKE_SOURCE_DIR}/tests/libslic3r/test_gradient_bake.cpp
     ${CMAKE_SOURCE_DIR}/tests/libslic3r/test_filament_renumber_log.cpp
     ${CMAKE_SOURCE_DIR}/tests/libslic3r/test_mixed_gradient.cpp
