@@ -22,6 +22,14 @@ ExPolygon with_hole(ExPolygon outside, const ExPolygon &hole)
     return outside;
 }
 
+Polygon circle(double r, int corners)
+{
+    Polygon out;
+    for (int i = 0; i < corners; ++i)
+        out.points.emplace_back(Point::new_scale(r * std::cos(2. * M_PI * i / corners), r * std::sin(2. * M_PI * i / corners)));
+    return out;
+}
+
 bool covers(const ExPolygons &area, double x, double y)
 {
     const Point point = Point::new_scale(x, y);
@@ -130,6 +138,77 @@ TEST_CASE("Wall bridges: thin walls", "[WallBridges]")
         REQUIRE(found.size() == 1);
         REQUIRE(covers(found, 13., 0.5 * y));
         REQUIRE(covers(found, 6., 0.5 * y));
+    }
+}
+
+TEST_CASE("Wall bridges: a steep overhang is none", "[WallBridges]")
+{
+    // A ledge along a flank: the inner wall still rests on the layer below, or it hangs beside it like the outer one.
+    for (double ledge : {0.65, 0.7, 0.8, 1., 1.05, 1.1, 1.5}) {
+        REQUIRE(WallBridges::find({box(0, 0, 40, 20)}, {box(0, ledge, 40, 20)}, WALLS).empty());
+        REQUIRE(WallBridges::find({box(0, 0, 40, 20)}, {box(0, ledge, 40, 20 - ledge)}, WALLS).empty());
+    }
+    // the same between two walls: the line hangs from one to the other, but only if the wall beside it is in the air as well
+    const ExPolygon niche(Polygon(Points{Point::new_scale(0, 0), Point::new_scale(8, 0), Point::new_scale(8, 5), Point::new_scale(28, 5),
+                                         Point::new_scale(28, 0), Point::new_scale(36, 0), Point::new_scale(36, 12), Point::new_scale(0, 12)}));
+    for (const auto &[ledge, bridge] : {std::make_pair(0.7, false), std::make_pair(1.5, true)}) {
+        const ExPolygons filled = union_ex(ExPolygons{niche, box(7, 5. - ledge, 29, 6)});
+        REQUIRE(covers(WallBridges::find(filled, {niche}, WALLS), 18., 5. - ledge + 0.21) == bridge);
+    }
+    // a ledge along a round wall inside, on half of it
+    Points around, back;
+    for (int i = 0; i <= 90; ++i) {
+        const double a = M_PI * i / 90.;
+        around.emplace_back(Point::new_scale(15. * std::cos(a), 15. * std::sin(a)));
+        back.emplace_back(Point::new_scale(14. * std::cos(M_PI - a), 14. * std::sin(M_PI - a)));
+    }
+    const ExPolygon block = with_hole(box(-25, -25, 25, 25), ExPolygon(circle(15., 180)));
+    Points ledge = around;
+    append(ledge, back);
+    const ExPolygons with_ledge = union_ex(ExPolygons{block}, offset_ex(ExPolygon(Polygon(ledge)), float(scale_(0.01))));
+    REQUIRE(WallBridges::find(with_ledge, {block}, WALLS).empty());
+}
+
+TEST_CASE("Wall bridges: curved ones", "[WallBridges]")
+{
+    // a disc on two posts: the inner wall lands on them, the outer one hangs beside it all around
+    const ExPolygons disc{ExPolygon(circle(12., 72))};
+    ExPolygons       found = WallBridges::find(disc, {box(-11, -3, -7, 3), box(7, -3, 11, 3)}, WALLS);
+    for (int i = 0; i < 36; ++i)
+        for (double r : {11.38, 11.79}) {
+            const double a = 2. * M_PI * i / 36.;
+            if (std::abs(std::sin(a)) > 0.3 || r > 11.5)
+                REQUIRE(covers(found, r * std::cos(a), r * std::sin(a)));
+        }
+    // on three legs that the outer wall touches here and there: no end over the air
+    ExPolygons legs;
+    for (double a : {M_PI / 2., M_PI * 7. / 6., M_PI * 11. / 6.})
+        legs.emplace_back(box(9. * std::cos(a) - 2., 9. * std::sin(a) - 2., 9. * std::cos(a) + 2., 9. * std::sin(a) + 2.));
+    found = WallBridges::find(disc, legs, WALLS);
+    for (int i = 0; i < 72; ++i)
+        REQUIRE(covers(found, 11.79 * std::cos(2. * M_PI * (i + 0.5) / 72.), 11.79 * std::sin(2. * M_PI * (i + 0.5) / 72.)));
+    // on one post at its edge it is a cantilever
+    REQUIRE(WallBridges::find(disc, {box(7, -5, 13, 5)}, WALLS).empty());
+}
+
+TEST_CASE("Wall bridges: short ground beside a bridge", "[WallBridges]")
+{
+    using WallBridges::Air;
+    // a bridge at 20 to 30 mm of a loop of 100 mm, then ground, then a line in the air that is none
+    const auto grips = [](double ground) {
+        return WallBridges::with_grip({{{scale_(20.), scale_(30.)}, Air::Bridge}, {{scale_(30. + ground), scale_(60.)}, Air::Open}}, scale_(100.));
+    };
+    for (const auto &[ground, grip] : {std::make_pair(10., 3.), std::make_pair(4.5, 3.), std::make_pair(4., 2.5), std::make_pair(3., 1.5)}) {
+        const std::vector<WallBridges::Span> out = grips(ground);
+        REQUIRE(out.size() == 1);
+        REQUIRE(std::abs(out.front().from - scale_(17.)) < 10.);
+        REQUIRE(std::abs(out.front().to - scale_(30. + grip)) < 10.);
+    }
+    // a beam goes on as a finger that hangs freely: with a post of 2 mm it belongs to the bridge, with 8 mm it does not
+    for (double post : {2., 8.}) {
+        const ExPolygons found = WallBridges::find({box(0, 0, 40, 2)}, {box(0, 0, 8, 2), box(18, 0, 18 + post, 2)}, WALLS);
+        REQUIRE(covers(found, 13., 0.21));
+        REQUIRE(covers(found, 35., 0.21) == (post < 3.));
     }
 }
 

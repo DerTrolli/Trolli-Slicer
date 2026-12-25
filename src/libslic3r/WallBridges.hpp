@@ -20,14 +20,15 @@ namespace Slic3r {
 namespace WallBridges {
 
 constexpr double GRIP         = 3.;   // mm of wall on solid ground at both ends of a bridge
-constexpr double MIN_GRIP     = 1.5;  // mm, what is left of it where the outer wall ends on the inner one
+constexpr double MIN_GRIP     = 1.5;  // mm, what is left of it where the outer wall ends on the inner one, or where the ground is short
 constexpr double MIN_LENGTH   = 0.8;  // mm of air, a line gets over less than that anyway
-constexpr double MIN_GROUND   = 1.5;  // mm, a shorter wall between two bridges belongs to them
+constexpr double MIN_GROUND   = 3.;   // mm, a shorter wall between two bridges belongs to them
 constexpr double STRAIGHT     = 0.8;  // distance of the ends / length of the line
 constexpr double END_SLOPE    = 0.5;  // cosine of the angle between the line at its ends and the straight way across
-constexpr double CURVED       = 0.4;  // the same for a curved line right beside a bridge: the notch at the top of an arch
-constexpr double BESIDE_GROUND = 1.;  // line widths from the ground to the middle of a line; a nearer one is a steep overhang: it is held
-                                      // by the wall beside it
+constexpr double CURVED       = 0.4;  // distance of the ends / length for a curved line
+constexpr double DEPTH        = 0.1;  // a curved bridge gets that far away from the ground, in lengths of the line: not a ledge along a round wall
+constexpr double ACROSS       = 0.33; // that much of the straight way between the ends of a bridge is over air
+constexpr double BESIDE_GROUND = 1.;  // line widths from the ground to the middle of the innermost wall; a nearer one is a steep overhang
 
 struct Walls
 {
@@ -163,12 +164,34 @@ inline bool is_curve(const Loop &loop, const Span &air)
            (loop.at(air.to) - loop.at(air.from)).cast<double>().norm() >= CURVED * length;
 }
 
-// Every bridge with its grip, in the order of the loop. Those that touch or nearly touch are one.
-inline std::vector<Span> with_grip(const std::vector<Span> &bridges, double length)
+// A piece of a loop over open air, the next wall inside is no help there.
+struct Air
 {
+    enum Kind { Open, Curve, Bridge }; // Open: held at one side or not at all, Curve: a small bow over a gap
+    Span span;
+    Kind kind = Open;
+};
+
+// The wall on solid ground from one piece over the air to the next one.
+inline double ground_after(const std::vector<Air> &air, size_t i, double length)
+{
+    return i + 1 < air.size() ? air[i + 1].span.from - air[i].span.to : air.front().span.from + length - air.back().span.to;
+}
+
+// Every bridge with its grip, in the order of the loop. Those that touch or nearly touch are one. `air` is in the order of the loop.
+inline std::vector<Span> with_grip(const std::vector<Air> &air, double length)
+{
+    // The wall next to the bridge may go out into the air again: it needs its part of the ground for itself.
+    const auto grip = [](double ground, Air::Kind next) {
+        return next == Air::Bridge ? scale_(GRIP) : std::clamp(ground - scale_(MIN_GRIP), 0., scale_(GRIP));
+    };
     std::vector<Span> out;
-    for (const Span &bridge : bridges) {
-        const Span span{bridge.from - scale_(GRIP), bridge.to + scale_(GRIP)};
+    for (size_t i = 0; i < air.size(); ++i) {
+        if (air[i].kind != Air::Bridge)
+            continue;
+        const size_t before = i > 0 ? i - 1 : air.size() - 1, after = i + 1 < air.size() ? i + 1 : 0;
+        const Span   span{air[i].span.from - grip(ground_after(air, before, length), air[before].kind),
+                          air[i].span.to + grip(ground_after(air, i, length), air[after].kind)};
         if (!out.empty() && span.from - out.back().to < scale_(MIN_GROUND))
             out.back().to = std::max(out.back().to, span.to);
         else
@@ -200,29 +223,42 @@ inline ExPolygons find(const ExPolygons &slices, const ExPolygons &below, const 
 
     struct Line
     {
-        Loop              loop;
-        double            band; // mm, on both sides
-        std::vector<Span> bridges, curves;
+        Loop             loop;
+        double           band; // mm, on both sides
+        std::vector<Air> air;
     };
     std::vector<Line> lines;
-    const auto add_loops = [&](const ExPolygons &inset, const Polygons &ground, const Polygons &wide_ground, double band) {
+    // `beside`: mm from the ground to the middle of a line that nothing beside it holds
+    const auto add_loops = [&](const ExPolygons &inset, double half_width, double beside, double band) {
+        Polygons ground, wide_ground, chord_ground; // made when a loop comes near the air
         for (const Polygon &polygon : to_polygons(inset)) {
             if (polygon.points.size() < 3 || !get_extents(polygon).overlap(far_box))
                 continue;
-            Line line{Loop(polygon), band, {}, {}};
-            for (const Span &air : air_of(line.loop, ground)) {
-                const bool bridge = is_bridge(line.loop, air);
-                if ((bridge || is_curve(line.loop, air)) && !diff_pl(line.loop.cut(air), wide_ground).empty())
-                    (bridge ? line.bridges : line.curves).emplace_back(air);
+            if (ground.empty()) {
+                ground       = offset(below, float(scale_(half_width)));
+                wide_ground  = offset(below, float(scale_(beside)));
+                chord_ground = offset(below, float(scale_(half_width + 0.1)));
             }
-            if (!line.bridges.empty() || !line.curves.empty())
+            Line line{Loop(polygon), band, {}};
+            for (const Span &span : air_of(line.loop, ground)) {
+                const double length = span.to - span.from;
+                if (length < scale_(MIN_LENGTH) || diff_pl(line.loop.cut(span), wide_ground).empty())
+                    continue;
+                Air air{span, Air::Open};
+                if (const bool straight = is_bridge(line.loop, span); straight || is_curve(line.loop, span)) {
+                    // On a ledge the straight way from end to end runs back over the ground.
+                    const Polyline across(line.loop.at(span.from), line.loop.at(span.to));
+                    if (total_length(diff_pl(across, chord_ground)) >= ACROSS * across.length())
+                        air.kind = straight || !diff_pl(line.loop.cut(span), offset(below, float(scale_(half_width) + DEPTH * length))).empty() ? Air::Bridge : Air::Curve;
+                }
+                line.air.emplace_back(air);
+            }
+            if (!line.air.empty())
                 lines.emplace_back(std::move(line));
         }
     };
 
-    const double   width       = walls.outer_width;
-    const Polygons ground      = offset(below, float(scale_(0.5 * width)));
-    const Polygons wide_ground = offset(below, float(scale_(BESIDE_GROUND * width)));
+    const double width = walls.outer_width;
     for (const ExPolygon &island : slices) {
         if (!get_extents(island).overlap(far_box))
             continue;
@@ -231,34 +267,59 @@ inline ExPolygons find(const ExPolygons &slices, const ExPolygons &below, const 
             const ExPolygons inset = wall == 0 ? outer : inset_by(island, 0.5 * width + wall * walls.spacing);
             if (inset.empty())
                 break;
-            add_loops(inset, ground, wide_ground, 0.5 * std::max(width, walls.spacing) + 0.02);
+            // a wall with another one inside is only a bridge if that one is in the air as well
+            const double beside = wall + 1 < walls.count ? std::max(BESIDE_GROUND * width, 0.5 * width + walls.spacing) : BESIDE_GROUND * width;
+            add_loops(inset, 0.5 * width, beside, 0.5 * std::max(width, walls.spacing) + 0.02);
         }
         // Too thin for a line on both sides: Arachne prints it as one thin line.
         const ExPolygons thin = opening_ex(diff_ex(ExPolygons{island}, offset_ex(outer, float(scale_(0.6 * width)))), float(scale_(0.05 * width)));
         if (!thin.empty() && get_extents(thin).overlap(far_box))
-            add_loops(inset_by(island, 0.25 * width), offset(below, float(scale_(0.75 * width))),
-                      offset(below, float(scale_((BESIDE_GROUND + 0.25) * width))), 0.27 * width);
+            add_loops(inset_by(island, 0.25 * width), 0.75 * width, (BESIDE_GROUND + 0.25) * width, 0.27 * width);
     }
 
     const auto band_of = [](const Line &line, const Span &span, double wider) {
+        if (span.to - span.from >= line.loop.length() - 10.)
+            return contour_to_polygons(Polygon(Points(line.loop.points().begin(), line.loop.points().end() - 1)), float(scale_(2. * (line.band + wider))),
+                                       ClipperLib::jtRound, scale_(0.01));
         return offset(line.loop.cut(span), float(scale_(line.band + wider)), ClipperLib::jtRound, scale_(0.01), ClipperLib::etOpenButt);
     };
-    Polygons beside; // the bridges and the next wall
-    for (const Line &line : lines)
-        for (const Span &air : line.bridges)
-            append(beside, band_of(line, air, walls.spacing));
-    if (beside.empty())
-        return {};
-    beside = union_(beside);
-    Polygons bands;
-    for (Line &line : lines) {
-        for (const Span &air : line.curves)
-            if (!intersection_pl(line.loop.cut(air), beside).empty())
-                line.bridges.emplace_back(air);
-        std::sort(line.bridges.begin(), line.bridges.end(), [](const Span &a, const Span &b) { return a.from < b.from; });
-        for (const Span &span : with_grip(line.bridges, line.loop.length()))
-            append(bands, band_of(line, span, 0.));
+    // What belongs to a bridge becomes one as well, until nothing is left that does.
+    for (bool changed = true; changed;) {
+        changed = false;
+        Polygons beside; // the bridges and the next wall
+        for (const Line &line : lines)
+            for (const Air &air : line.air)
+                if (air.kind == Air::Bridge)
+                    append(beside, band_of(line, air.span, walls.spacing));
+        if (beside.empty())
+            return {};
+        beside = union_(beside);
+        for (Line &line : lines) {
+            const double length = line.loop.length();
+            for (Air &air : line.air) {
+                if (air.kind == Air::Bridge)
+                    continue;
+                // the notch at the top of an arch, or a wall in the air along a bridge
+                const double along = total_length(intersection_pl(line.loop.cut(air.span), beside));
+                if (air.kind == Air::Curve ? along > 0. : along >= 0.5 * (air.span.to - air.span.from)) {
+                    air.kind = Air::Bridge;
+                    changed  = true;
+                }
+            }
+            // The ground between is too short for the ends of two filaments.
+            for (size_t i = 0; line.air.size() > 1 && i < line.air.size(); ++i) {
+                Air &one = line.air[i], &next = line.air[i + 1 < line.air.size() ? i + 1 : 0];
+                if ((one.kind == Air::Bridge) != (next.kind == Air::Bridge) && ground_after(line.air, i, length) < scale_(2. * MIN_GRIP)) {
+                    one.kind = next.kind = Air::Bridge;
+                    changed  = true;
+                }
+            }
+        }
     }
+    Polygons bands;
+    for (const Line &line : lines)
+        for (const Span &span : with_grip(line.air, line.loop.length()))
+            append(bands, band_of(line, span, 0.));
     // together with the narrow gaps between them, where another line may fit in
     return closing_ex(bands, float(scale_(0.75 * width)));
 }
