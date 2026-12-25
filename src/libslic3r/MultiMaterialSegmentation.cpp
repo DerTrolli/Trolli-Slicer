@@ -1361,6 +1361,8 @@ static inline std::vector<std::vector<ExPolygons>> segmentation_top_and_bottom_l
         int     bottom_color_penetration_layers { 0 };
         //BBS: spacing according to width and layer height
         float   extrusion_spacing{ 0.f };
+        // Trolli Slicer: color_face_layers, all layers of a face reach equally far
+        bool    straight{ false };
     };
     auto layer_color_stat = [&layers = std::as_const(layers), &print_object](const size_t layer_idx, const size_t color_idx) -> LayerColorStat {
         LayerColorStat out;
@@ -1375,6 +1377,7 @@ static inline std::vector<std::vector<ExPolygons>> segmentation_top_and_bottom_l
                 double outer_wall_line_width = config.get_abs_value("outer_wall_line_width", nozzle_diameter);
                 out.extrusion_width     = std::max<float>(out.extrusion_width, outer_wall_line_width);
                 out.top_color_penetration_layers    = std::max<int>(out.top_color_penetration_layers, std::max(1, config.top_color_penetration_layers.value));
+                out.straight                       |= config.color_face_layers.value > 0;
                 out.bottom_color_penetration_layers = std::max<int>(out.bottom_color_penetration_layers, std::max(1, config.bottom_color_penetration_layers.value));
                 out.small_region_threshold = config.gap_infill_speed.values.front() > 0 ?
                                              // Gap fill enabled. Enable a single line of 1/2 extrusion width.
@@ -1409,7 +1412,8 @@ static inline std::vector<std::vector<ExPolygons>> segmentation_top_and_bottom_l
                             for (int last_idx = int(layer_idx) - 1; last_idx > std::max(int(layer_idx - stat.top_color_penetration_layers), int(0)); --last_idx) {
                                 //BBS: offset width should be 2*spacing to avoid too narrow area which has overlap of wall line
                                 //offset -= stat.extrusion_width ;
-                                offset -= (stat.extrusion_spacing + stat.extrusion_width);
+                                if (!stat.straight || offset == 0.f)
+                                    offset -= (stat.extrusion_spacing + stat.extrusion_width);
                                 layer_slices_trimmed = intersection_ex(layer_slices_trimmed, input_expolygons[last_idx]);
                                 ExPolygons last = opening_ex(intersection_ex(top_ex, offset_ex(layer_slices_trimmed, offset)), stat.small_region_threshold);
                                 if (last.empty())
@@ -1429,7 +1433,8 @@ static inline std::vector<std::vector<ExPolygons>> segmentation_top_and_bottom_l
                             for (size_t last_idx = layer_idx + 1; last_idx < std::min(layer_idx + stat.bottom_color_penetration_layers, num_layers); ++last_idx) {
                                 //BBS: offset width should be 2*spacing to avoid too narrow area which has overlap of wall line
                                 //offset -= stat.extrusion_width;
-                                offset -= (stat.extrusion_spacing + stat.extrusion_width);
+                                if (!stat.straight || offset == 0.f)
+                                    offset -= (stat.extrusion_spacing + stat.extrusion_width);
                                 layer_slices_trimmed = intersection_ex(layer_slices_trimmed, input_expolygons[last_idx]);
                                 ExPolygons last = opening_ex(intersection_ex(bottom_ex, offset_ex(layer_slices_trimmed, offset)), stat.small_region_threshold);
                                 if (last.empty())

@@ -355,7 +355,8 @@ void Layer::make_perimeters()
 	                        const float narrow = 0.25f * float((*l)->flow(frPerimeter).scaled_width());
 	                        Surfaces    wide;
 	                        for (const Surface &surface : split_fill_surfaces.surfaces)
-	                            surfaces_append(wide, opening_ex(ExPolygons{surface.expolygon}, narrow), surface);
+	                            // opening_ex() can grow a corner out of the area
+	                            surfaces_append(wide, intersection_ex(opening_ex(ExPolygons{surface.expolygon}, narrow), ExPolygons{surface.expolygon}), surface);
 	                        split_fill_surfaces.surfaces = std::move(wide);
 	                    }
 	                    (*l)->fill_expolygons = to_expolygons(split_fill_surfaces.surfaces);
