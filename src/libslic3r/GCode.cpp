@@ -4572,12 +4572,64 @@ private:
     std::vector<const MixedGradient::PassSurface*> m_surfaces; // of all regions, each one once
 };
 
+// Trolli Slicer: the boxes around the areas of an include mask. A path outside of all of them has nothing in the mask and needs
+// no clipping. The idea is from OrcaSlicer-FullSpectrum 50c0d4f66, AGPL-3.0. Only min and max count here: BoundingBox::defined is
+// false for a box without width, like the one of a line parallel to an axis.
+class LocalZMaskBoxes
+{
+public:
+    explicit LocalZMaskBoxes(const ExPolygons* masks)
+    {
+        if (masks == nullptr)
+            return;
+        m_boxes.reserve(masks->size());
+        for (const ExPolygon& mask : *masks)
+            if (!mask.contour.points.empty())
+                m_boxes.emplace_back(box_of(mask.contour.points, SCALED_EPSILON));
+    }
+
+    bool may_touch(const Polyline& path) const
+    {
+        if (path.points.empty())
+            return false;
+        const Box box = box_of(path.points, 0);
+        return std::any_of(m_boxes.begin(), m_boxes.end(), [&box](const Box& mask) {
+            return box.min_x <= mask.max_x && box.max_x >= mask.min_x && box.min_y <= mask.max_y && box.max_y >= mask.min_y;
+        });
+    }
+
+private:
+    struct Box { coord_t min_x, min_y, max_x, max_y; };
+    static Box box_of(const Points& points, coord_t grow)
+    {
+        Box box{points.front().x(), points.front().y(), points.front().x(), points.front().y()};
+        for (const Point& point : points) {
+            box.min_x = std::min(box.min_x, point.x());
+            box.min_y = std::min(box.min_y, point.y());
+            box.max_x = std::max(box.max_x, point.x());
+            box.max_y = std::max(box.max_y, point.y());
+        }
+        return {box.min_x - grow, box.min_y - grow, box.max_x + grow, box.max_y + grow};
+    }
+
+    std::vector<Box> m_boxes;
+};
+
 static inline void append_clipped_path(const ExtrusionPath& src_path,
                                        const ExPolygons*    include_masks,
+                                       const LocalZMaskBoxes& include_boxes,
                                        const ExPolygons*    exclude_masks,
                                        const double         flow_height_override,
                                        std::vector<ExtrusionPath>& dst)
 {
+    // An empty include mask means that nothing is clipped.
+    if (include_masks != nullptr && !include_masks->empty() && !include_boxes.may_touch(src_path.polyline)) {
+        static const bool validate_local_z = std::getenv("ORCA_LOCAL_Z_VALIDATE") != nullptr;
+        if (validate_local_z && !intersection_pl(Polylines{src_path.polyline}, *include_masks).empty())
+            BOOST_LOG_TRIVIAL(error) << "Local-Z clipping skipped a path that touches the mask";
+        return;
+    }
+
     Polylines segments{src_path.polyline};
     if (include_masks != nullptr && !include_masks->empty())
         segments = intersection_pl(std::move(segments), *include_masks);
@@ -4720,22 +4772,23 @@ static std::unique_ptr<ExtrusionEntityCollection> clip_extrusion_collection_for_
     auto out = std::make_unique<ExtrusionEntityCollection>();
     out->no_sort = source.no_sort;
     std::vector<LocalZLoopPieces::Run> cut_walls;
+    const LocalZMaskBoxes              include_boxes(include_masks);
 
     ExtrusionEntityCollection flattened = source.flatten(false);
     for (const ExtrusionEntity* entity : flattened.entities) {
         if (const auto* path = dynamic_cast<const ExtrusionPath*>(entity)) {
             std::vector<ExtrusionPath> clipped_paths;
-            append_clipped_path(*path, include_masks, exclude_masks, flow_height_override, clipped_paths);
+            append_clipped_path(*path, include_masks, include_boxes, exclude_masks, flow_height_override, clipped_paths);
             append_clipped_paths(std::move(clipped_paths), *out);
         } else if (const auto* multipath = dynamic_cast<const ExtrusionMultiPath*>(entity)) {
             std::vector<ExtrusionPath> clipped_paths;
             for (const ExtrusionPath& path : multipath->paths)
-                append_clipped_path(path, include_masks, exclude_masks, flow_height_override, clipped_paths);
+                append_clipped_path(path, include_masks, include_boxes, exclude_masks, flow_height_override, clipped_paths);
             append_clipped_paths(std::move(clipped_paths), *out);
         } else if (const auto* loop = dynamic_cast<const ExtrusionLoop*>(entity)) {
             std::vector<ExtrusionPath> clipped_paths;
             for (const ExtrusionPath& path : loop->paths)
-                append_clipped_path(path, include_masks, exclude_masks, flow_height_override, clipped_paths);
+                append_clipped_path(path, include_masks, include_boxes, exclude_masks, flow_height_override, clipped_paths);
             if (clipped_paths.empty())
                 continue;
             // Trolli Slicer: a loop that no border cuts stays a loop and gets its seam like any other wall. The idea is from
@@ -5973,11 +6026,7 @@ LayerResult GCode::process_layer(const Print& print,
             if (entities.filament_override != 0)
                 return entities.filament_override;
             const ExtrusionRole role = entities.entities.empty() ? erNone : entities.entities.front()->role();
-            if (role == erSolidInfill && std::abs(region.config().sparse_infill_density.value - 100.) < EPSILON)
-                return unsigned(region.config().sparse_infill_filament.value);
-            if (is_solid_infill(role))
-                return unsigned(region.config().solid_infill_filament.value);
-            return unsigned(region.config().sparse_infill_filament.value);
+            return infill_filament_id_1based(region, role);
         }
         return layer_tools.extruder_override == 0 ? unsigned(region.config().wall_filament.value) : layer_tools.extruder_override;
     };
@@ -6442,6 +6491,7 @@ LayerResult GCode::process_layer(const Print& print,
                             entity_type == ObjectByExtruder::Island::Region::PERIMETERS ||
                             (local_z_infill_enabled && entity_type == ObjectByExtruder::Island::Region::INFILL &&
                              extrusions->filament_override == 0 &&
+                             local_z_infill_follows_wall(region, extrusions->entities.front()->role()) &&
                              (local_z_ctx == nullptr || !local_z_ctx->has_gradient || !local_z_ctx->infill_masks_union_for_base_exclude.empty())));
                         const bool local_z_infill_beside_gradient =
                             entity_type == ObjectByExtruder::Island::Region::INFILL && local_z_ctx != nullptr && local_z_ctx->has_gradient;
@@ -6783,6 +6833,9 @@ LayerResult GCode::process_layer(const Print& print,
                                                [](const LocalZPassRef& pass_ref) { return pass_ref.extruders.empty(); }),
                                 local_z_pass_refs.end());
     }
+    // Trolli Slicer: "Fewer tool changes in gradients"
+    bool ranked_order = print.config().gradient_fewer_tool_changes.value &&
+                        LocalZOrderOptimizer::use_ranked_order(local_z_pass_refs, [](const LocalZPassRef& pass_ref) -> const SubLayerPlan& { return *pass_ref.bucket->plan; });
 
     if (local_z_perimeter_phase_b_enabled) {
         BOOST_LOG_TRIVIAL(info) << "Local-Z phase-b prepared"
@@ -7224,6 +7277,8 @@ LayerResult GCode::process_layer(const Print& print,
                 }
                 if (ready_extruders.empty())
                     return -1;
+                if (ranked_order)
+                    return LocalZOrderOptimizer::lowest_ready(ready_extruders);
                 if (active_extruder >= 0 &&
                     std::find(ready_extruders.begin(), ready_extruders.end(), unsigned(active_extruder)) != ready_extruders.end()) {
                     return active_extruder;
@@ -7332,6 +7387,7 @@ LayerResult GCode::process_layer(const Print& print,
             }
 
             if (!dependency_scheduler_ok) {
+                ranked_order = false;
                 local_z_phase_b_active_extruder = emit_local_z_legacy(local_z_phase_b_active_extruder);
             } else {
                 for (const ScheduledPhase& scheduled_phase : scheduled_phases) {
@@ -7374,7 +7430,9 @@ LayerResult GCode::process_layer(const Print& print,
         gcode += "; local-z phase-b path passes end\n";
     }
 
-    if (nominal_layer_start_extruder >= 0) {
+    if (ranked_order && nominal_layer_start_extruder >= 0) {
+        layer_extruders = LocalZOrderOptimizer::ranked_infill_round(std::move(layer_extruders), unsigned(nominal_layer_start_extruder));
+    } else if (nominal_layer_start_extruder >= 0) {
         auto it = std::find(layer_extruders.begin(), layer_extruders.end(), unsigned(nominal_layer_start_extruder));
         if (it != layer_extruders.end())
             std::rotate(layer_extruders.begin(), it, layer_extruders.end());

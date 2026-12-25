@@ -8,7 +8,10 @@ add_executable(trolli_gradient_tests
     ${CMAKE_SOURCE_DIR}/tests/libslic3r/test_face_stack.cpp
     ${CMAKE_SOURCE_DIR}/tests/libslic3r/test_gradient_faces.cpp
     main.cpp
+    ${CMAKE_SOURCE_DIR}/tests/libslic3r/test_aabb_first_hit.cpp
+    ${CMAKE_SOURCE_DIR}/tests/libslic3r/test_local_z_infill_filament.cpp
     ${CMAKE_SOURCE_DIR}/tests/libslic3r/test_gradient_bake.cpp
+    ${CMAKE_SOURCE_DIR}/tests/libslic3r/test_filament_mixer_anchored.cpp
     ${CMAKE_SOURCE_DIR}/tests/libslic3r/test_filament_renumber_log.cpp
     ${CMAKE_SOURCE_DIR}/tests/libslic3r/test_mixed_gradient.cpp
     ${CMAKE_SOURCE_DIR}/tests/libslic3r/test_walls.cpp

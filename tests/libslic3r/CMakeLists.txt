@@ -5,6 +5,8 @@ add_executable(${_TEST_NAME}_tests
 	test_3mf.cpp
 	test_assembly_transform.cpp
 	test_aabbindirect.cpp
+	test_aabb_first_hit.cpp
+	test_local_z_infill_filament.cpp
 	test_clipper_offset.cpp
 	test_clipper_utils.cpp
 	test_config.cpp
@@ -18,6 +20,7 @@ add_executable(${_TEST_NAME}_tests
 	test_icns.cpp
 	test_mixed_filament.cpp
 	test_mixed_filament_color_golden.cpp
+	test_filament_mixer_anchored.cpp
 	test_triangle_selector.cpp
 	test_color_core.cpp
 	test_gradient_bake.cpp

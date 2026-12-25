@@ -19,6 +19,12 @@ class LayerTools;
 namespace CustomGCode { struct Item; }
 class PrintRegion;
 
+// The filament of an infill as set for the region, before a mix is resolved to the tool of a layer.
+unsigned int infill_filament_id_1based(const PrintRegion &region, ExtrusionRole role);
+// The thin passes are made of the mix of the walls. Infill with another filament must not be cut into them: it would print in the
+// filaments of the walls. Used by the plan of the prime tower and by the G-code export, which have to agree.
+bool local_z_infill_follows_wall(const PrintRegion &region, ExtrusionRole role);
+
 // Object of this class holds information about whether an extrusion is printed immediately
 // after a toolchange (as part of infill/perimeter wiping) or not. One extrusion can be a part
 // of several copies - this has to be taken into account.

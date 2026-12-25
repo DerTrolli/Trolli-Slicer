@@ -854,7 +854,6 @@ void ConfigManipulation::toggle_print_fff_options(DynamicPrintConfig *config, co
         config->opt_bool("dithering_local_z_mode");
     toggle_line("dithering_local_z_whole_objects", local_z_dithering_enabled);
     toggle_line("dithering_local_z_infill", local_z_dithering_enabled);
-    toggle_line("gradient_fewer_tool_changes", local_z_dithering_enabled);
     // Trolli Slicer
     toggle_line("gradient_face_blend", config->opt_int("gradient_face_layers") > 0);
     for (auto el : {"zaa_min_z", "zaa_minimize_perimeter_height"})

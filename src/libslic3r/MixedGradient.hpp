@@ -123,6 +123,18 @@ struct GradientCourse
     unsigned int from(long segment) const { return stops[size_t(floor_mod(segment, long(stops.size())))]; }
     unsigned int to(long segment) const { return stops[size_t(floor_mod(segment + 1, long(stops.size())))]; }
 
+    // Which of the two filaments of a segment prints first, in the lower pass. Normally the two turn around in every second
+    // segment, see cut_at(). With `ranked` it is always the one with the lower number: then at least one filament of the plate
+    // is never needed in a lower pass, which saves one tool change per layer (experimental).
+    bool ranked = false;
+    bool to_is_lower(long segment) const { return ranked ? this->to(segment) < this->from(segment) : floor_mod(segment, 2) == 0; }
+    // Does the filament of a stop print in the lower pass on both of its sides?
+    bool stop_is_lower(long stop) const
+    {
+        const bool has_left = repeating || stop > 0, has_right = repeating || stop < this->segments();
+        return (!has_left || this->to_is_lower(stop - 1)) && (!has_right || !this->to_is_lower(stop));
+    }
+
     // Share of to(segment) at s as it should look, the rest is from(segment).
     double seen_to(double s, long segment) const
     {
@@ -236,7 +248,7 @@ inline Cut cut_at(const GradientCourse &course, double s, double layer_height, c
     // height of the passes changes smoothly from one segment to the next. This has to count through all repeats: a circle
     // of three filaments has an odd number of segments.
     const double printed = std::clamp(share, least, 1. - least);
-    const bool   to_first = floor_mod(k, 2) == 0;
+    const bool   to_first = course.to_is_lower(k);
     cut.whole       = false;
     cut.lower       = to_first ? to : from;
     cut.upper       = to_first ? from : to;
@@ -304,7 +316,7 @@ inline bool pure_strip_is_lower(const GradientCourse &course, const Strip &strip
     long stop = std::lround(0.5 * (strip.from + strip.to));
     if (!course.repeating)
         stop = std::clamp(stop, 0L, course.segments());
-    return floor_mod(stop, 2) == 1;
+    return course.stop_is_lower(stop);
 }
 
 // ---- Top and bottom faces ------------------------------------------------------------------------------------------
@@ -412,14 +424,18 @@ struct PassSurface
     double pure     = 0.;                    // see pure_share(); 0 if the upper pass has a lower one below it everywhere
     std::array<double, MAX_COLOURS> strengths{1., 1., 1., 1.}; // see GradientCourse
     size_t stops    = 2;
+    bool   ranked   = false;                            // see GradientCourse
+    std::array<unsigned int, MAX_COLOURS> filaments{};  // of the stops, only set if ranked
 
     PassSurface() = default;
     // The layer from bottom_z to bottom_z + height, whose colours are those at middle_z.
     PassSurface(const GradientCourse &course, double middle_z, double bottom_z, double layer_height, const PassLimits &limits, double pure_share = 0.)
         : segments(course.repeating ? 0 : course.segments()), share_first(course.share_first), share_last(course.share_last)
         , z0(bottom_z), height(layer_height), smallest(limits.smallest), pure(pure_share), strengths(course.strengths)
-        , stops(std::clamp(course.stops.size(), size_t(1), MAX_COLOURS))
+        , stops(std::clamp(course.stops.size(), size_t(1), MAX_COLOURS)), ranked(course.ranked)
     {
+        if (ranked)
+            std::copy_n(course.stops.begin(), std::min(course.stops.size(), MAX_COLOURS), filaments.begin());
         const double per_mm = double(course.segments()) / course.length_mm;
         gx = course.dir[0] * per_mm;
         gy = course.dir[1] * per_mm;
@@ -430,15 +446,18 @@ struct PassSurface
     {
         return gx == o.gx && gy == o.gy && c == o.c && segments == o.segments && share_first == o.share_first &&
                share_last == o.share_last && z0 == o.z0 && height == o.height && smallest == o.smallest && pure == o.pure &&
-               strengths == o.strengths && stops == o.stops;
+               strengths == o.strengths && stops == o.stops && ranked == o.ranked && filaments == o.filaments;
     }
 
     double bottom_height(double x, double y) const { return std::clamp(this->lower_share(x, y) * height, smallest, height - smallest); }
     // Where the upper pass starts, above z0. Steps down to 0 where the upper pass fills the whole layer.
     double upper_floor(double x, double y) const
     {
-        const double share = this->lower_share(x, y);
-        return share < pure ? 0. : std::clamp(share * height, smallest, height - smallest);
+        long         k     = 0;
+        const double share = this->lower_share(x, y, k);
+        if (share < pure || (ranked && share > 1. - pure && this->ends_in_upper_pass(k)))
+            return 0.;
+        return std::clamp(share * height, smallest, height - smallest);
     }
     // Where upper_floor() steps on the straight line from (x0, y0) to (x1, y1), as parts of the line, in no order.
     void append_upper_steps(double x0, double y0, double x1, double y1, std::vector<double> &out) const
@@ -453,10 +472,15 @@ struct PassSurface
             last  = std::clamp(last, 0L, segments - 1);
         }
         for (long k = first; k <= last; ++k) {
-            const double place = (seen_share(floor_mod(k, 2) == 0 ? pure : 1. - pure, this->strength(k), this->strength(k + 1)) - share_first) / range;
-            const double t     = (double(k) + place - s0) / (s1 - s0);
-            if (place > 0. && place < 1. && t > 0. && t < 1.)
-                out.push_back(t);
+            const auto add = [&](double share_to) {
+                const double place = (seen_share(share_to, this->strength(k), this->strength(k + 1)) - share_first) / range;
+                const double t     = (double(k) + place - s0) / (s1 - s0);
+                if (place > 0. && place < 1. && t > 0. && t < 1.)
+                    out.push_back(t);
+            };
+            add(this->to_is_lower(k) ? pure : 1. - pure);
+            if (ranked && this->ends_in_upper_pass(k))
+                add(this->to_is_lower(k) ? 1. - pure : pure);
         }
     }
     // highest change of the pass height per mm
@@ -473,15 +497,30 @@ struct PassSurface
 
 private:
     double strength(long stop) const { return strengths[size_t(floor_mod(stop, long(stops)))]; }
-    // the wanted share of the lower pass, before the limits of a pass
+    unsigned int filament(long stop) const { return filaments[size_t(floor_mod(stop, long(stops)))]; }
+    bool to_is_lower(long k) const { return ranked ? this->filament(k + 1) < this->filament(k) : floor_mod(k, 2) == 0; }
+    // Only if ranked: the lower filament of segment k is the upper one in the segment behind its stop. Where it is pure it
+    // prints in the upper pass only, like the filaments that are the upper one on both sides.
+    bool ends_in_upper_pass(long k) const
+    {
+        if (this->to_is_lower(k))
+            return (segments == 0 || k + 1 < segments) && this->to_is_lower(k + 1);
+        return (segments == 0 || k > 0) && !this->to_is_lower(k - 1);
+    }
     double lower_share(double x, double y) const
     {
+        long k = 0;
+        return this->lower_share(x, y, k);
+    }
+    // the wanted share of the lower pass, before the limits of a pass; k is the segment
+    double lower_share(double x, double y, long &k) const
+    {
         const double s = gx * x + gy * y + c;
-        long         k = long(std::floor(s));
+        k = long(std::floor(s));
         if (segments > 0)
             k = std::clamp(k, 0L, segments - 1);
         const double share = printed_share(share_first + (share_last - share_first) * std::clamp(s - double(k), 0., 1.), this->strength(k), this->strength(k + 1));
-        return floor_mod(k, 2) == 0 ? share : 1. - share;
+        return this->to_is_lower(k) ? share : 1. - share;
     }
 };
 

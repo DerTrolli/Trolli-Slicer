@@ -157,10 +157,10 @@ inline void append(std::vector<T, Alloc> &dest, std::vector<T, Alloc> &&src)
 {
     if (dest.empty())
         dest = std::move(src);
-    else {
-        dest.reserve(dest.size() + src.size());
-        std::move(std::begin(src), std::end(src), std::back_inserter(dest));
-    }
+    else
+        // One insert, so that the vector still grows by its usual factor instead of being allocated anew at every call.
+        // From OrcaSlicer PR 15985 (https://github.com/OrcaSlicer/OrcaSlicer/pull/15985), AGPL-3.0.
+        dest.insert(dest.end(), std::make_move_iterator(src.begin()), std::make_move_iterator(src.end()));
     src.clear();
     src.shrink_to_fit();
 }

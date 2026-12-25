@@ -56,8 +56,8 @@ std::vector<GradientPreview::Slot> GradientPreview::build_slots(const std::vecto
             const ColorRGBA& col_b = extruder_colors[sample.second - 1];
             unsigned char r = col_a.r_uchar(), g = col_a.g_uchar(), b = col_a.b_uchar();
             if (sample.first != sample.second) // pure colours are shown exactly, without the mixing model
-                filament_mixer_lerp(col_a.r_uchar(), col_a.g_uchar(), col_a.b_uchar(), col_b.r_uchar(), col_b.g_uchar(), col_b.b_uchar(),
-                                    float(sample.share_second), &r, &g, &b);
+                filament_mixer_lerp_anchored(col_a.r_uchar(), col_a.g_uchar(), col_a.b_uchar(), col_b.r_uchar(), col_b.g_uchar(), col_b.b_uchar(),
+                                             float(sample.share_second), &r, &g, &b);
             // The same adjustment every painted colour gets (keeps black readable).
             const ColorRGBA shown = adjust_color_for_rendering(ColorRGBA(float(r) / 255.f, float(g) / 255.f, float(b) / 255.f, 1.f));
             slot.lut[size_t(p) * 3 + 0] = shown.r();

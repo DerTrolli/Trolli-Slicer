@@ -540,3 +540,79 @@ TEST_CASE("Strength: strips, tilted passes and lines agree with the shares", "[M
                     }
     }
 }
+
+// "Fewer tool changes in gradients": the filament with the lower number is always the lower one of a segment.
+TEST_CASE("With a fixed rank the filament with the highest number is never in a lower pass", "[Gradient]")
+{
+    using namespace MixedGradient;
+    const unsigned int numbers[6][3] = {{1, 2, 3}, {1, 3, 2}, {2, 1, 3}, {2, 3, 1}, {3, 1, 2}, {3, 2, 1}};
+    const PassLimits   limits(.2, .04, .16);
+
+    long points = 0, wrong = 0, steps = 0, not_reported = 0, too_many = 0;
+    for (int colours = 2; colours <= 4; ++colours)
+        for (int kind = 0; kind < 3; ++kind)
+            for (int order = 0; order < 6; ++order)
+                for (double angle : {.1, .7, 1.5})
+                    for (double length : {6., 30.}) {
+                        GradientCourse course;
+                        for (int i = 0; i < colours; ++i)
+                            course.stops.push_back(colours == 4 ? (unsigned int) ((i * 3 + order) % 4 + 1) : numbers[order][i]);
+                        course.dir       = {std::sin(angle), 0., std::cos(angle)};
+                        course.length_mm = length;
+                        course.circular  = kind > 0;
+                        course.repeating = kind > 1;
+                        if (order % 2 == 1)
+                            course.strengths = {1., 1.7, 2.5, 1.2};
+                        course.ranked = true;
+                        const unsigned int highest = *std::max_element(course.stops.begin(), course.stops.end());
+
+                        for (int layer = 1; layer < 60; layer += 3) {
+                            const double      z = layer * .2 + .1, threshold = layer_threshold(layer);
+                            const PassSurface surface(course, z, z - .1, .2, limits, pure_share(.2, limits, threshold));
+                            const double      from = surface.gx * -5. + surface.c, to = surface.gx * 25. + surface.c;
+                            const std::vector<Strip> strips = cut_layer(course, from - .01, to + .01, .2, limits, threshold);
+                            const bool any_split = std::any_of(strips.begin(), strips.end(), [](const Strip &strip) { return !strip.cut.whole; });
+                            if (!any_split)
+                                continue;
+                            for (const Strip &strip : strips) {
+                                // see add_tilted() in PrintObjectSlice.cpp
+                                const bool two_passes = !strip.cut.whole || pure_strip_is_lower(course, strip);
+                                if (two_passes && (strip.cut.whole ? strip.cut.upper : strip.cut.lower) == highest)
+                                    ++too_many;
+                                for (int i = 1; i < 10; ++i) {
+                                    const double s = strip.from + (strip.to - strip.from) * i / 10., x = (s - surface.c) / surface.gx;
+                                    const double lower = surface.bottom_height(x, 0.), floor = surface.upper_floor(x, 0.);
+                                    ++points;
+                                    // The upper pass starts where the lower one ends, or on the last layer where it prints alone.
+                                    if (two_passes ? std::abs(floor - lower) > 1e-9 : floor != 0.)
+                                        ++wrong;
+                                    if (!strip.cut.whole) {
+                                        const long   k     = course.segment_at(s);
+                                        const double share = strip.cut.lower == course.to(k) ? course.share_to(s, k) : 1. - course.share_to(s, k);
+                                        if (std::abs(lower / .2 - std::clamp(share, .2, .8)) > 1e-9)
+                                            ++wrong;
+                                    }
+                                }
+                            }
+                            std::vector<double> reported;
+                            surface.append_upper_steps(-5., 0., 25., 0., reported);
+                            const int samples = 1500;
+                            bool      before  = surface.upper_floor(-5., 0.) == 0.;
+                            for (int i = 1; i <= samples; ++i) {
+                                const double t   = double(i) / samples;
+                                const bool   now = surface.upper_floor(-5. + 30. * t, 0.) == 0.;
+                                if (now != before) {
+                                    ++steps;
+                                    if (std::none_of(reported.begin(), reported.end(), [&](double r) { return std::abs(r - t) < 2. / samples; }))
+                                        ++not_reported;
+                                }
+                                before = now;
+                            }
+                        }
+                    }
+    CHECK(points > 100000);
+    CHECK(wrong == 0);
+    CHECK(steps > 1000);
+    CHECK(not_reported == 0);
+    CHECK(too_many == 0);
+}
