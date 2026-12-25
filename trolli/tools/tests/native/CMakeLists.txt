@@ -1,4 +1,4 @@
-# Trolli Slicer: some tests of tests/libslic3r without Catch2 (-DTROLLI_TESTS=ON).
+# Trolli Slicer: tests/libslic3r/test_gradient_bake.cpp without Catch2 (-DTROLLI_TESTS=ON).
 find_package(JPEG REQUIRED)
 find_package(PNG REQUIRED)
 find_package(ZLIB REQUIRED)
@@ -10,9 +10,9 @@ add_executable(trolli_gradient_tests
     ${CMAKE_SOURCE_DIR}/tests/libslic3r/test_filament_renumber_log.cpp
     ${CMAKE_SOURCE_DIR}/tests/libslic3r/test_mixed_gradient.cpp
     ${CMAKE_SOURCE_DIR}/tests/libslic3r/test_show_through.cpp
+    ${CMAKE_SOURCE_DIR}/tests/libslic3r/test_wipe_tower_toolchange.cpp
     ${CMAKE_SOURCE_DIR}/tests/libslic3r/test_gradient_field.cpp
     ${CMAKE_SOURCE_DIR}/tests/libslic3r/test_local_z_order_optimizer.cpp
-    ${CMAKE_SOURCE_DIR}/tests/libslic3r/test_wipe_tower_toolchange.cpp
     ${CMAKE_SOURCE_DIR}/tests/nanosvg_impl.cpp)
 target_include_directories(trolli_gradient_tests PRIVATE mini_catch)
 if (UNIX AND NOT APPLE)
