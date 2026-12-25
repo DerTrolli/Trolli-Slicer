@@ -1611,6 +1611,71 @@ StringObjectException Print::check_multi_filament_valid(const Print& print)
 // Matches "G92 E0" with various forms of writing the zero and with an optional comment.
 boost::regex regex_g92e0 { "^[ \\t]*[gG]92[ \\t]*[eE](0(\\.0*)?|\\.0+)[ \\t]*(;.*)?$" };
 
+// Trolli Slicer: smoother slopes and brick layers move the nozzle up and down within a layer, just like the passes of a mix or
+// gradient. Local-Z reorders all objects of a layer, so this looks at the whole plate. A mix that nothing prints with is fine.
+static StringObjectException check_z_shift_conflicts(const Print& print, const MixedFilamentManager& mixed, StringObjectException* warning)
+{
+    const PrintConfig& config       = print.config();
+    const size_t       num_physical = config.filament_colour.size();
+    auto is_mixed = [&mixed, num_physical](int filament) { return filament > 0 && mixed.is_mixed(unsigned(filament), num_physical); };
+
+    const PrintObject *with_slopes = nullptr, *with_bricks = nullptr, *with_mix = nullptr, *bricks_with_body = nullptr;
+    for (const PrintObject* object : print.objects()) {
+        bool mix = object->has_support_material() && (is_mixed(object->config().support_filament.value) || is_mixed(object->config().support_interface_filament.value));
+        for (const PrintRegion& region : object->all_regions()) {
+            const PrintRegionConfig& region_config = region.config();
+            if (region_config.zaa_enabled.value && with_slopes == nullptr)
+                with_slopes = object;
+            if (region_config.brick_layers.value && with_bricks == nullptr)
+                with_bricks = object;
+            if (region_config.brick_layers.value && region_config.color_core.value && bricks_with_body == nullptr)
+                bricks_with_body = object;
+            mix |= is_mixed(region_config.wall_filament.value) || is_mixed(region_config.sparse_infill_filament.value) ||
+                   is_mixed(region_config.solid_infill_filament.value);
+        }
+        if (mix && with_mix == nullptr)
+            with_mix = object;
+    }
+
+    if (with_slopes != nullptr && with_mix != nullptr)
+        return {L("Smoother slopes and color mixing do not work together, because both change the height of the nozzle within a layer. "
+                  "Please switch off \"Smoother slopes\", or print without mixed filaments and gradients."), with_slopes, "zaa_enabled"};
+    if (with_bricks != nullptr && with_mix != nullptr)
+        return {L("Brick layers and color mixing do not work together, because both change the height of the nozzle within a layer. "
+                  "Please switch off \"Brick layers\", or print without mixed filaments and gradients."), with_bricks, "brick_layers"};
+    if (with_slopes != nullptr && with_bricks != nullptr)
+        return {L("Smoother slopes and brick layers do not work together. Please switch one of the two off."), with_bricks, "brick_layers"};
+    if (with_slopes != nullptr && config.spiral_mode.value)
+        return {L("Smoother slopes do not work in spiral vase mode, because a vase already rises all the time. Please switch one of the two off."),
+                with_slopes, "spiral_mode"};
+    if (with_bricks == nullptr)
+        return {};
+    if (config.spiral_mode.value)
+        return {L("Brick layers do not work in spiral vase mode, because a vase has only one wall. Please switch one of the two off."),
+                with_bricks, "spiral_mode"};
+    if (bricks_with_body != nullptr)
+        return {L("Brick layers do not work with a solid body inside, because the body needs filament changes on most layers. "
+                  "Please switch one of the two off."), bricks_with_body, "brick_layers"};
+    for (const PrintObject* object : print.objects())
+        if (object->config().flush_into_objects.value)
+            return {L("Brick layers do not work with purging into an object, because that changes the order of the walls. "
+                      "Please switch one of the two off."), object, "flush_into_objects"};
+    double nozzle = std::numeric_limits<double>::max(), z_hop = std::numeric_limits<double>::max(), layer_height = 0.;
+    for (const unsigned int extruder : print.extruders()) {
+        nozzle = std::min(nozzle, config.nozzle_diameter.get_at(extruder));
+        z_hop  = std::min(z_hop, config.z_hop.get_at(extruder));
+    }
+    for (const PrintObject* object : print.objects())
+        layer_height = std::max(layer_height, object->config().layer_height.value);
+    if (1.5 * layer_height > nozzle + EPSILON)
+        return {L("The layer height is too large for brick layers. It can be at most two thirds of the nozzle diameter."), with_bricks, "layer_height"};
+    if (warning != nullptr && z_hop < 0.5 * layer_height - EPSILON) {
+        warning->string  = L("Brick layers print some walls half a layer higher. With a Z-hop of less than half a layer the nozzle can scrape over them.");
+        warning->opt_key = "z_hop";
+    }
+    return {};
+}
+
 // Precondition: Print::validate() requires the Print::apply() to be called its invocation.
 //BBS: refine seq-print validation logic
 StringObjectException Print::validate(StringObjectException *warning, Polygons* collison_polygons, std::vector<std::pair<Polygon, float>>* height_polygons) const
@@ -1629,6 +1694,9 @@ StringObjectException Print::validate(StringObjectException *warning, Polygons* 
             if (const PrintRegionConfig &config = object->printing_region(i).config();
                 config.color_core.value && (config.color_core_filament.value < 1 || config.color_core_filament.value > int(m_config.filament_diameter.size())))
                 return { L("The body inside needs a real filament, not a mixed one."), object, "color_core_filament" };
+
+    if (StringObjectException conflict = check_z_shift_conflicts(*this, m_mixed_filament_mgr, warning); !conflict.string.empty())
+        return conflict;
 
     if (m_config.print_sequence == PrintSequence::ByObject) {
         if (m_config.timelapse_type == TimelapseType::tlSmooth)

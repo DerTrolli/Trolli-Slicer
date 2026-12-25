@@ -699,6 +699,21 @@ public:
     void notify_vhl_dithering_conflict(bool local_z_enabled);
     bool has_incompatible_mixed_filament_in_use() const;
 
+    // Trolli Slicer: smoother slopes and brick layers move the nozzle up and down within a layer and exclude color mixing.
+    enum class ZShiftTrigger {
+        SwitchOnSlopes, // the user has just switched one of the two on
+        SwitchOnBricks,
+        AddMix,         // a mix is about to be added, assigned or picked for painting
+        AssignMix,
+        PaintMix,
+        Loaded          // a project or preset came in that may use both
+    };
+    // Asks the user if there is a conflict. False: do not go on with what was about to happen.
+    bool resolve_z_shift_conflict(ZShiftTrigger why);
+    // Is smoother slopes or brick layers on in the preset or in any object, part or height range?
+    bool z_shift_in_use() const;
+    static bool is_mixed_filament_id(int filament_id);
+
     bool is_export_gcode_scheduled() const;
 
     const Selection& get_selection() const;
@@ -1033,6 +1048,7 @@ private:
     bool m_exported_file { false };
     bool skip_thumbnail_invalid { false };
     bool m_loading_project { false };
+    bool m_z_shift_dialog_open { false };
     std::string m_preview_only_filename;
     int m_valid_plates_count { 0 };
 

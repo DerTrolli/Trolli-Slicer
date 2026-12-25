@@ -6,6 +6,6 @@ On the build server, in `~/lab/build/snapmaker-orca/` (`check/src` = sources to 
 
 - `st_build.sh [file ...]` compiles the files in `recompile.txt` (or only the named ones) and links `check/stobj/slice_new`; `st_old.sh` links `slice_old`. After a header change make `recompile.txt` again: every .cpp in libslic3r that includes the header, directly or not.
 - `slicetest/slice2.sh <old|new> <name>` slices `slicetest/proj/<name>.3mf` into `slicetest/out/<old|new>-<name>/`.
-- `check3.sh` runs the tests of the gradient maths, of the wall pieces and `surf_test.cpp` (the heights in `GCode.cpp`; needs `struct GCode::LocalZGradient` copied out into `gradient_struct.inc`).
+- `check3.sh` runs the tests of the gradient maths, of the wall pieces and `surf_test.cpp` (the heights in `GCode.cpp`; needs `struct GCode::PathHeights` and `struct GCode::LocalZGradient` copied out into `gradient_struct.inc`).
 
 On the PC, in a folder with `out/old-<name>` and `out/new-<name>`: `python3 compare.py <name>` (wall ends, tool changes, filament per colour, lowest nozzle) and `python3 cells.py <name>` (plastic per 1 mm cell and colour, moves below printed plastic).

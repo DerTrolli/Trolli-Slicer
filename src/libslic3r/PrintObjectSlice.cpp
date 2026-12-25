@@ -54,6 +54,12 @@ LayerPtrs new_layers(
 {
     LayerPtrs out;
     out.reserve(object_layers.size());
+    // Trolli Slicer: for smoother slopes the outline of a layer has to contain the whole slope of that layer: slice near its
+    // bottom. Same as in OrcaSlicer (pull request 13766, AGPL-3.0), but never above the middle.
+    double   zaa_min_z = std::numeric_limits<double>::max();
+    for (const PrintRegion& region : print_object->all_regions())
+        if (region.config().zaa_enabled.value)
+            zaa_min_z = std::min(zaa_min_z, region.config().zaa_min_z.value);
     auto     id   = int(print_object->slicing_parameters().raft_layers());
     coordf_t zmin = print_object->slicing_parameters().object_print_z_min;
     Layer   *prev = nullptr;
@@ -61,6 +67,8 @@ LayerPtrs new_layers(
         coordf_t lo = object_layers[i_layer];
         coordf_t hi = object_layers[i_layer + 1];
         coordf_t slice_z = 0.5 * (lo + hi);
+        if (i_layer > 0)
+            slice_z = std::min<coordf_t>(slice_z, lo + zaa_min_z);
         Layer *layer = new Layer(id ++, print_object, hi - lo, hi + zmin, slice_z);
         out.emplace_back(layer);
         if (prev != nullptr) {

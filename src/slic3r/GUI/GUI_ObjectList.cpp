@@ -1196,9 +1196,26 @@ void ObjectList::update_filament_in_config(const wxDataViewItem& item)
     if (!m_config)
         return;
 
+    const int extruder = m_objects_model->GetExtruderNumber(item);
+    if (Plater::is_mixed_filament_id(extruder) && wxGetApp().plater()->z_shift_in_use()) {
+        // Trolli Slicer: show the old filament again and ask when this event is over; a window must not open while the list is edited.
+        auto show = [this, item](int filament) {
+            m_prevent_update_filament_in_config = true;
+            m_objects_model->SetExtruder(wxString::Format("%d", filament), item);
+            m_prevent_update_filament_in_config = false;
+        };
+        show(m_config->has("extruder") ? m_config->extruder() : 0);
+        CallAfter([this, item, extruder, show]() {
+            if (wxGetApp().plater()->resolve_z_shift_conflict(Plater::ZShiftTrigger::AssignMix)) {
+                show(extruder);
+                update_filament_in_config(item);
+            }
+        });
+        return;
+    }
+
     take_snapshot("Change Filament");
 
-    const int extruder = m_objects_model->GetExtruderNumber(item);
     m_config->set_key_value("extruder", new ConfigOptionInt(extruder));
 
     // BBS
@@ -6191,6 +6208,9 @@ void ObjectList::set_extruder_for_selected_items(const int extruder)
     GetSelections(sels);
 
     if (sels.empty())
+        return;
+
+    if (Plater::is_mixed_filament_id(extruder) && !wxGetApp().plater()->resolve_z_shift_conflict(Plater::ZShiftTrigger::AssignMix))
         return;
 
     take_snapshot("Change Filaments");

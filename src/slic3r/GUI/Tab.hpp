@@ -468,6 +468,9 @@ protected:
 
     ConfigManipulation m_config_manipulation;
     ConfigManipulation get_config_manipulation();
+    // Trolli Slicer: false if the user must not or does not want to combine this new value with what is in use already.
+    bool               z_shift_allows(const std::string& opt_key, const DynamicPrintConfig& config) const;
+    std::map<std::string, int> m_last_filament_ids; // the filament settings of the process preset before a change
     friend class EditGCodeDialog;
 };
 
