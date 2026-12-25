@@ -1371,6 +1371,7 @@ void MenuFactory::create_extra_object_menu()
     append_menu_item_simplify(&m_object_menu);
     // ObjectMesh Subdivision
     append_menu_item_smooth_mesh(&m_object_menu);
+    append_menu_item_texture_mesh(&m_object_menu);
     // merge to single part
     append_menu_item_merge_parts_to_single_part(&m_object_menu);
     // Object Center
@@ -1422,6 +1423,7 @@ void MenuFactory::create_bbl_assemble_object_menu()
     append_menu_item_simplify(&m_assemble_object_menu);
     // Object Mesh Subdivision
     append_menu_item_smooth_mesh(&m_assemble_object_menu);
+    append_menu_item_texture_mesh(&m_assemble_object_menu);
     m_assemble_object_menu.AppendSeparator();
 }
 
@@ -1501,6 +1503,7 @@ void MenuFactory::create_bbl_part_menu()
     append_menu_item_fix_through_netfabb(menu);
     append_menu_item_simplify(menu);
     append_menu_item_smooth_mesh(menu);
+    append_menu_item_texture_mesh(menu);
     append_menu_item_center(menu);
     append_menu_item_drop(menu);
     append_menu_items_mirror(menu);
@@ -2007,6 +2010,15 @@ void MenuFactory::append_menu_item_smooth_mesh(wxMenu* menu)
     wxMenuItem* menu_item = append_menu_item(
         menu, wxID_ANY, keep_paint ? _L("Subdivision mesh") : _L("Subdivision mesh") + _L("(Lost color)"), "", [](wxCommandEvent&) { obj_list()->smooth_mesh(); }, "", menu,
         []() { return plater()->can_smooth_mesh(); }, m_parent);
+}
+
+// Trolli Slicer
+void MenuFactory::append_menu_item_texture_mesh(wxMenu* menu)
+{
+    // The menus are built once, so a change of the setting shows after the next start.
+    if (wxGetApp().app_config->get_bool("experimental_surface_texture"))
+        append_menu_item(menu, wxID_ANY, _L("Surface texture (experimental)") + dots, "", [](wxCommandEvent&) { obj_list()->texture_mesh(); }, "", menu,
+            []() { return plater()->can_smooth_mesh(); }, m_parent);
 }
 
 void MenuFactory::append_menu_item_center(wxMenu* menu)

@@ -475,6 +475,9 @@ void AppConfig::set_defaults()
     if (get("keep_paint_on_mesh_change").empty()) {
         set_bool("keep_paint_on_mesh_change", true);
     }
+    if (get("experimental_surface_texture").empty()) {
+        set_bool("experimental_surface_texture", false);
+    }
     if (get("linear_defletion", "angle_defletion").empty()) {
         set("linear_defletion", "0.003");
         set("angle_defletion", "0.5");

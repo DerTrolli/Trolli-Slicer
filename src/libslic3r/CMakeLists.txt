@@ -303,6 +303,8 @@ set(lisbslic3r_sources
     GradientField.hpp
     PaintTransfer.cpp
     PaintTransfer.hpp
+    SurfaceTexture.cpp
+    SurfaceTexture.hpp
     MixedGradient.hpp
     WallBridges.hpp
     ShowThrough.hpp

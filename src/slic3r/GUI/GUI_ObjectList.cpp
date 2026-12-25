@@ -16,6 +16,8 @@
 #include "wxExtensions.hpp"
 #include "libslic3r/Model.hpp"
 #include "libslic3r/PaintTransfer.hpp"
+#include "libslic3r/SurfaceTexture.hpp"
+#include "SurfaceTextureDialog.hpp"
 #include "libslic3r/TriangleMeshDeal.hpp"
 #include "GLCanvas3D.hpp"
 #include "Selection.hpp"
@@ -29,6 +31,10 @@
 
 #include <boost/algorithm/string.hpp>
 #include <optional>
+#include <atomic>
+#include <chrono>
+#include <future>
+#include <set>
 #include <thread>
 #include <wx/progdlg.h>
 #include <wx/listbook.h>
@@ -6036,6 +6042,126 @@ void GUI::ObjectList::smooth_mesh()
             }
         });
     });
+}
+
+// Trolli Slicer: the user waits for the result, so the model can not change meanwhile
+void ObjectList::texture_mesh()
+{
+    Plater *plater = wxGetApp().plater();
+    if (plater == nullptr || m_smooth_mesh_thread.joinable())
+        return;
+    std::vector<int> obj_idxs, vol_idxs;
+    get_selection_indexes(obj_idxs, vol_idxs);
+
+    // the selected parts, or all parts of the selected objects
+    struct Target
+    {
+        int          object_idx;
+        ModelVolume *volume;
+        Transform3d  world;
+    };
+    std::vector<Target> targets;
+    for (int obj_idx : obj_idxs) {
+        ModelObject *obj = object(obj_idx);
+        if (obj == nullptr || obj->instances.empty())
+            continue;
+        for (int vol_idx = 0; vol_idx < int(obj->volumes.size()); ++vol_idx)
+            if (ModelVolume *volume = obj->volumes[vol_idx];
+                volume->is_model_part() && (vol_idxs.empty() || std::find(vol_idxs.begin(), vol_idxs.end(), vol_idx) != vol_idxs.end()))
+                targets.push_back({obj_idx, volume, obj->instances.front()->get_matrix() * volume->get_matrix()});
+        if (!vol_idxs.empty())
+            break;
+    }
+    if (targets.empty())
+        return;
+
+    double         area = 0., flat_area = 0.;
+    std::set<int>  filaments;
+    for (const Target &target : targets) {
+        const indexed_triangle_set &its    = target.volume->mesh().its;
+        const Matrix3d              linear = target.world.linear();
+        for (const auto &f : its.indices) {
+            const Vec3d a = its.vertices[f[0]].cast<double>();
+            const Vec3d n = 0.5 * (linear * (its.vertices[f[1]].cast<double>() - a)).cross(linear * (its.vertices[f[2]].cast<double>() - a));
+            area += n.norm();
+            if (std::abs(n.z()) > 0.999 * n.norm())
+                flat_area += n.norm();
+        }
+        if (const auto &paint = target.volume->mmu_segmentation_facets.get_data(); !paint.triangles_to_split.empty())
+            for (size_t state = 1; state < paint.used_states.size(); ++state)
+                if (paint.used_states[state])
+                    filaments.insert(int(state));
+    }
+    SurfaceTextureDialog dialog(static_cast<wxWindow *>(wxGetApp().mainframe), area, flat_area, {filaments.begin(), filaments.end()});
+    if (dialog.ShowModal() != wxID_OK)
+        return;
+
+    std::vector<SurfaceTextureResult> results;
+    {
+        std::vector<SurfaceTextureJob> jobs;
+        for (const Target &target : targets)
+            jobs.emplace_back(*target.volume, target.world, dialog.height_map(), dialog.params());
+        ProgressDialog    progress(_L("Surface texture (experimental)"), _L("Working on the surface..."), 100, static_cast<wxWindow *>(wxGetApp().mainframe),
+                                   wxPD_AUTO_HIDE | wxPD_APP_MODAL | wxPD_CAN_ABORT);
+        std::atomic<bool> cancelled{false};
+        auto              work = std::async(std::launch::async, [&jobs, &cancelled]() {
+            std::vector<SurfaceTextureResult> out;
+            for (const SurfaceTextureJob &job : jobs)
+                out.push_back(job.run([&cancelled]() { return cancelled.load(); }));
+            return out;
+        });
+        while (work.wait_for(std::chrono::milliseconds(100)) != std::future_status::ready)
+            if (!progress.Pulse())
+                cancelled = true;
+        try {
+            results = work.get();
+        } catch (const std::exception &e) {
+            BOOST_LOG_TRIVIAL(error) << "Surface texture: " << e.what();
+            show_error(nullptr, _L("The surface texture could not be made."));
+            return;
+        }
+        if (cancelled)
+            return;
+    }
+
+    using Error = SurfaceTextureResult::Error;
+    bool     coarser = false, any = false;
+    wxString message;
+    for (size_t i = 0; i < results.size(); ++i) {
+        coarser |= results[i].coarser;
+        any |= results[i].error == Error::None;
+        const std::string &name = targets[i].volume->name;
+        if (results[i].error == Error::OpenEdges)
+            message += format_wxstr(_L("%1% has holes. Please repair it first."), name) + "\n";
+        else if (results[i].error == Error::Folded)
+            message += format_wxstr(_L("%1% was not changed: the relief is too deep for its shape. Please choose a smaller depth."), name) + "\n";
+        else if (results[i].error == Error::NothingInArea && results.size() == 1)
+            message += _L("Nothing was changed: there is no surface to work on. Flat bottoms and tops stay smooth if that option is on.") + "\n";
+    }
+    if (any) {
+        plater->take_snapshot("Surface texture");
+        std::set<int> changed;
+        for (size_t i = 0; i < results.size(); ++i) {
+            if (results[i].error != Error::None)
+                continue;
+            ModelVolume *volume = targets[i].volume;
+            volume->set_mesh(std::move(results[i].its));
+            volume->calculate_convex_hull();
+            volume->invalidate_convex_hull_2d();
+            volume->set_new_unique_id();
+            apply_paint(*volume, std::move(results[i].paint));
+            changed.insert(targets[i].object_idx);
+        }
+        for (int obj_idx : changed) {
+            object(obj_idx)->invalidate_bounding_box();
+            object(obj_idx)->ensure_on_bed();
+            plater->changed_mesh(obj_idx);
+        }
+        if (coarser)
+            message += _L("The triangles are larger than asked for, because the model would have too many of them.");
+    }
+    if (!message.empty())
+        MessageDialog(static_cast<wxWindow *>(wxGetApp().mainframe), message, _L("Surface texture (experimental)"), wxOK | wxICON_INFORMATION).ShowModal();
 }
 
 void ObjectList::update_item_error_icon(const int obj_idx, const int vol_idx) const
