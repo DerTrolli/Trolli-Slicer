@@ -1013,6 +1013,14 @@ GCodeString WipeTowerIntegration::append_tcr2(GCode& gcodegen, const WipeTower::
     }
     end_filament_gcode_str = toolchange_retract_str + end_filament_gcode_str;
 
+    // Trolli Slicer: a tower without its sparse layers is lower than the print, and the tool change G-code lifts only from where
+    // the nozzle is. Go up to the layer first. From Snapmaker/OrcaSlicer PR 967, AGPL-3.0,
+    // https://github.com/Snapmaker/OrcaSlicer/pull/967
+    if (!tcr.priming && needs_toolchange && current_z - z > EPSILON) {
+        end_filament_gcode_str += gcodegen.writer().travel_to_z(current_z, "Restore layer Z before toolchange", true);
+        check_add_eol(end_filament_gcode_str);
+    }
+
     std::string toolchange_gcode_str = end_filament_gcode_str;
     std::string deretraction_str;
 
@@ -1141,7 +1149,8 @@ GCodeString WipeTowerIntegration::append_tcr2(GCode& gcodegen, const WipeTower::
     if (!is_approx(z, current_z)) {
         gcode += gcodegen.writer().retract();
         gcode += gcodegen.writer().travel_to_z(current_z, "Travel back up to the topmost object layer.");
-        gcode += gcodegen.writer().unretract();
+        // Trolli Slicer: stay pulled back for the trip to the model, and do not wipe along a path from the height of the tower.
+        gcodegen.m_wipe.reset_path();
     }
     else {
         // Prepare a future wipe.
@@ -1487,6 +1496,29 @@ GCodeString WipeTowerIntegration::prime(GCode& gcodegen)
     return gcode;
 }
 
+// Trolli Slicer: is this tower layer left out when sparse layers are not printed?
+bool WipeTowerIntegration::tower_layer_is_sparse(size_t layer) const
+{
+    if (layer == 0 || layer >= m_tool_changes.size())
+        return false; // the first layer carries the brim (Snapmaker/OrcaSlicer PR 1324, AGPL-3.0)
+    if (layer < m_local_z_tool_changes.size() && !m_local_z_tool_changes[layer].empty())
+        return false; // the purge lines of the Local-Z passes need the wall and the fill of this layer
+    if (layer < m_local_z_reserve_boxes.size() && !m_local_z_reserve_boxes[layer].empty())
+        return false;
+    const std::vector<WipeTower::ToolChangeResult> &changes = m_tool_changes[layer];
+    return changes.size() == 1 && changes.front().initial_tool == changes.front().new_tool;
+}
+
+// Height of a tower layer when the sparse layers below it were not printed.
+double WipeTowerIntegration::compacted_tower_z(size_t layer, double base_z) const
+{
+    double z = base_z;
+    for (size_t i = 0; i <= layer && i < m_tool_changes.size(); ++i)
+        if (!m_tool_changes[i].empty() && !tower_layer_is_sparse(i))
+            z += m_tool_changes[i].front().layer_height;
+    return z;
+}
+
 GCodeString WipeTowerIntegration::tool_change(GCode& gcodegen, int extruder_id, bool finish_layer,
                                               bool local_z_unplanned, double local_z_nominal_layer_z)
 {
@@ -1529,8 +1561,13 @@ GCodeString WipeTowerIntegration::tool_change(GCode& gcodegen, int extruder_id, 
         if (extruder_id < 0 || !gcodegen.writer().need_toolchange(extruder_id))
             return {};
         const double current_z          = gcodegen.writer().get_position().z();
-        const double tower_z            = local_z_nominal_layer_z >= 0. ? local_z_nominal_layer_z : current_z;
-        const double toolchange_print_z = tower_z - gcodegen.config().z_offset.value;
+        const double nominal_z          = local_z_nominal_layer_z >= 0. ? local_z_nominal_layer_z : current_z;
+        const double toolchange_print_z = nominal_z - gcodegen.config().z_offset.value;
+        // Trolli Slicer: same height as the rest of this tower layer, or the purge lines hang in the air above a tower without its
+        // sparse layers and the next tower layer goes through them.
+        const bool   compacted          = gcodegen.config().wipe_tower_no_sparse_layers.value && !gcodegen.is_BBL_Printer() &&
+                                          m_layer_idx >= 0 && size_t(m_layer_idx) < m_tool_changes.size();
+        const double tower_z            = compacted ? compacted_tower_z(size_t(m_layer_idx), gcodegen.config().z_offset.value) : nominal_z;
 
         if (m_layer_idx >= 0 && size_t(m_layer_idx) < m_local_z_tool_changes.size() &&
             size_t(m_layer_idx) < m_local_z_tool_change_idx.size()) {
@@ -1772,18 +1809,13 @@ GCodeString WipeTowerIntegration::tool_change(GCode& gcodegen, int extruder_id, 
                 double wipe_tower_z  = -1;
                 bool   ignore_sparse = false;
                 if (gcodegen.config().wipe_tower_no_sparse_layers.value) {
-                    wipe_tower_z  = m_last_wipe_tower_print_z;
-                    ignore_sparse = (m_tool_changes[m_layer_idx].size() == 1 &&
-                                     m_tool_changes[m_layer_idx].front().initial_tool == m_tool_changes[m_layer_idx].front().new_tool &&
-                                     m_layer_idx != 0);
-                    if (m_tool_change_idx == 0 && !ignore_sparse)
-                        wipe_tower_z = m_last_wipe_tower_print_z + m_tool_changes[m_layer_idx].front().layer_height;
+                    ignore_sparse = tower_layer_is_sparse(m_layer_idx);
+                    wipe_tower_z  = compacted_tower_z(m_layer_idx, gcodegen.config().z_offset.value);
                 }
 
                 if (!ignore_sparse) {
                     realign_nominal_toolchange_idx(extruder_id);
                     gcode += append_tcr2(gcodegen, m_tool_changes[m_layer_idx][m_tool_change_idx++], extruder_id, wipe_tower_z);
-                    m_last_wipe_tower_print_z = wipe_tower_z;
                 }
             }
         }
@@ -1837,8 +1869,11 @@ bool WipeTowerIntegration::is_empty_wipe_tower_gcode(GCode& gcodegen, int extrud
 
     bool ignore_sparse = false;
     if (gcodegen.config().wipe_tower_no_sparse_layers.value) {
-        ignore_sparse = (m_tool_changes[m_layer_idx].size() == 1 &&
-                         m_tool_changes[m_layer_idx].front().initial_tool == m_tool_changes[m_layer_idx].front().new_tool);
+        // same rule as in tool_change()
+        ignore_sparse = gcodegen.is_BBL_Printer() ?
+                            (m_tool_changes[m_layer_idx].size() == 1 &&
+                             m_tool_changes[m_layer_idx].front().initial_tool == m_tool_changes[m_layer_idx].front().new_tool) :
+                            tower_layer_is_sparse(m_layer_idx);
     }
 
     if (m_enable_timelapse_print && m_is_first_print) {
