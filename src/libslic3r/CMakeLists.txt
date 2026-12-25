@@ -301,6 +301,8 @@ set(lisbslic3r_sources
     MinimumSpanningTree.hpp
     GradientField.cpp
     GradientField.hpp
+    PaintTransfer.cpp
+    PaintTransfer.hpp
     MixedGradient.hpp
     WallBridges.hpp
     ShowThrough.hpp
