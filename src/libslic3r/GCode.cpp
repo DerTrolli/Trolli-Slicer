@@ -3494,7 +3494,13 @@ void GCode::_do_export(Print& print, GCodeOutputStream& file, ThumbnailsGenerato
                     } else {
                         file.write(this->retract());
                     }
-                    file.write(m_writer.travel_to_z(m_max_layer_z));
+                    // Trolli Slicer: stay as high as the filament change left the nozzle, and at least a lift above the finished
+                    // objects. From OrcaSlicer, AGPL-3.0: https://github.com/OrcaSlicer/OrcaSlicer/pull/18153
+                    if (prime_extruder)
+                        file.write(m_writer.travel_to_z(std::max(m_max_layer_z + m_writer.config.z_hop.get_at(initial_extruder_id),
+                                                                 m_writer.get_position().z()), "", true));
+                    else
+                        file.write(m_writer.travel_to_z(m_max_layer_z));
                     {
                         GCodeString gcode(m_gcode_arena);
                         this->travel_to(gcode, Point(0, 0), erNone, "move to origin position for next object");
