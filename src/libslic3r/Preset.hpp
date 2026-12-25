@@ -56,6 +56,7 @@
 #define BBL_JSON_KEY_FILAMENT_ID    "filament_id"
 #define BBL_JSON_KEY_UPDATE_TIME    "updated_time"
 #define BBL_JSON_KEY_INHERITS       "inherits"
+#define BBL_JSON_KEY_INCLUDES       "include"
 #define BBL_JSON_KEY_INSTANTIATION  "instantiation"
 #define BBL_JSON_KEY_NOZZLE_DIAMETER            "nozzle_diameter"
 #define BBL_JSON_KEY_PRINTER_TECH                 "machine_tech"
@@ -68,6 +69,9 @@
 
 // Orca extension
 #define ORCA_JSON_KEY_RENAMED_FROM              "renamed_from"
+
+// Trolli Slicer: support interface speed as it stands in the file of a maker, in percent of the support speed
+#define TROLLI_JSON_KEY_INTERFACE_PERCENT       "support_interface_speed_percent"
 
 
 namespace Slic3r {

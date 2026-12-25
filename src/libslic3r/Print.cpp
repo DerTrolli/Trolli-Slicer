@@ -19,6 +19,7 @@
 #include "GCode/WipeTowerHelper.hpp"
 #include "Utils.hpp"
 #include "PrintConfig.hpp"
+#include "PrinterMixing.hpp"
 #include "FilamentHotBedNozzleRules.hpp"
 #include "Model.hpp"
 #include "format.hpp"
@@ -2237,6 +2238,35 @@ StringObjectException Print::validate(StringObjectException *warning, Polygons* 
     if (!this->has_same_shrinkage_compensations()){
         warning->string = L("Filament shrinkage will not be used because filament shrinkage for the used filaments differs significantly.");
         warning->opt_key = "";
+    }
+    // Trolli Slicer: limits of numbers with decimals, the fields in the window can only limit whole numbers.
+    for (const PrintObject *object : m_objects)
+        for (const PrintRegion &region : object->all_regions()) {
+            const PrintRegionConfig &config = region.config();
+            if (config.zaa_enabled.value && (config.zaa_min_z.value < 0.01 - EPSILON || config.zaa_min_z.value > 0.2 + EPSILON))
+                return { L("\"Thinnest line\" must be between 0.01 and 0.2 mm."), object, "zaa_min_z" };
+            if (config.brick_layers.value && (config.brick_layers_flow_ratio.value < 0.8 - EPSILON || config.brick_layers_flow_ratio.value > 1.3 + EPSILON))
+                return { L("\"Flow of the raised walls\" must be between 0.8 and 1.3."), object, "brick_layers_flow_ratio" };
+        }
+
+    // Trolli Slicer: mixed colors change the filament in every layer, only tell the user when that cannot work by itself.
+    // As in Sidebar::update_color_mix_ability(), some presets name the copy and mirror mode only in the name of the preset.
+    if (warning && warning->string.empty()) {
+        const auto       *preset       = m_full_print_config.option<ConfigOptionString>("printer_settings_id");
+        const std::string printer_name = m_config.printer_model.value + "\n" + (preset ? preset->value : std::string());
+        if (const MixingAbility ability = mixing_ability(nozzles, m_config.manual_filament_change.value, m_config.change_filament_gcode.value, printer_name);
+            !can_mix_colors(ability)) {
+            const size_t num_physical = m_config.filament_colour.size();
+            for (const PrintObject *object : m_objects)
+                for (const PrintRegion &region : object->all_regions())
+                    for (const int filament : {region.config().wall_filament.value, region.config().sparse_infill_filament.value, region.config().solid_infill_filament.value})
+                        if (filament > 0 && m_mixed_filament_mgr.is_mixed(unsigned(filament), num_physical)) {
+                            warning->string = ability == MixingAbility::ByHand ?
+                                L("This plate uses mixed colors, but this printer changes filament by hand. It will stop for every change.") :
+                                L("This plate uses mixed colors, but both heads of this printer print the same in this mode, so colors cannot be mixed.");
+                            return {};
+                        }
+        }
     }
     return {};
 }
