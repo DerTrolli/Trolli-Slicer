@@ -24179,9 +24179,6 @@ void Plater::on_config_change(const DynamicPrintConfig &config)
             update_scheduled = true;
             print_sequence_changed = true;
         }
-        else if (opt_key == "manual_filament_change" || opt_key == "change_filament_gcode") {
-            p->sidebar->update_color_mix_ability();
-        }
         else if (opt_key == "printer_model") {
             p->reset_gcode_toolpaths();
             // update to force bed selection(for texturing)
