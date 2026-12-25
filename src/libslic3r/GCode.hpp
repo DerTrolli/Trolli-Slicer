@@ -775,6 +775,7 @@ private:
 
     friend class Wipe;
     friend class WipeTowerIntegration;
+    friend struct GCodeWipeTowerTestAccess;
     friend class PressureEqualizer;
     friend class Print;
     friend class SmallAreaInfillFlowCompensator;

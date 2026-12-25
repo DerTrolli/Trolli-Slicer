@@ -951,13 +951,16 @@ GCodeString WipeTowerIntegration::append_tcr2(GCode& gcodegen, const WipeTower::
         gcodegen.m_avoid_crossing_perimeters.use_external_mp_once();
         Point move_pos = wipe_tower_point_to_object_point(gcodegen, start_pos + plate_origin_2d);
         gcodegen.travel_to(gcode, move_pos,erMixed,"Travel to a Wipe Tower");
-        gcode += gcodegen.unretract();
+        if (!will_go_down)
+            gcode += gcodegen.unretract();
     }
 
     if (will_go_down) {
+        // Trolli Slicer: stay pulled back until the nozzle is down on the tower. The move is forced, because the nozzle can still be
+        // lifted here.
         gcode += gcodegen.writer().retract();
-        gcode += gcodegen.writer().travel_to_z(z, "Travel down to the last wipe tower layer.");
-        gcode += gcodegen.writer().unretract();
+        gcode += gcodegen.writer().travel_to_z(z, "Travel down to the last wipe tower layer.", true);
+        gcode += gcodegen.unretract();
     }
 
     const bool needs_toolchange = gcodegen.writer().need_toolchange(new_extruder_id);
