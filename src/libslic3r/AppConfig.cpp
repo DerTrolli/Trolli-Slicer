@@ -468,6 +468,10 @@ void AppConfig::set_defaults()
     if (get("show_colour_hints").empty()) {
         set_bool("show_colour_hints", true);
     }
+    // Trolli Slicer: colors, supports, seam and fuzzy skin stay when a part is cut, split, subdivided, replaced or reloaded
+    if (get("cut_keep_paint").empty()) {
+        set_bool("cut_keep_paint", true);
+    }
     if (get("linear_defletion", "angle_defletion").empty()) {
         set("linear_defletion", "0.003");
         set("angle_defletion", "0.5");
