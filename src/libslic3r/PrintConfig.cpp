@@ -5668,7 +5668,8 @@ void PrintConfigDef::init_fff_params()
     def->label = L("No sparse layers (beta)");
     def->tooltip = L("If enabled, the wipe tower will not be printed on layers with no tool changes. "
                     "On layers with a tool change, extruder will travel downward to print the wipe tower. "
-                    "User is responsible for ensuring there is no collision with the print.");
+                    "User is responsible for ensuring there is no collision with the print. "
+                    "Keep the tower well away from the objects.");
     def->mode = comDevelop;
     def->set_default_value(new ConfigOptionBool(false));
 
