@@ -303,6 +303,7 @@ set(lisbslic3r_sources
     GradientField.hpp
     MixedGradient.hpp
     ShowThrough.hpp
+    FaceStack.hpp
     ShowThroughScan.cpp
     ShowThroughScan.hpp
     MixedFilament.cpp

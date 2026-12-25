@@ -3,10 +3,13 @@
 #include <stdio.h>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <optional>
+#include <tuple>
 
 #include "../ClipperUtils.hpp"
 #include "../ColorCore.hpp"
+#include "../FaceStack.hpp"
 #include "../Geometry.hpp"
 #include "../Layer.hpp"
 #include "../Print.hpp"
@@ -1200,26 +1203,202 @@ void export_group_fills_to_svg(const char *path, const std::vector<SurfaceFill> 
 }
 #endif
 
+// Trolli Slicer: the stacks between two filaments (0-based, with known colors and TDs), kept for the other layers and objects.
+// The last two arguments are those of FaceStack::make_table().
+static const FaceStack::Table& face_stack(const Print &print, size_t a, size_t b, double height, int layers, double in_turn, bool one_place)
+{
+    static const FaceStack::Table unknown;
+    const std::vector<std::string> &colors = print.config().filament_colour.values;
+    const std::vector<double>      &tds    = print.gradient_transmission_distances();
+    ShowThrough::Rgb color_a, color_b;
+    if (std::max(a, b) >= std::min(tds.size(), colors.size()) || !ShowThrough::parse_colour(colors[a], color_a) || !ShowThrough::parse_colour(colors[b], color_b))
+        return unknown;
+
+    using Key = std::tuple<ShowThrough::Rgb, double, ShowThrough::Rgb, double, double, int, double, bool>;
+    static std::mutex                      mutex;
+    static std::map<Key, FaceStack::Table> tables;
+    std::scoped_lock                       lock(mutex);
+    const auto [it, added] = tables.try_emplace(Key(color_a, tds[a], color_b, tds[b], height, layers, in_turn, one_place));
+    if (added) {
+        const auto strengths = MixedGradient::strengths_of({tds[a], tds[b]});
+        it->second = FaceStack::make_table(color_a, tds[a], color_b, tds[b], height, layers, in_turn, one_place, [&strengths](double seen) {
+            return MixedGradient::printed_share(seen, strengths[0], strengths[1]);
+        });
+    }
+    return it->second;
+}
+
+// Trolli Slicer: the layers under the faces of gradients, planned together (gradient_face_layers), see FaceStack.hpp.
+// Every place of a visible face says which filament the layers under it print in.
+struct FacePlan
+{
+    struct Face
+    {
+        int        depth;     // of this layer below a top face or above a bottom face, 0 = visible
+        double     slice_z;   // of the face
+        size_t     layer_idx; // of the face
+        ExPolygons area;
+        std::vector<BoundingBox> boxes;
+    };
+    FacePlan(const Print &print, double layer_height, int layers, double blend) : print(print), layer_height(layer_height), layers(layers), blend(blend) {}
+
+    const Print      &print;
+    double            layer_height;
+    int               layers;
+    double            blend;
+    std::vector<Face> faces; // the nearest one first
+
+    const Face* at(const Point &point) const
+    {
+        for (const Face &face : faces)
+            for (size_t i = 0; i < face.area.size(); ++i)
+                if (face.boxes[i].contains(point) && face.area[i].contains(point))
+                    return &face;
+        return nullptr;
+    }
+
+    // The filament at a place of the face, 0 if it is not planned.
+    unsigned int filament(const Face &face, const MixedGradient::GradientCourse &course, const Vec2d &p, long line)
+    {
+        const double       s    = course.s_at(p.x(), p.y(), face.slice_z); // the place of the face, not of this layer
+        const long         k    = course.segment_at(s);
+        const unsigned int from = course.from(k), to = course.to(k);
+        // how much of a segment of the gradient lies on 1 mm of the face
+        const double       run  = std::hypot(course.dir[0], course.dir[1]) * double(course.segments()) / course.length_mm;
+        if (run > 0.25) // the areas would be thin stripes
+            return 0;
+        const bool   one_place = run < 0.01;
+        const int    in_turn   = one_place ? (blend > 0. ? 100 : 0) : 2 * int(std::lround(50. * std::min(blend * run, 0.6)));
+        const auto   [it, added] = m_stacks.try_emplace({std::min(from, to), std::max(from, to), unsigned(in_turn), unsigned(one_place)});
+        if (added && from != to)
+            it->second = &face_stack(print, std::min(from, to) - 1, std::max(from, to) - 1, layer_height, layers, in_turn / 100., one_place);
+        const FaceStack::Table *stack = it->second;
+        // Of very opaque filaments only the visible layer counts: a hard edge would be worse than lines.
+        if (stack == nullptr || !stack->valid() || (!one_place && stack->biggest_step > 35.))
+            return 0;
+        const double seen = course.seen_to(s, k);
+        return stack->second(from > to ? 1. - seen : seen, face.depth, line) ? std::max(from, to) : std::min(from, to);
+    }
+
+private:
+    std::map<std::array<unsigned int, 4>, const FaceStack::Table*> m_stacks;
+};
+
+// Numbers of parallel lines, neighbours differ by one, also where the distance of the lines is not exactly the expected one.
+class LineNumbers
+{
+public:
+    void add(const Vec2d &a, const Vec2d &b)
+    {
+        const auto [angle, offset] = place_of(a, b);
+        m_lines[angle].emplace_back(offset, 0);
+    }
+    void count(double spacing)
+    {
+        for (auto &[angle, lines] : m_lines) {
+            std::sort(lines.begin(), lines.end());
+            for (size_t i = 1; i < lines.size(); ++i)
+                lines[i].second = lines[i - 1].second + std::lround((lines[i].first - lines[i - 1].first) / spacing);
+        }
+    }
+    long at(const Vec2d &a, const Vec2d &b) const
+    {
+        const auto [angle, offset] = place_of(a, b);
+        const auto it = m_lines.find(angle);
+        if (it == m_lines.end())
+            return 0;
+        const auto next = std::lower_bound(it->second.begin(), it->second.end(), std::make_pair(offset, std::numeric_limits<long>::min()));
+        return (next == it->second.end() ? std::prev(next) : next)->second;
+    }
+
+private:
+    static std::pair<int, double> place_of(const Vec2d &a, const Vec2d &b)
+    {
+        Vec2d d = (b - a).normalized();
+        if (d.x() < -1e-3 || (std::abs(d.x()) <= 1e-3 && d.y() < 0.))
+            d = -d;
+        // steps of 2 degrees, with the usual angles in the middle of a step
+        return {int(std::floor(Geometry::rad2deg(std::atan2(d.y(), d.x())) / 2. + 0.25)), d.x() * a.y() - d.y() * a.x()};
+    }
+    std::map<int, std::vector<std::pair<double, long>>> m_lines;
+};
+
+// The lines of a planned face, sorted into blocks: every block has one filament and is one area, so that the nozzle does not
+// jump between two areas of the same filament on every line.
+class FaceBlocks
+{
+public:
+    FaceBlocks(bool no_sort) : m_no_sort(no_sort) {}
+    void append(ExtrusionPath &&path, unsigned int filament, double spacing)
+    {
+        const Points &points = path.polyline.points;
+        const Points  head(points.begin(), points.begin() + std::min<size_t>(points.size(), 4));
+        const double  reach  = scale_(2.3 * spacing); // lines of two filaments in turn belong together as well
+        Block        *block  = nullptr;
+        for (auto it = m_blocks.rbegin(); it != m_blocks.rend() && block == nullptr; ++it)
+            if (it->collection->filament_override == filament && close_to(it->tail, head, reach))
+                block = &*it;
+        if (block == nullptr) {
+            block                                = &m_blocks.emplace_back();
+            block->collection                    = new ExtrusionEntityCollection();
+            block->collection->no_sort           = m_no_sort;
+            block->collection->filament_override = filament;
+        }
+        block->tail.assign(points.end() - std::min<size_t>(points.size(), 4), points.end());
+        block->collection->append(std::move(path));
+    }
+    void move_to(ExtrusionEntitiesPtr &out)
+    {
+        for (Block &block : m_blocks)
+            out.emplace_back(block.collection);
+        m_blocks.clear();
+    }
+
+private:
+    struct Block
+    {
+        ExtrusionEntityCollection *collection = nullptr;
+        Points                     tail; // the end of its last line
+    };
+    static bool close_to(const Points &one, const Points &other, double reach)
+    {
+        const double reach2 = reach * reach;
+        for (size_t i = 1; i < one.size(); ++i)
+            for (size_t k = 1; k < other.size(); ++k)
+                if (Line::distance_to_squared(one[i - 1], other[k - 1], other[k]) < reach2 || Line::distance_to_squared(one[i], other[k - 1], other[k]) < reach2 ||
+                    Line::distance_to_squared(other[k - 1], one[i - 1], one[i]) < reach2 || Line::distance_to_squared(other[k], one[i - 1], one[i]) < reach2)
+                    return true;
+        return false;
+    }
+    bool               m_no_sort;
+    std::vector<Block> m_blocks;
+};
+
 // Trolli Slicer: the lines of an infill in a colour gradient, sorted by the filament each of them prints in. A line that runs
 // along the gradient changes its filament on the way. Returns one collection per filament.
 // `shift` moves the choice of all lines, so that the layers of a stack do not repeat each other. With `together` all lines
 // make the same choice: then only the layers mix, and a layer needs no more filaments than the gradient has at its height.
-// A filament whose share is below `rare` is left out.
+// A filament whose share is below `rare` is left out. Where `plan` knows a face, it chooses instead.
 static ExtrusionEntitiesPtr split_gradient_face(const ExtrusionEntityCollection &face, const std::vector<PrintObject::GradientOfLine> &lines,
-                                                size_t layer_idx, double z, double shortest, double shift = 0., bool together = false, double rare = 0.)
+                                                size_t layer_idx, double z, double shortest, double shift = 0., bool together = false, double rare = 0.,
+                                                FacePlan *plan = nullptr)
 {
     const auto threshold_of = [shift, together, rare](long number) {
         const double x = (together ? 0. : MixedGradient::line_threshold(number)) + shift;
         return std::clamp(x - std::floor(x), rare, 1. - rare);
     };
-    // the painted line (step 5 of the gradient plan) at a point of the face
+    // the painted line (step 5 of the gradient plan) at a point of the face, on some layer
     struct Island { size_t line; const ExPolygon *area; BoundingBox box; };
-    std::vector<Island> islands;
-    for (size_t i = 0; i < lines.size() && lines.size() > 1; ++i)
-        if (layer_idx < lines[i].areas.size())
-            for (const ExPolygon &island : lines[i].areas[layer_idx])
-                islands.push_back({i, &island, get_extents(island)});
-    const auto line_at = [&islands](const Vec2d &p) -> size_t {
+    std::map<size_t, std::vector<Island>> islands_of_layers;
+    const auto line_on = [&lines, &islands_of_layers](const Vec2d &p, size_t layer_idx) -> size_t {
+        if (lines.size() < 2)
+            return 0;
+        const auto [layer, added] = islands_of_layers.try_emplace(layer_idx);
+        std::vector<Island> &islands = layer->second;
+        for (size_t i = 0; i < lines.size() && added; ++i)
+            if (layer_idx < lines[i].areas.size())
+                for (const ExPolygon &island : lines[i].areas[layer_idx])
+                    islands.push_back({i, &island, get_extents(island)});
         if (islands.empty())
             return 0;
         const Point point = scaled<coord_t>(p);
@@ -1241,6 +1420,7 @@ static ExtrusionEntitiesPtr split_gradient_face(const ExtrusionEntityCollection 
         }
         return nearest;
     };
+    const auto line_at = [&line_on, layer_idx](const Vec2d &p) { return line_on(p, layer_idx); };
     std::map<unsigned int, ExtrusionEntityCollection*> parts;
     const auto part = [&parts, &face](unsigned int filament) -> ExtrusionEntityCollection& {
         ExtrusionEntityCollection *&collection = parts[filament];
@@ -1252,10 +1432,33 @@ static ExtrusionEntitiesPtr split_gradient_face(const ExtrusionEntityCollection 
         return *collection;
     };
 
+    // What `plan` says, 0 for places without a planned face.
+    const auto   planned = [plan, &lines, &line_on](const Vec2d &p, long line) -> unsigned int {
+        const FacePlan::Face *visible = plan->at(scaled<coord_t>(p));
+        return visible == nullptr ? 0 : plan->filament(*visible, lines[line_on(p, visible->layer_idx)].course, p, line);
+    };
+    FaceBlocks   blocks(face.no_sort);
+    LineNumbers  numbers;
+    const auto   spacing_of = [](const ExtrusionPath &path) { return std::max(0.05, double(path.width) - double(path.height) * (1. - 0.25 * M_PI)); };
+    if (plan != nullptr) {
+        double spacing = 0.;
+        for (const ExtrusionEntity *entity : face.entities)
+            if (const auto *path = dynamic_cast<const ExtrusionPath*>(entity); path != nullptr && path->polyline.points.size() >= 2) {
+                if (spacing == 0.)
+                    spacing = spacing_of(*path);
+                for (size_t i = 1; i < path->polyline.points.size(); ++i)
+                    if (const Vec2d a = unscale(path->polyline.points[i - 1]), b = unscale(path->polyline.points[i]); (b - a).norm() >= 4. * spacing)
+                        numbers.add(a, b);
+            }
+        if (spacing > 0.)
+            numbers.count(spacing);
+    }
+
     long         counter   = 0; // for lines without a direction of their own
     double       threshold = 0.;
     double       spacing   = 0.;
     unsigned int filament  = 0;
+    bool         on_plan   = false; // a part of the line lies on a planned face
     double       since     = 0.; // mm of short stretches since the filament was chosen: curves are nothing else
     long         choices   = 0;
     std::optional<Point> end_of_last;
@@ -1277,8 +1480,9 @@ static ExtrusionEntitiesPtr split_gradient_face(const ExtrusionEntityCollection 
         const Points &points = path->polyline.points;
         end_of_last          = points.back();
         if (!goes_on) {
-            spacing  = std::max(0.05, double(path->width) - double(path->height) * (1. - 0.25 * M_PI));
+            spacing  = spacing_of(*path);
             filament = 0;
+            on_plan  = false;
             since    = 0.;
             choices  = 0;
         }
@@ -1298,46 +1502,105 @@ static ExtrusionEntitiesPtr split_gradient_face(const ExtrusionEntityCollection 
         if (goes_on)
             line.points.emplace_back(points.front());
         const auto   flush = [&]() {
-            if (line.points.size() > 1)
-                part(filament).append(ExtrusionPath(std::move(line), *path));
+            if (line.points.size() > 1) {
+                if (on_plan)
+                    blocks.append(ExtrusionPath(std::move(line), *path), filament, spacing);
+                else
+                    part(filament).append(ExtrusionPath(std::move(line), *path));
+            }
             line = Polyline();
         };
         for (size_t i = 1; i < points.size(); ++i) {
             const Vec2d a = unscale(points[i - 1]), b = unscale(points[i]);
             const std::optional<long> number = line_of(a, b);
-            std::vector<MixedGradient::LinePiece> pieces;
+            struct Piece : MixedGradient::LinePiece { bool planned = false; };
+            std::vector<Piece> pieces;
             since = number ? 0. : since + (b - a).norm();
             const bool choose = !number && since > 3.;
             if (choose)
                 since = 0.;
             const double line_threshold = number ? threshold_of(*number) : choose ? threshold_of(++choices) : threshold;
-            if (!number && !choose && filament > 0 && (goes_on || points.size() > 2)) {
-                pieces.push_back({1., filament});
-            } else {
-                // stretch by stretch where it runs over several painted lines, looked up every millimetre
-                const double length = (b - a).norm();
-                const int    steps  = lines.size() > 1 ? std::max(1, int(std::ceil(length))) : 1;
+            const double length         = (b - a).norm();
+            // A part of the stretch by its own threshold. Stretch by stretch where it runs over several painted lines, looked up
+            // every millimetre.
+            const auto mix = [&](double begin, double end) {
+                const int steps = lines.size() > 1 ? std::max(1, int(std::ceil((end - begin) * length))) : 1;
+                const auto at   = [&](double step) { return begin + step / steps * (end - begin); };
                 for (int step = 0; step < steps;) {
-                    const double from = double(step) / steps;
-                    const size_t line_id = line_at(a + (from + 0.5 / steps) * (b - a));
-                    for (++step; step < steps && line_at(a + ((step + 0.5) / steps) * (b - a)) == line_id;)
+                    const double from = at(step);
+                    const size_t line_id = line_at(a + at(step + 0.5) * (b - a));
+                    for (++step; step < steps && line_at(a + at(step + 0.5) * (b - a)) == line_id;)
                         ++step;
-                    const double to = double(step) / steps;
+                    const double to = step == steps ? end : at(step);
                     const MixedGradient::GradientCourse &course = lines[line_id].course;
                     const Vec2d  p = a + from * (b - a), q = a + to * (b - a);
                     for (const MixedGradient::LinePiece &piece :
                          MixedGradient::cut_line(course, course.s_at(p.x(), p.y(), z), course.s_at(q.x(), q.y(), z), (q - p).norm(),
                                                  line_threshold, shortest))
-                        pieces.push_back({piece.end >= 1. ? to : from + piece.end * (to - from), piece.filament});
+                        pieces.push_back({{piece.end >= 1. ? to : from + piece.end * (to - from), piece.filament}});
                 }
+            };
+            if (!number && !choose && filament > 0 && (goes_on || points.size() > 2)) {
+                pieces.push_back({{1., filament}, on_plan});
+            } else if (plan == nullptr) {
+                mix(0., 1.);
+            } else {
+                // Look every 0.25 mm, and closer where the filament changes.
+                const long   line_number = number ? numbers.at(a, b) : 0;
+                const auto   look        = [&](double t) { return planned(a + t * (b - a), line_number); };
+                const int    steps       = std::max(1, int(std::ceil(length / 0.25)));
+                double       begin       = 0.;
+                const auto   add         = [&](double end, unsigned int choice) {
+                    if (choice > 0)
+                        pieces.push_back({{end, choice}, true});
+                    else
+                        mix(begin, end);
+                    begin = end;
+                };
+                unsigned int here = look(0.);
+                for (int step = 1; step <= steps; ++step) {
+                    const unsigned int next = look(double(step) / steps);
+                    if (next != here) {
+                        double lo = double(step - 1) / steps, hi = double(step) / steps;
+                        for (int i = 0; i < 5; ++i) {
+                            const double middle = 0.5 * (lo + hi);
+                            (look(middle) == here ? lo : hi) = middle;
+                        }
+                        add(hi, here);
+                        here = next;
+                    }
+                }
+                if (begin < 1.)
+                    add(1., here);
+                // Short pieces go to their neighbour, as in MixedGradient::cut_line().
+                std::vector<Piece> joined;
+                double             start = 0.; // of the last piece
+                for (const Piece &piece : pieces) {
+                    const double from = joined.empty() ? 0. : joined.back().end;
+                    if (joined.empty()) {
+                        joined.push_back(piece);
+                    } else if (joined.back().filament == piece.filament || (piece.end - from) * length < shortest) {
+                        joined.back().end = piece.end;
+                        joined.back().planned |= piece.planned;
+                    } else if ((from - start) * length < shortest) {
+                        joined.back() = piece;
+                    } else {
+                        start = from;
+                        joined.push_back(piece);
+                    }
+                }
+                pieces = std::move(joined);
+                pieces.back().end = 1.;
             }
-            for (const MixedGradient::LinePiece &piece : pieces) {
+            for (const Piece &piece : pieces) {
                 if (piece.filament != filament) {
                     const Point here = line.points.empty() ? points[i - 1] : line.points.back();
                     flush();
                     filament = piece.filament;
+                    on_plan  = false;
                     line.points.emplace_back(here);
                 }
+                on_plan |= piece.planned;
                 const Point end = piece.end >= 1. ? points[i] : Point(scaled<coord_t>(Vec2d(a + piece.end * (b - a))));
                 if (end != line.points.back())
                     line.points.emplace_back(end);
@@ -1349,7 +1612,37 @@ static ExtrusionEntitiesPtr split_gradient_face(const ExtrusionEntityCollection 
     ExtrusionEntitiesPtr out;
     for (const auto &[filament, collection] : parts)
         out.emplace_back(collection);
+    blocks.move_to(out);
     return out;
+}
+
+// The faces over and under a layer in this gradient. Narrow rings, as on slopes, are left out: their pieces would be too short.
+static FacePlan face_plan(const Layer &layer, size_t layer_idx, unsigned int gradient, const PrintRegionConfig &config)
+{
+    const PrintObject &object = *layer.object();
+    FacePlan           plan(*object.print(), object.config().layer_height.value, config.gradient_face_layers.value, config.gradient_face_blend.value);
+    for (int depth = 0; depth < plan.layers; ++depth)
+        for (const SurfaceType type : {stTop, stBottom}) {
+            const long at = long(layer_idx) + (type == stTop ? depth : -depth);
+            if (at < 0 || at >= long(object.layers().size()))
+                continue;
+            const Layer &over = *object.layers()[size_t(at)];
+            ExPolygons   area;
+            for (const LayerRegion *region : over.regions())
+                if (infill_filament_of(region->region().config(), erTopSolidInfill) == gradient && !ColorCore::is_body(region->region().config()))
+                    for (const Surface &surface : region->slices.surfaces)
+                        if (surface.surface_type == type)
+                            area.emplace_back(surface.expolygon);
+            if (area.empty())
+                continue;
+            area = opening_ex(union_ex(area), scaled<float>(0.5));
+            FacePlan::Face face{depth, over.slice_z, size_t(at), std::move(area), {}};
+            for (const ExPolygon &island : face.area)
+                face.boxes.emplace_back(get_extents(island));
+            if (!face.area.empty())
+                plan.faces.emplace_back(std::move(face));
+        }
+    return plan;
 }
 
 // Of a layer that prints in two passes only the upper one could be seen on a top face, and inner infill is not worth the
@@ -1362,6 +1655,7 @@ static void mix_gradient_infill(const Layer &layer, LayerRegion &region)
     const PrintRegionConfig            &config    = region.region().config();
     const size_t                        layer_idx = size_t(std::max(0, int(layer.id()) - int(layer.object()->slicing_parameters().raft_layers())));
     ExtrusionEntitiesPtr entities;
+    std::map<unsigned int, FacePlan> plans; // by gradient
     for (ExtrusionEntity *entity : region.fills.entities) {
         const auto         *face  = dynamic_cast<const ExtrusionEntityCollection*>(entity);
         const ExtrusionRole role  = face == nullptr || face->empty() ? erNone : face->entities.front()->role();
@@ -1375,8 +1669,16 @@ static void mix_gradient_infill(const Layer &layer, LayerRegion &region)
         const double rare = outer ? 0. : 0.12;
         // short lines hold worse on the bed, and sparse ones on the crossings below them
         const double shortest = layer.id() == 0 || role == erInternalInfill ? 3. : outer ? 1. : 2.;
+        FacePlan *plan = nullptr;
+        if (config.gradient_face_layers.value > 0 && role != erInternalInfill && !ColorCore::is_body(config)) {
+            auto known = plans.find(it->first);
+            if (known == plans.end())
+                known = plans.emplace(it->first, face_plan(layer, layer_idx, it->first, config)).first;
+            if (!known->second.faces.empty())
+                plan = &known->second;
+        }
         append(entities, split_gradient_face(*face, it->second, layer_idx, layer.slice_z, shortest,
-                                             outer ? 0. : MixedGradient::layer_threshold(layer_idx), role == erInternalInfill, rare));
+                                             outer ? 0. : MixedGradient::layer_threshold(layer_idx), role == erInternalInfill, rare, plan));
         delete entity;
     }
     region.fills.entities = std::move(entities);
