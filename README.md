@@ -42,7 +42,7 @@ The original can already mix filaments and print a simple gradient. That part co
 - **New in 0.5.0: "Surface texture (experimental)"**, off by default. A pattern or a picture becomes a real relief on the surface, everywhere or only on one painted colour. (In the style of CNC Kitchen's texture tool.)
 - **New: gradients are visible before slicing**, on the model in the 3D view and while painting.
 - **Changed: larger mixing window.** It can be resized, remembers its size, shows a scale in mm, and lets you drag filaments into order.
-- **Fixed in 0.5.0:** projects with fewer than four filaments got wrong colour mixes when they were opened with the U1.
+- **Fixed in 0.5.0:** a U1 project with fewer than four filaments got wrong colour mixes when another printer was selected while it was opened.
 - **Fixed:** an identical copy of an object with a gradient printed stripes; a gradient could print with the wrong tool.
 
 ### Print quality

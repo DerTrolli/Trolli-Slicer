@@ -12483,8 +12483,9 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
                             // For exporting from the amf/3mf we shouldn't check printer_presets for the containing information about "Print Host upload"
                             // BBS: add preset combo box re-active logic
                             // currently found only needs re-active here
-                            // Trolli Slicer: the U1 always has four filaments. A project with fewer gets some more here, which moves the
-                            // numbers of its mixes, and the model that is being loaded has to move along.
+                            // Trolli Slicer: if this changes the number of nozzles (a U1 project while a printer with one nozzle was
+                            // selected), the page of the printer fills up the filaments. That moves the numbers of the mixes, and the
+                            // model that is being loaded has to move along.
                             this->model_in_loading = &model;
                             ScopeGuard model_in_loading_guard([this]() { this->model_in_loading = nullptr; });
                             wxGetApp().load_current_presets(false, false);
