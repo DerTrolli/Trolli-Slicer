@@ -180,6 +180,7 @@ public:
 		float               filament_minimal_purge_on_wipe_tower = 0.f;
         float               retract_length;
         float               retract_speed;
+        float               retract_min_travel = 0.f; // Trolli Slicer: shorter ways over the tower stay without a retraction
         float               flat_iron_area;
         float filament_tower_interface_pre_extrusion_dist = 0.f;
         float filament_tower_interface_pre_extrusion_length = 0.f;
@@ -314,6 +315,7 @@ private:
     float           m_extra_loading_move        = 0.f;
     float           m_bridging                  = 0.f;
     bool            m_no_sparse_layers          = false;
+    bool            m_retract_on_crossing       = false; // Trolli Slicer: wipe_tower_retract_on_crossing
     bool            m_set_extruder_trimpot      = false;
     bool            m_adhesion                  = true;
     GCodeFlavor     m_gcode_flavor;

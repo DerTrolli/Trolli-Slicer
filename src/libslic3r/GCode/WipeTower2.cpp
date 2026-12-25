@@ -1457,6 +1457,7 @@ WipeTower2::WipeTower2(const PrintConfig&                     config,
     , m_z_pos(0.f)
     , m_bridging(float(config.wipe_tower_bridging))
     , m_no_sparse_layers(config.wipe_tower_no_sparse_layers)
+    , m_retract_on_crossing(config.wipe_tower_retract_on_crossing && !config.use_firmware_retraction)
     , m_gcode_flavor(config.gcode_flavor)
     , m_travel_speed(float(get_value_at(config, config.travel_speed, ConfigFlowDomain::Process, initial_tool)))
     , m_infill_speed(float(get_value_at(config, default_region_config.sparse_infill_speed, ConfigFlowDomain::Process, initial_tool)))
@@ -1606,6 +1607,7 @@ void WipeTower2::set_extruder(size_t idx, const PrintConfig& config)
 
     m_filpar[idx].retract_length = get_value_at(config, config.retraction_length, ConfigFlowDomain::Filament, idx);
     m_filpar[idx].retract_speed  = get_value_at(config, config.retraction_speed, ConfigFlowDomain::Filament, idx);
+    m_filpar[idx].retract_min_travel = get_value_at(config, config.retraction_minimum_travel, ConfigFlowDomain::Filament, idx);
     m_filpar[idx].wipe_dist = config.wipe_distance.get_at(idx);
 
     if (config.enable_tower_interface_features.value) {
@@ -3325,7 +3327,11 @@ float WipeTower2::cumulative_toolchange_depth_before(const WipeTowerInfo::ToolCh
     return depth;
 }
 
-static WipeTower::ToolChangeResult merge_tcr(WipeTower::ToolChangeResult& first, WipeTower::ToolChangeResult& second)
+// Trolli Slicer: with crossing_filpar the filament is pulled back on the way from the first to the second result. Without it (the
+// option is off) the nozzle crosses the tower ready to print and can leave a string.
+// Idea: OrcaSlicer PR 18464, AGPL-3.0, https://github.com/OrcaSlicer/OrcaSlicer/pull/18464
+static WipeTower::ToolChangeResult merge_tcr(WipeTower::ToolChangeResult& first, WipeTower::ToolChangeResult& second,
+                                             const std::vector<WipeTower2::FilamentParameters>* crossing_filpar = nullptr)
 {
     assert(first.new_tool == second.initial_tool);
     if (first.new_tool != second.initial_tool) {
@@ -3358,7 +3364,15 @@ static WipeTower::ToolChangeResult merge_tcr(WipeTower::ToolChangeResult& first,
         }
 
         if (need_insert_travel) {
-            out.gcode += travel_gcode;
+            const WipeTower2::FilamentParameters* par = crossing_filpar != nullptr && size_t(first.new_tool) < crossing_filpar->size() ?
+                                                            &(*crossing_filpar)[first.new_tool] : nullptr;
+            if (par != nullptr && par->retract_length > 0.f && par->retract_speed > 0.f &&
+                (second.start_pos - first.end_pos).norm() >= par->retract_min_travel) {
+                const std::string e = Slic3r::float_to_string_decimal_point(par->retract_length, 4);
+                const std::string f = " F" + Slic3r::float_to_string_decimal_point(par->retract_speed * 60.f, 0) + "\n";
+                out.gcode += "G1 E-" + e + f + travel_gcode + "G1 E" + e + f + "G1 F7200\n"; // F7200: as after a plain travel
+            } else
+                out.gcode += travel_gcode;
         }
     }
 
@@ -3566,6 +3580,8 @@ void WipeTower2::generate_new(std::vector<std::vector<WipeTower::ToolChangeResul
     assert(m_used_filament_length_until_layer.empty());
     m_used_filament_length_until_layer.emplace_back(0.f, m_used_filament_length);
 
+    const std::vector<FilamentParameters>* crossing_filpar = m_retract_on_crossing ? &m_filpar : nullptr;
+
     m_old_temperature = -1; // reset last temperature written in the gcode
     size_t index = 0;
     for (const WipeTower2::WipeTowerInfo& layer : m_plan) {
@@ -3708,7 +3724,7 @@ void WipeTower2::generate_new(std::vector<std::vector<WipeTower::ToolChangeResul
                     auto fc_iter = std::find_if(layer_result.begin(), layer_result.end(),
                         [&finish_layer_filament](const WipeTower::ToolChangeResult& item) { return item.new_tool == finish_layer_filament; });
                     if (fc_iter != layer_result.end()) {
-                        *fc_iter = merge_tcr(*fc_iter, finish_block_tcr);
+                        *fc_iter = merge_tcr(*fc_iter, finish_block_tcr, crossing_filpar);
                         has_inserted = true;
                     }
                 }
@@ -3717,7 +3733,7 @@ void WipeTower2::generate_new(std::vector<std::vector<WipeTower::ToolChangeResul
                     auto nc_iter = std::find_if(layer_result.begin(), layer_result.end(),
                         [&finish_layer_filament](const WipeTower::ToolChangeResult& item) { return item.initial_tool == finish_layer_filament; });
                     if (nc_iter != layer_result.end()) {
-                        *nc_iter = merge_tcr(finish_block_tcr, *nc_iter);
+                        *nc_iter = merge_tcr(finish_block_tcr, *nc_iter, crossing_filpar);
                         has_inserted = true;
                     }
                 }
@@ -3730,12 +3746,12 @@ void WipeTower2::generate_new(std::vector<std::vector<WipeTower::ToolChangeResul
                         auto nc_iter = std::find_if(local_z_layer_result.begin(), local_z_layer_result.end(),
                             [&finish_block_tcr](const WipeTower::ToolChangeResult& item) { return item.new_tool == finish_block_tcr.initial_tool; });
                         if (nc_iter != local_z_layer_result.end()) {
-                            *nc_iter = merge_tcr(*nc_iter, finish_block_tcr);
+                            *nc_iter = merge_tcr(*nc_iter, finish_block_tcr, crossing_filpar);
                             has_inserted = true;
                         }
                     }
                     else {
-                        finish_layer_tcr = merge_tcr(finish_layer_tcr, finish_block_tcr);
+                        finish_layer_tcr = merge_tcr(finish_layer_tcr, finish_block_tcr, crossing_filpar);
                     }
                 }
             }
@@ -3750,11 +3766,11 @@ void WipeTower2::generate_new(std::vector<std::vector<WipeTower::ToolChangeResul
         }
         else if (is_valid_gcode(finish_layer_tcr.gcode)) {
             if (insert_finish_layer_idx == -1) {
-                layer_result[0] = merge_tcr(finish_layer_tcr, layer_result[0]);
+                layer_result[0] = merge_tcr(finish_layer_tcr, layer_result[0], crossing_filpar);
                 layer_result[0].force_travel = true;
             }
             else {
-                layer_result[insert_finish_layer_idx] = merge_tcr(layer_result[insert_finish_layer_idx], finish_layer_tcr);
+                layer_result[insert_finish_layer_idx] = merge_tcr(layer_result[insert_finish_layer_idx], finish_layer_tcr, crossing_filpar);
             }
         }
 
