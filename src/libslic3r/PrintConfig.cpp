@@ -5396,7 +5396,7 @@ void PrintConfigDef::init_fff_params()
     def->category = L("Material");
     def->tooltip = L("The filament with the lower number always prints first in a layer. With three filaments this needs three instead of four "
                      "tool changes per layer, which saves time and plastic. The walls can show a small mark where the filament with the middle "
-                     "number is pure. No effect with two filaments.");
+                     "number is pure. Saves nothing with two filaments.");
     def->mode = comAdvanced;
     def->set_default_value(new ConfigOptionBool(false));
 
