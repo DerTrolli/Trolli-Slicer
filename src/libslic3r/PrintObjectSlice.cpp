@@ -13,6 +13,7 @@
 #include <tbb/parallel_for.h>
 #include "AABBTreeIndirect.hpp"
 #include "GradientField.hpp"
+#include "LocalZOrderOptimizer.hpp"
 #include "BoundingBox.hpp"
 #include "ClipperUtils.hpp"
 #include "ElephantFootCompensation.hpp"
@@ -4258,6 +4259,10 @@ static void add_gradient_passes(PrintObject                                     
             printed_courses[filament_ids[i]].push_back({courses[i], alone ? std::vector<ExPolygons>() : masks[i]});
         }
     size_t                         split_layers = 0, whole_layers = 0, tilted_layers = 0;
+    unsigned int                   last_filament = 0; // the highest number of these gradients, for "Fewer tool changes in gradients"
+    for (const MixedGradient::GradientCourse &course : courses)
+        for (unsigned int stop : course.stops)
+            last_filament = std::max(last_filament, stop);
     intervals.reserve(print_object.layer_count());
 
     for (size_t layer_id = 0; layer_id < print_object.layer_count(); ++layer_id) {
@@ -4383,6 +4388,13 @@ static void add_gradient_passes(PrintObject                                     
                 it->second = {size, filament};
         };
 
+        const auto add_cut = [&](const MixedGradient::Cut &cut, const ExPolygons &area) {
+            const double middle = z_lo + cut.lower_share * layer.height;
+            add_pass(z_lo, middle, cut.lower, area);
+            add_pass(middle, layer.print_z, cut.upper, area);
+        };
+        std::vector<std::pair<MixedGradient::Cut, size_t>> ranked_cuts; // with "Fewer tool changes in gradients"
+
         const MixedGradient::PassLimits limits(layer.height, min_pass, max_pass);
         for (size_t i = 0; i < courses.size(); ++i) {
             const MixedGradient::GradientCourse &course = courses[i];
@@ -4431,10 +4443,29 @@ static void add_gradient_passes(PrintObject                                     
                 add_pass(z_lo, layer.print_z, cut.upper, area);
                 ++whole_layers;
             } else {
-                const double middle = z_lo + cut.lower_share * layer.height;
-                add_pass(z_lo, middle, cut.lower, area);
-                add_pass(middle, layer.print_z, cut.upper, area);
+                if (course.ranked)
+                    ranked_cuts.emplace_back(cut, i); // wait for the lower passes of the other gradients
+                else
+                    add_cut(cut, area);
                 ++split_layers;
+            }
+        }
+        if (!ranked_cuts.empty()) {
+            std::vector<LocalZOrderOptimizer::RankedPass> tilted;
+            for (size_t k = 0; k < tilted_lower.painted_masks_by_extruder.size(); ++k)
+                if (!tilted_lower.painted_masks_by_extruder[k].empty())
+                    tilted.push_back({0.5 * layer.height, (unsigned int)(k + 1)});
+            std::vector<std::pair<LocalZOrderOptimizer::RankedPass, LocalZOrderOptimizer::RankedPass>> upright;
+            for (const auto &[cut, i] : ranked_cuts)
+                upright.push_back({{cut.lower_share * layer.height, cut.lower}, {(1. - cut.lower_share) * layer.height, cut.upper}});
+            const std::vector<bool> turns = LocalZOrderOptimizer::turns_for_ranked_order(tilted, upright, last_filament);
+            for (size_t n = 0; n < ranked_cuts.size(); ++n) {
+                auto &[cut, i] = ranked_cuts[n];
+                if (turns[n]) {
+                    std::swap(cut.lower, cut.upper);
+                    cut.lower_share = 1. - cut.lower_share;
+                }
+                add_cut(cut, masks[i][layer_id]);
             }
         }
 
