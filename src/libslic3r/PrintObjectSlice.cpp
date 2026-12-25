@@ -4495,7 +4495,9 @@ static void add_gradient_passes(PrintObject                                     
                                 part.emplace_back(std::move(rest));
                         part = union_safety_offset_ex(part);
                         if (!bridged[i].empty()) // no crumb twice
-                            part = diff_ex(part, bridged[i]);
+                            part = opening_ex(diff_ex(part, bridged[i]), float(scale_(0.05)));
+                        if (part.empty())
+                            continue;
                         whole = add_bridge_shares(courses[i], layer.slice_z, layer.height, limits_for(courses[i]),
                                                   MixedGradient::layer_threshold(layer_id), print_object.config().thick_bridges.value, part, shares) && whole;
                         parts.emplace_back(i, std::move(part));
