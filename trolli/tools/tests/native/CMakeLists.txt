@@ -13,6 +13,7 @@ add_executable(trolli_gradient_tests
     ${CMAKE_SOURCE_DIR}/tests/libslic3r/test_mixed_gradient.cpp
     ${CMAKE_SOURCE_DIR}/tests/libslic3r/test_walls.cpp
     ${CMAKE_SOURCE_DIR}/tests/libslic3r/test_show_through.cpp
+    ${CMAKE_SOURCE_DIR}/tests/libslic3r/test_wipe_tower_toolchange.cpp
     ${CMAKE_SOURCE_DIR}/tests/libslic3r/test_gradient_field.cpp
     ${CMAKE_SOURCE_DIR}/tests/libslic3r/test_local_z_order_optimizer.cpp
     ${CMAKE_SOURCE_DIR}/tests/nanosvg_impl.cpp)

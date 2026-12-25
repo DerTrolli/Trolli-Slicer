@@ -1457,6 +1457,7 @@ WipeTower2::WipeTower2(const PrintConfig&                     config,
     , m_z_pos(0.f)
     , m_bridging(float(config.wipe_tower_bridging))
     , m_no_sparse_layers(config.wipe_tower_no_sparse_layers)
+    , m_retract_on_crossing(config.wipe_tower_retract_on_crossing && !config.use_firmware_retraction)
     , m_gcode_flavor(config.gcode_flavor)
     , m_travel_speed(float(get_value_at(config, config.travel_speed, ConfigFlowDomain::Process, initial_tool)))
     , m_infill_speed(float(get_value_at(config, default_region_config.sparse_infill_speed, ConfigFlowDomain::Process, initial_tool)))
@@ -1606,6 +1607,7 @@ void WipeTower2::set_extruder(size_t idx, const PrintConfig& config)
 
     m_filpar[idx].retract_length = get_value_at(config, config.retraction_length, ConfigFlowDomain::Filament, idx);
     m_filpar[idx].retract_speed  = get_value_at(config, config.retraction_speed, ConfigFlowDomain::Filament, idx);
+    m_filpar[idx].retract_min_travel = get_value_at(config, config.retraction_minimum_travel, ConfigFlowDomain::Filament, idx);
     m_filpar[idx].wipe_dist = config.wipe_distance.get_at(idx);
 
     if (config.enable_tower_interface_features.value) {
@@ -2394,8 +2396,8 @@ void WipeTower2::toolchange_Wipe(WipeTowerWriter2& writer, const WipeTower::box_
                m_perimeter_width; // Don't use the extra spacing for the first layer, but do use the spacing resulting from increased flow.
     // All the calculations in all other places take the spacing into account for all the layers.
 
-    // If spare layers are excluded->if 1 or less toolchange has been done, it must be sill the first layer, too.So slow down.
-    const float target_speed = is_first_layer() || (m_num_tool_changes <= 1 && m_no_sparse_layers) ?
+    // Trolli Slicer: only the first layer is slow. It is always printed, also when sparse layers are left out.
+    const float target_speed = is_first_layer() ?
                                    m_first_layer_speed * 60.f :
                                    std::min(m_wipe_tower_max_purge_speed * 60.f, m_infill_speed * 60.f);
     float       wipe_speed   = 0.33f * target_speed;
@@ -2531,7 +2533,7 @@ void WipeTower2::toolchange_wipe_new(WipeTowerWriter2& writer,
     float dy = (is_first_layer() ? m_extra_flow : m_extra_spacing_wipe) * m_perimeter_width;
     x_to_wipe = solid_toolchange ? std::numeric_limits<float>::max() : x_to_wipe;
 
-    float target_speed = is_first_layer() || (m_num_tool_changes <= 1 && m_no_sparse_layers) ?
+    float target_speed = is_first_layer() ?
         m_first_layer_speed * 60.f :
         std::min(m_wipe_tower_max_purge_speed * 60.f, m_infill_speed * 60.f);
     target_speed = solid_toolchange ? m_contact_speed : target_speed;
@@ -2845,7 +2847,9 @@ WipeTower::ToolChangeResult WipeTower2::finish_layer_new(bool extrude_perimeter,
     writer.append(";" + GCodeProcessor::reserved_tag(GCodeProcessor::ETags::Wipe_Tower_Start) + "\n");
 
     // Slow down on the 1st layer.
-    bool first_layer = is_first_layer() || (m_num_tool_changes <= 1 && m_no_sparse_layers);
+    // Trolli Slicer: the first layer is always printed now, also with m_no_sparse_layers. So the brim does not come a second time on
+    // the layer of the first tool change.
+    bool first_layer = is_first_layer();
     float feedrate = first_layer ? m_first_layer_speed * 60.f : std::min(m_wipe_tower_max_purge_speed * 60.f, m_infill_speed * 60.f);
     float reserve_depth = m_layer_info->local_z_reserve_depth();
     float current_depth = std::max(0.f, m_layer_info->depth - m_layer_info->toolchanges_depth() - reserve_depth);
@@ -2860,15 +2864,20 @@ WipeTower::ToolChangeResult WipeTower2::finish_layer_new(bool extrude_perimeter,
     std::vector<WipeTower::box_coordinates> fill_boxes;
     if (multi_block_fill) {
         for (const WipeTowerBlock& block : m_wipe_tower_blocks) {
-            float block_fill_height = block.depth - 2 * m_perimeter_width;
-            if (m_cur_layer_id >= 0 && size_t(m_cur_layer_id) < block.layer_depths.size())
-                block_fill_height = block.layer_depths[m_cur_layer_id] - 2 * m_perimeter_width;
-            if (block_fill_height <= WT_EPSILON)
+            // Trolli Slicer: start behind the purge lines of this layer and leave out groups that are full, or the fill prints
+            // over the purge lines. From Snapmaker Orca, AGPL-3.0: https://github.com/Snapmaker/OrcaSlicer/commit/852dc60e6
+            const bool  has_layer_depth   = m_cur_layer_id >= 0 && size_t(m_cur_layer_id) < block.layer_depths.size();
+            const float block_layer_depth = has_layer_depth ? block.layer_depths[m_cur_layer_id] : block.depth;
+            if (block_layer_depth - 2 * m_perimeter_width <= WT_EPSILON)
                 continue;
+            const float fill_end = block.start_depth + block_layer_depth - m_perimeter_width;
+            if (block.cur_depth + EPSILON >= fill_end)
+                continue;
+            const float fill_start_y = std::max(block.cur_depth, block.start_depth + m_perimeter_width);
             fill_boxes.emplace_back(
-                Vec2f(m_perimeter_width, block.start_depth + m_perimeter_width),
+                Vec2f(m_perimeter_width, fill_start_y),
                 m_wipe_tower_width - 2 * m_perimeter_width,
-                block_fill_height);
+                fill_end - fill_start_y);
         }
     }
     if (fill_boxes.empty()) {
@@ -3320,7 +3329,11 @@ float WipeTower2::cumulative_toolchange_depth_before(const WipeTowerInfo::ToolCh
     return depth;
 }
 
-static WipeTower::ToolChangeResult merge_tcr(WipeTower::ToolChangeResult& first, WipeTower::ToolChangeResult& second)
+// Trolli Slicer: with crossing_filpar the filament is pulled back on the way from the first to the second result. Without it (the
+// option is off) the nozzle crosses the tower ready to print and can leave a string.
+// Idea: OrcaSlicer PR 18464, AGPL-3.0, https://github.com/OrcaSlicer/OrcaSlicer/pull/18464
+static WipeTower::ToolChangeResult merge_tcr(WipeTower::ToolChangeResult& first, WipeTower::ToolChangeResult& second,
+                                             const std::vector<WipeTower2::FilamentParameters>* crossing_filpar = nullptr)
 {
     assert(first.new_tool == second.initial_tool);
     if (first.new_tool != second.initial_tool) {
@@ -3353,7 +3366,15 @@ static WipeTower::ToolChangeResult merge_tcr(WipeTower::ToolChangeResult& first,
         }
 
         if (need_insert_travel) {
-            out.gcode += travel_gcode;
+            const WipeTower2::FilamentParameters* par = crossing_filpar != nullptr && size_t(first.new_tool) < crossing_filpar->size() ?
+                                                            &(*crossing_filpar)[first.new_tool] : nullptr;
+            if (par != nullptr && par->retract_length > 0.f && par->retract_speed > 0.f &&
+                (second.start_pos - first.end_pos).norm() >= par->retract_min_travel) {
+                const std::string e = Slic3r::float_to_string_decimal_point(par->retract_length, 4);
+                const std::string f = " F" + Slic3r::float_to_string_decimal_point(par->retract_speed * 60.f, 0) + "\n";
+                out.gcode += "G1 E-" + e + f + travel_gcode + "G1 E" + e + f + "G1 F7200\n"; // F7200: as after a plain travel
+            } else
+                out.gcode += travel_gcode;
         }
     }
 
@@ -3561,6 +3582,8 @@ void WipeTower2::generate_new(std::vector<std::vector<WipeTower::ToolChangeResul
     assert(m_used_filament_length_until_layer.empty());
     m_used_filament_length_until_layer.emplace_back(0.f, m_used_filament_length);
 
+    const std::vector<FilamentParameters>* crossing_filpar = m_retract_on_crossing ? &m_filpar : nullptr;
+
     m_old_temperature = -1; // reset last temperature written in the gcode
     size_t index = 0;
     for (const WipeTower2::WipeTowerInfo& layer : m_plan) {
@@ -3703,7 +3726,7 @@ void WipeTower2::generate_new(std::vector<std::vector<WipeTower::ToolChangeResul
                     auto fc_iter = std::find_if(layer_result.begin(), layer_result.end(),
                         [&finish_layer_filament](const WipeTower::ToolChangeResult& item) { return item.new_tool == finish_layer_filament; });
                     if (fc_iter != layer_result.end()) {
-                        *fc_iter = merge_tcr(*fc_iter, finish_block_tcr);
+                        *fc_iter = merge_tcr(*fc_iter, finish_block_tcr, crossing_filpar);
                         has_inserted = true;
                     }
                 }
@@ -3712,7 +3735,7 @@ void WipeTower2::generate_new(std::vector<std::vector<WipeTower::ToolChangeResul
                     auto nc_iter = std::find_if(layer_result.begin(), layer_result.end(),
                         [&finish_layer_filament](const WipeTower::ToolChangeResult& item) { return item.initial_tool == finish_layer_filament; });
                     if (nc_iter != layer_result.end()) {
-                        *nc_iter = merge_tcr(finish_block_tcr, *nc_iter);
+                        *nc_iter = merge_tcr(finish_block_tcr, *nc_iter, crossing_filpar);
                         has_inserted = true;
                     }
                 }
@@ -3725,12 +3748,12 @@ void WipeTower2::generate_new(std::vector<std::vector<WipeTower::ToolChangeResul
                         auto nc_iter = std::find_if(local_z_layer_result.begin(), local_z_layer_result.end(),
                             [&finish_block_tcr](const WipeTower::ToolChangeResult& item) { return item.new_tool == finish_block_tcr.initial_tool; });
                         if (nc_iter != local_z_layer_result.end()) {
-                            *nc_iter = merge_tcr(*nc_iter, finish_block_tcr);
+                            *nc_iter = merge_tcr(*nc_iter, finish_block_tcr, crossing_filpar);
                             has_inserted = true;
                         }
                     }
                     else {
-                        finish_layer_tcr = merge_tcr(finish_layer_tcr, finish_block_tcr);
+                        finish_layer_tcr = merge_tcr(finish_layer_tcr, finish_block_tcr, crossing_filpar);
                     }
                 }
             }
@@ -3745,11 +3768,11 @@ void WipeTower2::generate_new(std::vector<std::vector<WipeTower::ToolChangeResul
         }
         else if (is_valid_gcode(finish_layer_tcr.gcode)) {
             if (insert_finish_layer_idx == -1) {
-                layer_result[0] = merge_tcr(finish_layer_tcr, layer_result[0]);
+                layer_result[0] = merge_tcr(finish_layer_tcr, layer_result[0], crossing_filpar);
                 layer_result[0].force_travel = true;
             }
             else {
-                layer_result[insert_finish_layer_idx] = merge_tcr(layer_result[insert_finish_layer_idx], finish_layer_tcr);
+                layer_result[insert_finish_layer_idx] = merge_tcr(layer_result[insert_finish_layer_idx], finish_layer_tcr, crossing_filpar);
             }
         }
 

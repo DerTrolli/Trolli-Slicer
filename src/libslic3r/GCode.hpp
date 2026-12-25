@@ -130,6 +130,11 @@ public:
     GCodeString finalize(GCode &gcodegen);
     std::vector<float> used_filament_length() const;
 
+    // Trolli Slicer: one height rule for a tower without its sparse layers (wipe_tower_no_sparse_layers). Not for BBL printers.
+    // Idea: OrcaSlicer PR 15485, AGPL-3.0, https://github.com/OrcaSlicer/OrcaSlicer/pull/15485
+    bool   tower_layer_is_sparse(size_t layer) const;
+    double compacted_tower_z(size_t layer, double base_z) const;
+
     bool is_first_print() const { return m_is_first_print;}
     void set_is_first_print(bool is) { m_is_first_print = is; }
 
@@ -776,6 +781,7 @@ private:
 
     friend class Wipe;
     friend class WipeTowerIntegration;
+    friend struct GCodeWipeTowerTestAccess;
     friend class PressureEqualizer;
     friend class Print;
     friend class SmallAreaInfillFlowCompensator;
