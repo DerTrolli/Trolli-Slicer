@@ -6,6 +6,7 @@
 #include "MixedColorMatchPanel.hpp"
 #include "MixedFilamentBadge.hpp"
 #include "libslic3r/MixedFilament.hpp"
+#include "libslic3r/filament_mixer.h"
 #include "PresetBundle.hpp"
 #include "wxExtensions.hpp"
 #include "Widgets/Label.hpp"
@@ -2194,11 +2195,11 @@ void MixedFilamentDialog::draw_gradient_effect(wxDC& dc)
     for (int y = 0; y < height; ++y) {
         const double                s   = (1. - double(y) / double(height - 1)) * last_s;
         const MixedGradient::Sample mix = MixedGradient::sample(course, s); // the formula of the slicer
-        const wxColour c = blend_pair_filament_mixer(colours[mix.first - 1], colours[mix.second - 1], float(mix.share_second));
-        for (int x = 0; x < width; ++x) {
-            const size_t idx = size_t(y * width + x) * 3;
-            data[idx] = c.Red(); data[idx + 1] = c.Green(); data[idx + 2] = c.Blue();
-        }
+        const wxColour &a = colours[mix.first - 1], &b = colours[mix.second - 1];
+        unsigned char   c[3];
+        filament_mixer_lerp_anchored(a.Red(), a.Green(), a.Blue(), b.Red(), b.Green(), b.Blue(), float(mix.share_second), &c[0], &c[1], &c[2]);
+        for (int x = 0; x < width; ++x)
+            std::copy_n(c, 3, data + size_t(y * width + x) * 3);
     }
     dc.DrawBitmap(wxBitmap(img), 0, top, false);
     dc.SetBrush(*wxTRANSPARENT_BRUSH);
