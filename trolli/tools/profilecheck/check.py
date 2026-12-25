@@ -134,6 +134,28 @@ def cold(gcode, waits=()):
     return None
 
 
+def beyond_bed(gcode, points):
+    """How far (mm) and in which line a start G-code pushes filament beyond the bed. Moves given with names or numbers from the program are skipped."""
+    try:
+        p = [tuple(float(v) for v in s.split("x")) for text in (points if isinstance(points, list) else [points]) for s in str(text).split(",")]
+        frame = {"X": (min(c[0] for c in p), max(c[0] for c in p)), "Y": (min(c[1] for c in p), max(c[1] for c in p))}
+    except (AttributeError, ValueError, IndexError):
+        return 0., ""
+    relative, worst = False, (0., "")
+    for line in gcode.replace("\\n", "\n").split("\n"):
+        line = line.split(";")[0].strip().upper()
+        c = line.split()[0] if line else ""
+        if c in ("G90", "G91"):
+            relative = c == "G91"
+        if relative or c not in ("G1", "G2", "G3") or not re.search(r"E\d*\.?\d", line):
+            continue
+        for axis, (low, high) in frame.items():
+            m = re.search(axis + r"(-?\d+\.?\d*)(?=\s|[A-Z]|$)", line)
+            if m:
+                worst = max(worst, (max(low - float(m.group(1)), float(m.group(1)) - high), line))
+    return worst
+
+
 def bed_fault(points):
     """None if the corners of the bed enclose a plausible shape: a rectangle fills its frame, a round bed 78 percent of it."""
     points = [s for text in (points if isinstance(points, list) else [points]) for s in str(text).split(",")]
@@ -204,7 +226,12 @@ def main():
             process = maker.value(kind, name, "default_print_profile")
             if process and maker.find("process", process) is None:
                 say("info", f"its default process \"{process}\" does not exist, the program takes another one", name)
-            fault = bed_fault(maker.raw(kind, name, "printable_area") or ["0x0", "200x0", "200x200", "0x200"])
+            bed = maker.raw(kind, name, "printable_area") or ["0x0", "200x0", "200x200", "0x200"]
+            # up to 3 mm is on purpose on several printers of Creality, Elegoo and Artillery
+            distance, line = beyond_bed(str(maker.value(kind, name, "machine_start_gcode") or ""), bed)
+            if distance > 5:
+                say("finding", f"start G-code pushes filament {distance:g} mm beyond the bed: {line}", name)
+            fault = bed_fault(bed)
             if fault:
                 say("finding", f"shape of the bed: {fault}", name)
 
