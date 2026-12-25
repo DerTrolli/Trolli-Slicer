@@ -3,8 +3,8 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "libslic3r/ExtrusionEntity.hpp"
-#include "libslic3r/GCode/ToolOrdering.hpp"
 #include "libslic3r/Print.hpp"
+#include "libslic3r/GCode/ToolOrdering.hpp" // needs Print.hpp before it
 
 using namespace Slic3r;
 
