@@ -2,6 +2,8 @@
 #   ends in the air   a printed line stops or starts more than 0.6 mm away from anything below: two filaments meet in the air
 #   thin over air     a wall crosses 1.5 mm of air or more in a pass that is thinner than the layer
 # "Below" is the layer below and, for the upper pass of a layer, the lower pass where that one has something below it itself.
+# Every object is compared with its own layer below, its first layer lies on the bed or a raft. So printing by object works as well.
+# Without names of objects (label_objects off) a layer that is lower than the one before starts a new object.
 # Not every hit is a fault: the first layer of a cap on a stem hangs in the air as well. Compare two files, or look at the places.
 import sys,re,math,collections
 P=5; W=2000 # cells per mm, cells per row
@@ -41,16 +43,18 @@ def read(f):
     return runs,lh
 def check(f):
     runs,lh=read(f); bylay=collections.defaultdict(list)
-    for r in runs: bylay[r[0]].append(r)
-    prev=set();tot=collections.Counter();ends=[];thin=[]
-    for L in sorted(bylay):
-        cur=set();carried=set();below=set(prev);zz=None
-        for r in sorted(bylay[L],key=lambda r:r[1]):
+    for r in runs: bylay[r[0],r[5]].append(r)
+    last={};tot=collections.Counter();ends=[];thin=[]
+    for L,obj in sorted(bylay,key=lambda k:(k[0],k[1] or '')):
+        top=max(r[1] for r in bylay[L,obj]); prev,was=last.get(obj,(None,0.))
+        if prev is None or top<was-.005: prev=None
+        cur=set();carried=set();below=set(prev or ());zz=None
+        for r in sorted(bylay[L,obj],key=lambda r:r[1]):
             if zz is not None and r[1]>zz+.005: below|=carried # the lower pass of the same layer carries the upper one
             zz=r[1]; s=samp(r[6]); ix=[round(a*P)*W+round(b*P) for a,b in s]
             air=[c not in below for c in ix]
             for d in D: cur.update([c+d for c in ix]); carried.update([c+d for c,a in zip(ix,air) if not a])
-            if L==1 or not(r[4].endswith('wall') or r[4]=='Bridge'): continue
+            if prev is None or not(r[4].endswith('wall') or r[4]=='Bridge'): continue
             wall='wall' if r[4].endswith('wall') else r[4]
             for e in(0,-1):
                 if air[e] and not any(ix[e]+d in below for d in D2):
@@ -60,7 +64,7 @@ def check(f):
                 n=m=0
                 for a in air: n=n+1 if a else 0; m=max(m,n)
                 if m*.2>=1.5: tot['thin over air']+=1; thin.append((round(m*.2,1),r[5],round(r[1],2),r[3],[round(v,1) for v in s[len(s)//2]],round(r[2],3)))
-        prev=cur
+        last[obj]=(cur,top)
     print(f,dict(tot))
     for name,l in(('ends in the air (mm of air, object, z, tool, place, length)',ends),('thin over air (mm of air, object, z, tool, place, height)',thin)):
         if l: print(' ',name)
