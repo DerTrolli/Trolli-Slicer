@@ -4703,6 +4703,7 @@ static void plan_mixed_layers(PrintObject &print_object, std::vector<std::vector
             for (unsigned int stop : course.stops)
                 tds.emplace_back(stop >= 1 && stop <= known.size() ? known[stop - 1] : 0.);
             course.strengths = MixedGradient::strengths_of(tds);
+            course.ranked    = print->config().gradient_fewer_tool_changes.value;
 
             std::vector<ExPolygons> areas(segmentation.size());
             int                     first_layer = -1, last_layer = -1;

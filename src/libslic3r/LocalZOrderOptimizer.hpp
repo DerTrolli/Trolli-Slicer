@@ -2,6 +2,7 @@
 #define slic3r_LocalZOrderOptimizer_hpp_
 
 #include <algorithm>
+#include <functional>
 #include <numeric>
 #include <vector>
 
@@ -102,6 +103,35 @@ inline std::vector<unsigned int> take_passes_for_infill_round(const Plan        
     waiting.assign(first_waiting, extruders.end());
     extruders.erase(first_waiting, extruders.end());
     return waiting;
+}
+
+// Trolli Slicer, "Fewer tool changes in gradients": the lower filament of two is always the one with the lower number, see
+// GradientCourse::ranked. So the lower passes print from the lowest number to the highest, and the infill round starts with the tool
+// that is loaded and goes on from the highest number to the lowest, with which the next layer begins. Upwards in the lower passes,
+// because there the thin end of a low number lies beside the high start of the next one.
+// This is for layers where only gradients print before the infill round, not for the bed. Used by the plan of the prime tower and by
+// the G-code export, which have to agree. `plan_of` gives the SubLayerPlan of an entry.
+template<typename PassRefs, typename PlanOf>
+inline bool use_ranked_order(const PassRefs &pass_refs, PlanOf plan_of)
+{
+    return !pass_refs.empty() && std::all_of(pass_refs.begin(), pass_refs.end(), [&plan_of](const auto &pass_ref) {
+        const auto &plan = plan_of(pass_ref);
+        return plan.gradient && plan.dependency_group != 0 && plan.z_lo >= 1e-4;
+    });
+}
+
+inline int lowest_ready(const std::vector<unsigned int> &ready)
+{
+    return ready.empty() ? -1 : int(*std::min_element(ready.begin(), ready.end()));
+}
+
+inline std::vector<unsigned int> ranked_infill_round(std::vector<unsigned int> extruders, unsigned int loaded)
+{
+    std::sort(extruders.begin(), extruders.end(), std::greater<unsigned int>());
+    const auto it = std::find(extruders.begin(), extruders.end(), loaded);
+    if (it != extruders.end())
+        std::rotate(extruders.begin(), it, it + 1);
+    return extruders;
 }
 
 } // namespace LocalZOrderOptimizer

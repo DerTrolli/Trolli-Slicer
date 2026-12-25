@@ -6784,6 +6784,9 @@ LayerResult GCode::process_layer(const Print& print,
                                                [](const LocalZPassRef& pass_ref) { return pass_ref.extruders.empty(); }),
                                 local_z_pass_refs.end());
     }
+    // Trolli Slicer: "Fewer tool changes in gradients"
+    bool ranked_order = print.config().gradient_fewer_tool_changes.value &&
+                        LocalZOrderOptimizer::use_ranked_order(local_z_pass_refs, [](const LocalZPassRef& pass_ref) -> const SubLayerPlan& { return *pass_ref.bucket->plan; });
 
     if (local_z_perimeter_phase_b_enabled) {
         BOOST_LOG_TRIVIAL(info) << "Local-Z phase-b prepared"
@@ -7225,6 +7228,8 @@ LayerResult GCode::process_layer(const Print& print,
                 }
                 if (ready_extruders.empty())
                     return -1;
+                if (ranked_order)
+                    return LocalZOrderOptimizer::lowest_ready(ready_extruders);
                 if (active_extruder >= 0 &&
                     std::find(ready_extruders.begin(), ready_extruders.end(), unsigned(active_extruder)) != ready_extruders.end()) {
                     return active_extruder;
@@ -7333,6 +7338,7 @@ LayerResult GCode::process_layer(const Print& print,
             }
 
             if (!dependency_scheduler_ok) {
+                ranked_order = false;
                 local_z_phase_b_active_extruder = emit_local_z_legacy(local_z_phase_b_active_extruder);
             } else {
                 for (const ScheduledPhase& scheduled_phase : scheduled_phases) {
@@ -7375,7 +7381,9 @@ LayerResult GCode::process_layer(const Print& print,
         gcode += "; local-z phase-b path passes end\n";
     }
 
-    if (nominal_layer_start_extruder >= 0) {
+    if (ranked_order && nominal_layer_start_extruder >= 0) {
+        layer_extruders = LocalZOrderOptimizer::ranked_infill_round(std::move(layer_extruders), unsigned(nominal_layer_start_extruder));
+    } else if (nominal_layer_start_extruder >= 0) {
         auto it = std::find(layer_extruders.begin(), layer_extruders.end(), unsigned(nominal_layer_start_extruder));
         if (it != layer_extruders.end())
             std::rotate(layer_extruders.begin(), it, layer_extruders.end());

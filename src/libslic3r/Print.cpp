@@ -280,11 +280,13 @@ static std::vector<LocalZWipeTowerPassRef> collect_local_z_wipe_tower_passes(con
     return pass_refs;
 }
 
+// `ranked`: comes in as the option "Fewer tool changes in gradients" and goes out as whether this layer prints in that order.
 static std::vector<LocalZWipeTowerToolchange> collect_local_z_wipe_tower_toolchanges(
     std::vector<LocalZWipeTowerPassRef>       pass_refs,
     int                                       start_extruder,
     double                                    layer_print_z,
-    const std::vector<unsigned int>          &layer_extruders)
+    const std::vector<unsigned int>          &layer_extruders,
+    bool                                     &ranked)
 {
     // Trolli Slicer: these change the tool together with the infill, which is planned after this.
     for (LocalZWipeTowerPassRef &pass_ref : pass_refs)
@@ -292,6 +294,7 @@ static std::vector<LocalZWipeTowerToolchange> collect_local_z_wipe_tower_toolcha
     pass_refs.erase(std::remove_if(pass_refs.begin(), pass_refs.end(),
                                    [](const LocalZWipeTowerPassRef &pass_ref) { return pass_ref.extruders.empty(); }),
                     pass_refs.end());
+    ranked = ranked && LocalZOrderOptimizer::use_ranked_order(pass_refs, [](const LocalZWipeTowerPassRef &pass_ref) -> const SubLayerPlan& { return *pass_ref.plan; });
 
     std::sort(pass_refs.begin(), pass_refs.end(), [](const LocalZWipeTowerPassRef &lhs, const LocalZWipeTowerPassRef &rhs) {
         assert(lhs.plan != nullptr && rhs.plan != nullptr);
@@ -425,6 +428,8 @@ static std::vector<LocalZWipeTowerToolchange> collect_local_z_wipe_tower_toolcha
         }
         if (ready_extruders.empty())
             return -1;
+        if (ranked)
+            return LocalZOrderOptimizer::lowest_ready(ready_extruders);
         if (active_extruder >= 0 &&
             std::find(ready_extruders.begin(), ready_extruders.end(), unsigned(active_extruder)) != ready_extruders.end()) {
             return active_extruder;
@@ -465,6 +470,7 @@ static std::vector<LocalZWipeTowerToolchange> collect_local_z_wipe_tower_toolcha
             BOOST_LOG_TRIVIAL(warning) << "Local-Z wipe tower dependency scheduler deadlocked, falling back"
                                        << " start_extruder=" << start_extruder
                                        << " pass_count=" << pass_refs.size();
+            ranked = false;
             return collect_toolchanges_legacy(start_extruder);
         }
 
@@ -497,6 +503,7 @@ static std::vector<LocalZWipeTowerToolchange> collect_local_z_wipe_tower_toolcha
                                        << " active_extruder=" << active_extruder
                                        << " chosen_extruder=" << chosen_extruder
                                        << " pass_count=" << pass_refs.size();
+            ranked = false;
             return collect_toolchanges_legacy(start_extruder);
         }
 
@@ -3482,6 +3489,7 @@ void Print::_make_wipe_tower()
 
                 bool first_layer = &layer_tools == &m_wipe_tower_data.tool_ordering.front();
 
+                bool ranked_order = false;
                 if (layers_with_same_print_z != nullptr) {
                     static const bool validate_local_z = std::getenv("ORCA_LOCAL_Z_VALIDATE") != nullptr;
                     if (validate_local_z) {
@@ -3493,9 +3501,10 @@ void Print::_make_wipe_tower()
                                         }))
                             BOOST_LOG_TRIVIAL(error) << "Local-Z wipe tower passes differ from the serial ones print_z=" << layer_tools.print_z;
                     }
+                    ranked_order = m_config.gradient_fewer_tool_changes.value;
                     const std::vector<LocalZWipeTowerToolchange> local_z_toolchanges =
                         collect_local_z_wipe_tower_toolchanges(local_z_passes[layers_to_print_idx], int(current_extruder_id), layer_tools.print_z,
-                                                               layer_tools.extruders);
+                                                               layer_tools.extruders, ranked_order);
                     for (const LocalZWipeTowerToolchange &toolchange : local_z_toolchanges) {
                         wipe_tower.plan_local_z_toolchange((float) layer_tools.print_z, (float) layer_tools.wipe_tower_layer_height,
                                                            toolchange.old_tool, toolchange.new_tool, effective_wipe_tower_volume(m_config, toolchange.new_tool));
@@ -3505,7 +3514,8 @@ void Print::_make_wipe_tower()
                 }
 
                 const std::vector<unsigned int> nominal_layer_extruders =
-                    rotate_extruders_to_start_with(layer_tools.extruders, current_extruder_id);
+                    ranked_order ? LocalZOrderOptimizer::ranked_infill_round(layer_tools.extruders, current_extruder_id) :
+                                   rotate_extruders_to_start_with(layer_tools.extruders, current_extruder_id);
 
                 wipe_tower.plan_toolchange((float) layer_tools.print_z, (float) layer_tools.wipe_tower_layer_height, current_extruder_id,
                                            current_extruder_id, false);
