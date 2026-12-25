@@ -5233,9 +5233,9 @@ void PrintConfigDef::init_fff_params()
     def->label = L("Plan top and bottom layers of gradients together (experimental)");
     def->category = L("Strength");
     def->tooltip = L("For color gradients: how many layers under a top face, and over a bottom face, are planned together. The filaments let "
-                     "light through, so their order makes the color, and the face has areas of one filament instead of thin stripes. 4 is a "
-                     "good value with 5 shell layers. It needs the transmission distance (TD) of the filaments. Very opaque filaments keep the "
-                     "stripes. 0 = off: every line changes its filament at a place of its own.");
+                     "light through, so their order makes the color, and the face has areas of one color instead of irregular stripes. 4 is a "
+                     "good value with 5 shell layers. It needs the transmission distance (TD) of the filaments. Gradients that change very "
+                     "quickly along the face keep the stripes. 0 = off: every line changes its filament at a place of its own.");
     def->sidetext = L("layers");
     def->min = 0;
     def->max = 6;
@@ -5245,8 +5245,9 @@ void PrintConfigDef::init_fff_params()
     def = this->add("gradient_face_blend", coFloat);
     def->label = L("Length of the color transitions");
     def->category = L("Strength");
-    def->tooltip = L("Where the visible layer of a gradient face changes its filament, neighboring lines end at different places, over this "
-                     "length. That makes the edge softer. 0 = a straight edge. Only for gradients that run across the face.");
+    def->tooltip = L("Where the visible layer of a gradient face changes its filament, its lines print in both filaments in turn over this "
+                     "length. From a normal distance they look like one color, so the change is softer. If no order of the layers comes close "
+                     "to a color, the lines do so over a longer way, or on the whole face. 0 = a straight edge and never lines in turn.");
     def->sidetext = "mm";
     def->min = 0;
     def->max = 20;
@@ -5257,8 +5258,8 @@ void PrintConfigDef::init_fff_params()
     def->label = L("No retraction on gradient faces up to");
     def->category = L("Strength");
     def->tooltip = L("Between two lines of the same filament on a gradient top or bottom face, the nozzle moves up to this distance without a "
-                     "retraction. That avoids small blobs at the start of the lines. 5 mm is a good value to try. With filaments that ooze a "
-                     "lot, faint smears are possible. 0 = off: the normal minimum travel for a retraction counts.");
+                     "retraction. That avoids small blobs at the start of the lines. 5 mm is a good value to try, or 7 mm if the layers are "
+                     "planned together. With filaments that ooze a lot, faint smears are possible. 0 = off: the normal minimum travel for a retraction counts.");
     def->sidetext = "mm";
     def->min = 0;
     def->max = 10;

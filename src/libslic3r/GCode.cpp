@@ -8340,14 +8340,28 @@ void GCode::extrude_infill(GCodeString &gcode, const Print& print, const std::ve
             if (!extrusions.empty()) {
                 const auto& region_config = print.get_print_region(&region - &by_region.front()).config();
                 this->apply_region_config(region_config);
+                // Trolli Slicer: the lines of a gradient face are cut where the filament changes. A retraction before each of them
+                // would leave a blob at its start. extrude_entity() may throw.
+                const double  face_travel = scale_(region_config.gradient_face_travel.value);
+                ExtrusionRole last_face   = erNone;
+                ScopeGuard    face_guard([this]() { m_face_travel = 0.; });
                 chain_and_reorder_extrusion_entities(extrusions, &m_last_pos);
                 for (const ExtrusionEntity* fill : extrusions) {
                     auto* eec = dynamic_cast<const ExtrusionEntityCollection*>(fill);
                     if (eec) {
-                        for (ExtrusionEntity* ee : eec->chained_path_from(m_last_pos).entities)
+                        const ExtrusionRole role = eec->filament_override == 0 || eec->entities.empty() ? erNone : eec->entities.front()->role();
+                        const bool          face = role == erTopSolidInfill || role == erBottomSurface || role == erSolidInfill;
+                        m_face_travel = face && role == last_face ? face_travel : 0.;
+                        for (ExtrusionEntity* ee : eec->chained_path_from(m_last_pos).entities) {
                             this->extrude_entity(gcode, *ee, extrusion_name);
-                    } else
+                            m_face_travel = face ? face_travel : 0.;
+                        }
+                        last_face = face ? role : erNone;
+                    } else {
+                        m_face_travel = 0.;
+                        last_face     = erNone;
                         this->extrude_entity(gcode, *fill, extrusion_name);
+                    }
                 }
             }
         }
@@ -9684,12 +9698,39 @@ GCode::OverhangQueryData& GCode::overhang_query(float start, float end, Overhang
     return scratch;
 }
 
+bool GCode::stays_on_gradient_face(const Polyline& travel) const
+{
+    if (m_layer == nullptr || travel.length() >= m_face_travel)
+        return false;
+    // Only inside the outer walls of one region: never over an edge or a hole, and not over the visible wall of another color.
+    const BoundingBox box = get_extents(travel);
+    for (const LayerRegion* region : m_layer->regions())
+        for (const ExPolygon& area : region->fill_expolygons)
+            if (get_extents(area).contains(box) && area.contains(travel))
+                return true;
+    // The way crosses inner walls.
+    for (const LayerRegion* region : m_layer->regions()) {
+        const coord_t     width  = region->flow(frExternalPerimeter).scaled_width();
+        const BoundingBox around = box.inflated(3 * width);
+        Polygons          slices;
+        for (const Surface& surface : region->slices.surfaces)
+            polygons_append(slices, ClipperUtils::clip_clipper_polygons_with_subject_bbox(surface.expolygon, around));
+        if (!slices.empty() && diff_pl(travel, shrink(union_safety_offset(slices), float(width))).empty())
+            return true;
+    }
+    return false;
+}
+
 bool GCode::needs_retraction(const Polyline& travel, ExtrusionRole role, LiftType& lift_type)
 {
     if (travel.length() < scale_(EXTRUDER_CONFIG(retraction_minimum_travel))) {
         // skip retraction if the move is shorter than the configured threshold
         return false;
     }
+    if (m_face_travel > 0. && this->stays_on_gradient_face(travel))
+        return false;
+    // The areas of one filament can lie far apart. A visible face gets no long ways without a retraction.
+    const bool on_visible_face = m_face_travel > 0. && (role == erTopSolidInfill || role == erBottomSurface);
 
     // BBS: input travel polyline must be in current plate coordinate system
     auto is_through_overhang = [this](const Polyline& travel) {
@@ -9793,7 +9834,7 @@ bool GCode::needs_retraction(const Polyline& travel, ExtrusionRole role, LiftTyp
                     return false;
     }
     // BBS: need retract when long moving to print perimeter to avoid dropping of material
-    if (!is_perimeter(role) && m_config.reduce_infill_retraction && m_layer != nullptr && m_config.sparse_infill_density.value > 0 &&
+    if (!is_perimeter(role) && !on_visible_face && m_config.reduce_infill_retraction && m_layer != nullptr && m_config.sparse_infill_density.value > 0 &&
         m_retract_when_crossing_perimeters.travel_inside_internal_regions(*m_layer, travel))
         // Skip retraction if travel is contained in an internal slice *and*
         // internal infill is enabled (so that stringing is entirely not visible).
