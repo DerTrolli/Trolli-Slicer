@@ -15,6 +15,9 @@
 #include "Tab.hpp"
 #include "wxExtensions.hpp"
 #include "libslic3r/Model.hpp"
+#include "libslic3r/PaintTransfer.hpp"
+#include "libslic3r/SurfaceTexture.hpp"
+#include "SurfaceTextureDialog.hpp"
 #include "libslic3r/TriangleMeshDeal.hpp"
 #include "GLCanvas3D.hpp"
 #include "Selection.hpp"
@@ -28,6 +31,10 @@
 
 #include <boost/algorithm/string.hpp>
 #include <optional>
+#include <atomic>
+#include <chrono>
+#include <future>
+#include <set>
 #include <thread>
 #include <wx/progdlg.h>
 #include <wx/listbook.h>
@@ -2875,7 +2882,7 @@ void ObjectList::split()
 
     take_snapshot("Split to parts");
 
-    volume->split(filament_cnt);
+    volume->split(filament_cnt, wxGetApp().app_config->get_bool("keep_paint_on_mesh_change"));
 
     wxBusyCursor wait;
 
@@ -5844,12 +5851,31 @@ void GUI::ObjectList::smooth_mesh()
         ModelVolume                       *volume;
         std::shared_ptr<const TriangleMesh> origin; // identity of the mesh copied into input
         TriangleMesh                       input;
+        // Trolli Slicer: a copy of what is painted, nothing if it is not kept
+        std::shared_ptr<const PaintSource> paint;
+        PaintTransferOptions               paint_options;
+        std::array<uint64_t, 4>            paint_times; // to see whether somebody went on painting
     };
     struct SmoothResult {
         ObjectID                           object_id;
         ModelVolume                       *volume;
         std::shared_ptr<const TriangleMesh> origin;
         std::optional<TriangleMesh>        smoothed;
+        std::optional<PaintSet>            paint;
+        std::array<uint64_t, 4>            paint_times;
+    };
+    auto paint_times = [](const ModelVolume &mv) -> std::array<uint64_t, 4> {
+        return {mv.supported_facets.timestamp(), mv.seam_facets.timestamp(), mv.mmu_segmentation_facets.timestamp(), mv.fuzzy_skin_facets.timestamp()};
+    };
+    const bool keep_paint = wxGetApp().app_config->get_bool("keep_paint_on_mesh_change");
+    auto make_job = [keep_paint, &paint_times](const ModelObject &obj, ModelVolume *mv) {
+        SmoothJob job{obj.id(), mv, mv->mesh_ptr(), mv->mesh()};
+        if (keep_paint && has_paint(*mv)) {
+            job.paint         = std::make_shared<const PaintSource>(*mv);
+            job.paint_options = paint_transfer_options(*mv);
+        }
+        job.paint_times = paint_times(*mv);
+        return job;
     };
 
     const Model &model = plater->model();
@@ -5885,7 +5911,7 @@ void GUI::ObjectList::smooth_mesh()
                 return;
             }
             for (ModelVolume *mv : model_volumes) {
-                inputs->push_back({obj->id(), mv, mv->mesh_ptr(), mv->mesh()});
+                inputs->push_back(make_job(*obj, mv));
             }
         }
     } else {
@@ -5905,7 +5931,7 @@ void GUI::ObjectList::smooth_mesh()
             if (show_warning_dlg(mv->mesh().facets_count() * 4, mv->name, true)) {
                 return;
             }
-            inputs->push_back({obj->id(), mv, mv->mesh_ptr(), mv->mesh()});
+            inputs->push_back(make_job(*obj, mv));
         }
     }
     if (inputs->empty()) {
@@ -5919,11 +5945,16 @@ void GUI::ObjectList::smooth_mesh()
     auto results = std::make_shared<std::vector<SmoothResult>>();
     results->reserve(inputs->size());
 
-    m_smooth_mesh_thread = std::thread([this, plater, inputs, results, show_smooth_mesh_error_dlg]() {
+    m_smooth_mesh_thread = std::thread([this, plater, inputs, results, show_smooth_mesh_error_dlg, paint_times, keep_paint]() {
         for (const SmoothJob &job : *inputs) {
             bool        ok = false;
-            TriangleMesh smoothed = TriangleMeshDeal::smooth_triangle_mesh(job.input, ok);
-            results->push_back({job.object_id, job.volume, job.origin, ok ? std::make_optional(std::move(smoothed)) : std::nullopt});
+            FlatSubdivision flat;
+            TriangleMesh smoothed = TriangleMeshDeal::smooth_triangle_mesh(job.input, ok, job.paint ? &flat : nullptr);
+            // Smoothing moves the points, so the paint goes onto the triangles as they were before that.
+            std::optional<PaintSet> paint;
+            if (ok && job.paint)
+                paint = transfer_paint(*job.paint, flat.its, &flat.parents, job.paint_options);
+            results->push_back({job.object_id, job.volume, job.origin, ok ? std::make_optional(std::move(smoothed)) : std::nullopt, std::move(paint), job.paint_times});
         }
 
         // Back to the UI thread to apply the smoothed meshes and refresh the scene.
@@ -5931,7 +5962,7 @@ void GUI::ObjectList::smooth_mesh()
         // destroyed handler are discarded by wxWidgets, and ~ObjectList() joins this
         // worker before its base destructor drops the queue, so the callback can
         // never dereference a freed ObjectList.
-        this->CallAfter([this, plater, results, show_smooth_mesh_error_dlg]() {
+        this->CallAfter([this, plater, results, show_smooth_mesh_error_dlg, paint_times, keep_paint]() {
             if (m_smooth_mesh_thread.joinable()) {
                 m_smooth_mesh_thread.join();
             }
@@ -5966,6 +5997,10 @@ void GUI::ObjectList::smooth_mesh()
                 if (result.volume->mesh_ptr() != result.origin) {
                     continue;
                 }
+                // The same goes for paint that would be kept but was changed meanwhile.
+                if (keep_paint && paint_times(*result.volume) != result.paint_times) {
+                    continue;
+                }
                 if (result.smoothed) {
                     apply_list.push_back(&result);
                     if (std::find(changed_objs.begin(), changed_objs.end(), cur_obj_idx) == changed_objs.end()) {
@@ -5991,9 +6026,13 @@ void GUI::ObjectList::smooth_mesh()
                     // The four FacetsAnnotation stores (supports, seams, MMU segmentation,
                     // fuzzy skin) are indexed by face number; subdivision replaced every
                     // face with four new ones, so the stale markers would land on wrong
-                    // faces. set_mesh()/set_new_unique_id() do not touch them - drop them
-                    // explicitly (the "(Lost color)" menu note assumes exactly this).
-                    result->volume->reset_extra_facets();
+                    // faces. set_mesh()/set_new_unique_id() do not touch them - put the paint
+                    // carried over to the new faces in their place, or drop them explicitly
+                    // (the "(Lost color)" menu note assumes exactly this).
+                    if (result->paint)
+                        apply_paint(*result->volume, std::move(*result->paint));
+                    else
+                        result->volume->reset_extra_facets();
                 }
                 for (int obj_idx : changed_objs) {
                     model.objects[obj_idx]->invalidate_bounding_box();
@@ -6003,6 +6042,126 @@ void GUI::ObjectList::smooth_mesh()
             }
         });
     });
+}
+
+// Trolli Slicer: the user waits for the result, so the model can not change meanwhile
+void ObjectList::texture_mesh()
+{
+    Plater *plater = wxGetApp().plater();
+    if (plater == nullptr || m_smooth_mesh_thread.joinable())
+        return;
+    std::vector<int> obj_idxs, vol_idxs;
+    get_selection_indexes(obj_idxs, vol_idxs);
+
+    // the selected parts, or all parts of the selected objects
+    struct Target
+    {
+        int          object_idx;
+        ModelVolume *volume;
+        Transform3d  world;
+    };
+    std::vector<Target> targets;
+    for (int obj_idx : obj_idxs) {
+        ModelObject *obj = object(obj_idx);
+        if (obj == nullptr || obj->instances.empty())
+            continue;
+        for (int vol_idx = 0; vol_idx < int(obj->volumes.size()); ++vol_idx)
+            if (ModelVolume *volume = obj->volumes[vol_idx];
+                volume->is_model_part() && (vol_idxs.empty() || std::find(vol_idxs.begin(), vol_idxs.end(), vol_idx) != vol_idxs.end()))
+                targets.push_back({obj_idx, volume, obj->instances.front()->get_matrix() * volume->get_matrix()});
+        if (!vol_idxs.empty())
+            break;
+    }
+    if (targets.empty())
+        return;
+
+    double         area = 0., flat_area = 0.;
+    std::set<int>  filaments;
+    for (const Target &target : targets) {
+        const indexed_triangle_set &its    = target.volume->mesh().its;
+        const Matrix3d              linear = target.world.linear();
+        for (const auto &f : its.indices) {
+            const Vec3d a = its.vertices[f[0]].cast<double>();
+            const Vec3d n = 0.5 * (linear * (its.vertices[f[1]].cast<double>() - a)).cross(linear * (its.vertices[f[2]].cast<double>() - a));
+            area += n.norm();
+            if (std::abs(n.z()) > 0.999 * n.norm())
+                flat_area += n.norm();
+        }
+        if (const auto &paint = target.volume->mmu_segmentation_facets.get_data(); !paint.triangles_to_split.empty())
+            for (size_t state = 1; state < paint.used_states.size(); ++state)
+                if (paint.used_states[state])
+                    filaments.insert(int(state));
+    }
+    SurfaceTextureDialog dialog(static_cast<wxWindow *>(wxGetApp().mainframe), area, flat_area, {filaments.begin(), filaments.end()});
+    if (dialog.ShowModal() != wxID_OK)
+        return;
+
+    std::vector<SurfaceTextureResult> results;
+    {
+        std::vector<SurfaceTextureJob> jobs;
+        for (const Target &target : targets)
+            jobs.emplace_back(*target.volume, target.world, dialog.height_map(), dialog.params());
+        ProgressDialog    progress(_L("Surface texture (experimental)"), _L("Working on the surface..."), 100, static_cast<wxWindow *>(wxGetApp().mainframe),
+                                   wxPD_AUTO_HIDE | wxPD_APP_MODAL | wxPD_CAN_ABORT);
+        std::atomic<bool> cancelled{false};
+        auto              work = std::async(std::launch::async, [&jobs, &cancelled]() {
+            std::vector<SurfaceTextureResult> out;
+            for (const SurfaceTextureJob &job : jobs)
+                out.push_back(job.run([&cancelled]() { return cancelled.load(); }));
+            return out;
+        });
+        while (work.wait_for(std::chrono::milliseconds(100)) != std::future_status::ready)
+            if (!progress.Pulse())
+                cancelled = true;
+        try {
+            results = work.get();
+        } catch (const std::exception &e) {
+            BOOST_LOG_TRIVIAL(error) << "Surface texture: " << e.what();
+            show_error(nullptr, _L("The surface texture could not be made."));
+            return;
+        }
+        if (cancelled)
+            return;
+    }
+
+    using Error = SurfaceTextureResult::Error;
+    bool     coarser = false, any = false;
+    wxString message;
+    for (size_t i = 0; i < results.size(); ++i) {
+        coarser |= results[i].coarser;
+        any |= results[i].error == Error::None;
+        const std::string &name = targets[i].volume->name;
+        if (results[i].error == Error::OpenEdges)
+            message += format_wxstr(_L("%1% has holes. Please repair it first."), name) + "\n";
+        else if (results[i].error == Error::Folded)
+            message += format_wxstr(_L("%1% was not changed: the relief is too deep for its shape. Please choose a smaller depth."), name) + "\n";
+        else if (results[i].error == Error::NothingInArea && results.size() == 1)
+            message += _L("Nothing was changed: there is no surface to work on. Flat bottoms and tops stay smooth if that option is on.") + "\n";
+    }
+    if (any) {
+        plater->take_snapshot("Surface texture");
+        std::set<int> changed;
+        for (size_t i = 0; i < results.size(); ++i) {
+            if (results[i].error != Error::None)
+                continue;
+            ModelVolume *volume = targets[i].volume;
+            volume->set_mesh(std::move(results[i].its));
+            volume->calculate_convex_hull();
+            volume->invalidate_convex_hull_2d();
+            volume->set_new_unique_id();
+            apply_paint(*volume, std::move(results[i].paint));
+            changed.insert(targets[i].object_idx);
+        }
+        for (int obj_idx : changed) {
+            object(obj_idx)->invalidate_bounding_box();
+            object(obj_idx)->ensure_on_bed();
+            plater->changed_mesh(obj_idx);
+        }
+        if (coarser)
+            message += _L("The triangles are larger than asked for, because the model would have too many of them.");
+    }
+    if (!message.empty())
+        MessageDialog(static_cast<wxWindow *>(wxGetApp().mainframe), message, _L("Surface texture (experimental)"), wxOK | wxICON_INFORMATION).ShowModal();
 }
 
 void ObjectList::update_item_error_icon(const int obj_idx, const int vol_idx) const

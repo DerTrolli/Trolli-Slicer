@@ -129,7 +129,10 @@ void cut_mesh(
     float                            z,
     indexed_triangle_set            *upper,
     indexed_triangle_set            *lower,
-    bool                             triangulate_caps = true);
+    bool                             triangulate_caps = true,
+    // Trolli Slicer: the triangle of `mesh` that each triangle of upper / lower lies in, -1 for the caps
+    std::vector<int>                *upper_sources    = nullptr,
+    std::vector<int>                *lower_sources    = nullptr);
 
 } // namespace Slic3r
 

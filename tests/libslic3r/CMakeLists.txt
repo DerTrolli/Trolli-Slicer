@@ -22,6 +22,8 @@ add_executable(${_TEST_NAME}_tests
 	test_mixed_filament_color_golden.cpp
 	test_filament_mixer_anchored.cpp
 	test_triangle_selector.cpp
+	test_paint_transfer.cpp
+	test_surface_texture.cpp
 	test_color_core.cpp
 	test_gradient_bake.cpp
 	test_filament_renumber_log.cpp

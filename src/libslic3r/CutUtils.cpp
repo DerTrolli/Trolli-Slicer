@@ -1,6 +1,7 @@
 
 #include "CutUtils.hpp"
 #include "GradientField.hpp"
+#include "PaintTransfer.hpp"
 #include "Geometry.hpp"
 #include "libslic3r.h"
 #include "Model.hpp"
@@ -13,6 +14,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <optional>
 
 namespace Slic3r {
 
@@ -50,14 +52,22 @@ static void apply_tolerance(ModelVolume* vol)
     vol->set_offset(vol->get_offset() + rot_norm * z_offset);
 }
 
-static void add_cut_volume(TriangleMesh& mesh, ModelObject* object, const ModelVolume* src_volume, const Transform3d& cut_matrix, const Transform3d& instance_matrix, const std::string& suffix = {}, ModelVolumeType type = ModelVolumeType::MODEL_PART)
+static void add_cut_volume(TriangleMesh& mesh, ModelObject* object, const ModelVolume* src_volume, const Transform3d& cut_matrix, const Transform3d& instance_matrix, const std::string& suffix = {}, ModelVolumeType type = ModelVolumeType::MODEL_PART,
+                           const PaintSource* paint = nullptr, const std::vector<int>* sources = nullptr)
 {
     if (mesh.empty())
         return;
 
+    // Trolli Slicer: before the mesh leaves the coordinates it was cut in, those of `paint`. They are millimeters on the bed.
+    PaintSet new_paint;
+    if (paint)
+        new_paint = transfer_paint(*paint, mesh.its, sources);
+
     mesh.transform(cut_matrix);
     ModelVolume* vol = object->add_volume(mesh);
     vol->set_type(type);
+    if (paint)
+        apply_paint(*vol, std::move(new_paint));
 
     vol->name = src_volume->name + suffix;
     // Don't copy the config's ID.
@@ -71,30 +81,55 @@ static void add_cut_volume(TriangleMesh& mesh, ModelObject* object, const ModelV
                                                                                    (instance_matrix * src_volume->get_matrix()).linear()));
 }
 
-static void process_volume_cut( ModelVolume* volume, const Transform3d& instance_matrix, const Transform3d& cut_matrix,
-                                ModelObjectCutAttributes attributes, TriangleMesh& upper_mesh, TriangleMesh& lower_mesh)
+// from the mesh of a volume to the coordinates where the cut plane is z = 0
+static Transform3d matrix_to_cut(const ModelVolume* volume, const Transform3d& instance_matrix, const Transform3d& cut_matrix)
 {
-    const auto volume_matrix = volume->get_matrix();
-
     const Transformation cut_transformation = Transformation(cut_matrix);
     const Transform3d invert_cut_matrix = cut_transformation.get_rotation_matrix().inverse() * translation_transform(-1 * cut_transformation.get_offset());
+    return invert_cut_matrix * instance_matrix * volume->get_matrix();
+}
 
+static void process_volume_cut( ModelVolume* volume, const Transform3d& instance_matrix, const Transform3d& cut_matrix,
+                                ModelObjectCutAttributes attributes, TriangleMesh& upper_mesh, TriangleMesh& lower_mesh,
+                                std::vector<int>* upper_sources = nullptr, std::vector<int>* lower_sources = nullptr)
+{
     // Transform the mesh by the combined transformation matrix.
     // Flip the triangles in case the composite transformation is left handed.
     TriangleMesh mesh(volume->mesh());
-    mesh.transform(invert_cut_matrix * instance_matrix * volume_matrix, true);
+    mesh.transform(matrix_to_cut(volume, instance_matrix, cut_matrix), true);
 
     indexed_triangle_set upper_its, lower_its;
-    cut_mesh(mesh.its, 0.0f, &upper_its, &lower_its);
+    cut_mesh(mesh.its, 0.0f, &upper_its, &lower_its, true, upper_sources, lower_sources);
     if (attributes.has(ModelObjectCutAttribute::KeepUpper))
         upper_mesh = TriangleMesh(upper_its);
     if (attributes.has(ModelObjectCutAttribute::KeepLower))
         lower_mesh = TriangleMesh(lower_its);
 }
 
+// Trolli Slicer: the filament of the part a connector sits in. 0 if that part has none of its own: then the one of the object fits.
+// The offset of a connector already contains the rotation and scale of the instance (see process_connector_cut), those of the
+// parts do not.
+static int filament_around(const ModelVolume* connector, const Transform3d& instance_matrix)
+{
+    const Vec3d        centre = connector->get_offset();
+    const ModelVolume* first  = nullptr;
+    const ModelVolume* around = nullptr;
+    for (const ModelVolume* part : connector->get_object()->volumes) {
+        if (!part->is_model_part() || part->is_cut_connector())
+            continue;
+        if (first == nullptr)
+            first = part;
+        if (around == nullptr && part->mesh().transformed_bounding_box(instance_matrix * part->get_matrix()).contains(centre))
+            around = part;
+    }
+    if (around == nullptr)
+        around = first;
+    return around != nullptr && around->config.has("extruder") ? around->config.extruder() : 0;
+}
+
 static void process_connector_cut(  ModelVolume* volume, const Transform3d& instance_matrix, const Transform3d& cut_matrix,
                                     ModelObjectCutAttributes attributes, ModelObject* upper, ModelObject* lower,
-                                    std::vector<ModelObject*>& dowels)
+                                    std::vector<ModelObject*>& dowels, int filament)
 {
     assert(volume->cut_info.is_connector);
     volume->cut_info.set_processed();
@@ -127,6 +162,8 @@ static void process_connector_cut(  ModelVolume* volume, const Transform3d& inst
             vol->set_transformation(volume_matrix);
             // for lower part change type of connector from NEGATIVE_VOLUME to MODEL_PART if this connector is a plug
             vol->set_type(ModelVolumeType::MODEL_PART);
+            if (filament > 0)
+                vol->config.set("extruder", filament);
         }
     }
     else {
@@ -138,6 +175,8 @@ static void process_connector_cut(  ModelVolume* volume, const Transform3d& inst
             // add one more solid part same as connector if this connector is a dowel
             ModelVolume* vol = dowel->add_volume(*volume);
             vol->set_type(ModelVolumeType::MODEL_PART);
+            if (filament > 0)
+                vol->config.set("extruder", filament);
 
             // But discard rotation and Z-offset for this volume
             vol->set_rotation(Vec3d::Zero());
@@ -187,28 +226,29 @@ static void process_modifier_cut(ModelVolume* volume, const Transform3d& instanc
 }
 
 static void process_solid_part_cut(ModelVolume* volume, const Transform3d& instance_matrix, const Transform3d& cut_matrix,
-                            ModelObjectCutAttributes attributes, ModelObject* upper, ModelObject* lower)
+                            ModelObjectCutAttributes attributes, ModelObject* upper, ModelObject* lower, const PaintSource* paint)
 {
     // Perform cut
     TriangleMesh upper_mesh, lower_mesh;
-    process_volume_cut(volume, instance_matrix, cut_matrix, attributes, upper_mesh, lower_mesh);
+    std::vector<int> upper_sources, lower_sources;
+    process_volume_cut(volume, instance_matrix, cut_matrix, attributes, upper_mesh, lower_mesh, paint ? &upper_sources : nullptr, paint ? &lower_sources : nullptr);
 
     // Add required cut parts to the objects
 
     if (attributes.has(ModelObjectCutAttribute::KeepAsParts)) {
-        add_cut_volume(upper_mesh, upper, volume, cut_matrix, instance_matrix, "_A");
+        add_cut_volume(upper_mesh, upper, volume, cut_matrix, instance_matrix, "_A", ModelVolumeType::MODEL_PART, paint, &upper_sources);
         if (!lower_mesh.empty()) {
-            add_cut_volume(lower_mesh, upper, volume, cut_matrix, instance_matrix, "_B");
+            add_cut_volume(lower_mesh, upper, volume, cut_matrix, instance_matrix, "_B", ModelVolumeType::MODEL_PART, paint, &lower_sources);
             upper->volumes.back()->cut_info.is_from_upper = false;
         }
         return;
     }
 
     if (attributes.has(ModelObjectCutAttribute::KeepUpper))
-        add_cut_volume(upper_mesh, upper, volume, cut_matrix, instance_matrix);
+        add_cut_volume(upper_mesh, upper, volume, cut_matrix, instance_matrix, {}, ModelVolumeType::MODEL_PART, paint, &upper_sources);
 
     if (attributes.has(ModelObjectCutAttribute::KeepLower) && !lower_mesh.empty())
-        add_cut_volume(lower_mesh, lower, volume, cut_matrix, instance_matrix);
+        add_cut_volume(lower_mesh, lower, volume, cut_matrix, instance_matrix, {}, ModelVolumeType::MODEL_PART, paint, &lower_sources);
 }
 
 static void reset_instance_transformation(ModelObject* object, size_t src_instance_idx, 
@@ -329,16 +369,21 @@ const ModelObjectPtrs& Cut::perform_with_plane()
     const Transform3d       inverse_cut_matrix = cut_transformation.get_rotation_matrix().inverse() * translation_transform(-1. * cut_transformation.get_offset());
 
     for (ModelVolume* volume : mo->volumes) {
+        // Trolli Slicer: paint is stored by triangle number and the cut makes new triangles, so it has to be carried over
+        std::optional<PaintSource> paint;
+        if (m_attributes.has(ModelObjectCutAttribute::KeepPaint) && volume->is_model_part() && has_paint(*volume))
+            paint.emplace(*volume, matrix_to_cut(volume, instance_matrix, m_cut_matrix));
         volume->reset_extra_facets();
 
         if (!volume->is_model_part()) {
             if (volume->cut_info.is_processed)
                 process_modifier_cut(volume, instance_matrix, inverse_cut_matrix, m_attributes, upper, lower);
             else
-                process_connector_cut(volume, instance_matrix, m_cut_matrix, m_attributes, upper, lower, dowels);
+                process_connector_cut(volume, instance_matrix, m_cut_matrix, m_attributes, upper, lower, dowels,
+                                      m_attributes.has(ModelObjectCutAttribute::KeepPaint) ? filament_around(volume, instance_matrix) : 0);
         }
         else if (!volume->mesh().empty())
-            process_solid_part_cut(volume, instance_matrix, m_cut_matrix, m_attributes, upper, lower);
+            process_solid_part_cut(volume, instance_matrix, m_cut_matrix, m_attributes, upper, lower, paint ? &*paint : nullptr);
     }
 
     // Post-process cut parts
@@ -411,16 +456,21 @@ static void distribute_modifiers_from_object(ModelObject* from_obj, const int in
         }
 }
 
-static void merge_solid_parts_inside_object(ModelObjectPtrs& objects)
+static void merge_solid_parts_inside_object(ModelObjectPtrs& objects, bool keep_paint)
 {
     for (ModelObject* mo : objects) {
         TriangleMesh mesh;
         std::string  gradient_anchors; // Trolli Slicer: the merged part keeps the gradient direction of the first one that has any
+        PaintSet     paint;            // and the paint of all of them, joined like the meshes
+        int          filament = 0;     // and their own filament, if it is the same for all, -1 if not
         // Merge all SolidPart but not Connectors
         for (const ModelVolume* mv : mo->volumes) {
             if (mv->is_model_part() && !mv->is_cut_connector()) {
                 TriangleMesh m = mv->mesh();
                 m.transform(mv->get_matrix());
+                append_paint(paint, *mv, int(mesh.its.indices.size()));
+                const int own = mv->config.has("extruder") ? mv->config.extruder() : 0;
+                filament      = mesh.empty() || own == filament ? own : -1;
                 mesh.merge(m);
                 if (gradient_anchors.empty())
                     gradient_anchors = transformed_gradient_anchors(mv->mmu_segmentation_facets.gradient_anchors(), mv->get_matrix().linear());
@@ -430,6 +480,9 @@ static void merge_solid_parts_inside_object(ModelObjectPtrs& objects)
             ModelVolume* new_volume = mo->add_volume(mesh);
             new_volume->name = mo->name;
             new_volume->mmu_segmentation_facets.set_gradient_anchors(gradient_anchors);
+            apply_paint(*new_volume, std::move(paint));
+            if (keep_paint && filament > 0)
+                new_volume->config.set("extruder", filament);
             // Delete all merged SolidPart but not Connectors
             for (int i = int(mo->volumes.size()) - 2; i >= 0; --i) {
                 const ModelVolume* mv = mo->volumes[i];
@@ -465,8 +518,11 @@ const ModelObjectPtrs& Cut::perform_by_contour(std::vector<Part> parts, int dowe
     for (size_t id = 0; id < cut_parts_cnt; ++id) {
         if (parts[id].is_modifier)
             has_modifiers = true; // modifiers will be added later to the related parts
-        else if (ModelObject* obj = (parts[id].selected ? upper : lower))
-            obj->add_volume(*(cut_mo->volumes[id]));
+        else if (ModelObject* obj = (parts[id].selected ? upper : lower)) {
+            ModelVolume* volume = obj->add_volume(*(cut_mo->volumes[id]));
+            if (!m_attributes.has(ModelObjectCutAttribute::KeepPaint))
+                volume->reset_extra_facets();
+        }
     }
 
     if (has_modifiers) {
@@ -484,13 +540,21 @@ const ModelObjectPtrs& Cut::perform_by_contour(std::vector<Part> parts, int dowe
         post_process(upper, lower, cut_object_ptrs);
 
         // Now merge all model parts together:
-        merge_solid_parts_inside_object(cut_object_ptrs);
+        merge_solid_parts_inside_object(cut_object_ptrs, m_attributes.has(ModelObjectCutAttribute::KeepPaint));
 
         // replace initial objects in model with cut object 
         finalize(cut_object_ptrs);
     }
     else if (volumes.size() > cut_parts_cnt) {
         // Means that object is cut with connectors
+
+        // Trolli Slicer: the connectors get the filament of their part while the parts are still here
+        if (m_attributes.has(ModelObjectCutAttribute::KeepPaint)) {
+            const Transform3d instance_matrix = cut_mo->instances[m_instance]->get_transformation().get_matrix_no_offset();
+            for (size_t id = cut_parts_cnt; id < volumes.size(); ++id)
+                if (const int filament = filament_around(volumes[id], instance_matrix); filament > 0)
+                    volumes[id]->config.set("extruder", filament);
+        }
 
         // All volumes are distributed to Upper / Lower object,
         // So we don’t need them anymore
@@ -515,7 +579,7 @@ const ModelObjectPtrs& Cut::perform_by_contour(std::vector<Part> parts, int dowe
         post_process(upper, lower, cut_object_ptrs);
 
         // Now merge all model parts together:
-        merge_solid_parts_inside_object(cut_object_ptrs);
+        merge_solid_parts_inside_object(cut_object_ptrs, m_attributes.has(ModelObjectCutAttribute::KeepPaint));
 
         // replace initial objects in model with cut object
         finalize(cut_object_ptrs);
@@ -579,7 +643,8 @@ const ModelObjectPtrs& Cut::perform_with_groove(const Groove&       groove,
 
     auto cut = [this, add_volumes_from_cut]
                 (ModelObject* object, const Transform3d& cut_matrix, const ModelObjectCutAttribute add_volumes_attribute, Model& tmp_model_for_cut) {
-        Cut cut(object, m_instance, cut_matrix);
+        Cut cut(object, m_instance, cut_matrix, ModelObjectCutAttribute::KeepUpper | ModelObjectCutAttribute::KeepLower | ModelObjectCutAttribute::KeepAsParts |
+                                                only_if(m_attributes.has(ModelObjectCutAttribute::KeepPaint), ModelObjectCutAttribute::KeepPaint));
 
         tmp_model_for_cut = Model();
         tmp_model_for_cut.add_object(*cut.perform_with_plane().front());
@@ -734,7 +799,7 @@ const ModelObjectPtrs& Cut::perform_with_groove(const Groove&       groove,
         post_process(upper, lower, cut_object_ptrs);
 
         // Now merge all model parts together:
-        merge_solid_parts_inside_object(cut_object_ptrs);
+        merge_solid_parts_inside_object(cut_object_ptrs, m_attributes.has(ModelObjectCutAttribute::KeepPaint));
     }
 
     finalize(cut_object_ptrs);

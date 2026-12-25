@@ -1,4 +1,5 @@
 #include "Model.hpp"
+#include "PaintTransfer.hpp"
 #include "MixedGradient.hpp"
 #include "libslic3r.h"
 #include "BuildVolume.hpp"
@@ -2158,9 +2159,10 @@ static double bbox_overlap_volume(const BoundingBoxf3& a, const BoundingBoxf3& b
     return size.x() > 0. && size.y() > 0. && size.z() > 0. ? size.x() * size.y() * size.z() : 0.;
 }
 
-void ModelObject::split(ModelObjectPtrs* new_objects)
+void ModelObject::split(ModelObjectPtrs* new_objects, bool keep_paint)
 {
     std::vector<TriangleMesh> all_meshes;
+    std::vector<PaintSet>     all_paint; // Trolli Slicer: of each of these meshes, empty if nothing is kept
     std::vector<Transform3d> all_transfos;
     std::vector<std::pair<int, int>> volume_mesh_counts;
     all_meshes.reserve(this->volumes.size() * 5);
@@ -2212,12 +2214,21 @@ void ModelObject::split(ModelObjectPtrs* new_objects)
 
         if (!is_multi_volume_object) {
             //BBS: not multi volume object, then split mesh.
-            std::vector<TriangleMesh> volume_meshes = volume->mesh().split();
+            std::vector<std::vector<int>> sources;
+            std::vector<TriangleMesh> volume_meshes = volume->mesh().split(&sources);
+            std::optional<PaintSource> paint_source;
+            if (keep_paint && has_paint(*volume))
+                paint_source.emplace(*volume);
             int mesh_count = 0;
-            for (TriangleMesh& mesh : volume_meshes) {
+            for (size_t piece_idx = 0; piece_idx < volume_meshes.size(); ++piece_idx) {
+                TriangleMesh& mesh = volume_meshes[piece_idx];
                 if (mesh.facets_count() < 3)
                     continue;
 
+                if (paint_source) {
+                    all_paint.resize(all_meshes.size());
+                    all_paint.emplace_back(transfer_paint(*paint_source, mesh.its, &sources[piece_idx], paint_transfer_options(*volume)));
+                }
                 all_meshes.emplace_back(std::move(mesh));
                 all_transfos.emplace_back(volume->get_matrix());
                 mesh_count++;
@@ -2245,6 +2256,7 @@ void ModelObject::split(ModelObjectPtrs* new_objects)
         for (int mesh_idx = volume_mesh_begin; mesh_idx < volume_mesh_begin + mesh_info.second; mesh_idx++) {
             meshes.emplace_back(std::move(all_meshes[mesh_idx]));
         }
+        const size_t first_paint = size_t(volume_mesh_begin);
         volume_mesh_begin += mesh_info.second;
 
         size_t counter = 1;
@@ -2280,13 +2292,22 @@ void ModelObject::split(ModelObjectPtrs* new_objects)
             new_object->instances.reserve(this->instances.size());
             for (const ModelInstance* model_instance : this->instances)
                 new_object->add_instance(*model_instance);
+            const size_t paint_idx = first_paint + size_t(&mesh - meshes.data());
             ModelVolume* new_vol = new_object->add_volume(*volume, std::move(mesh));
+            if (paint_idx < all_paint.size())
+                apply_paint(*new_vol, std::move(all_paint[paint_idx]));
 
             if (is_multi_volume_object) {
                 // BBS: volume geometry not changed, so we can keep the color paint facets
                 if (new_vol->mmu_segmentation_facets.timestamp() == volume->mmu_segmentation_facets.timestamp())
                     new_vol->mmu_segmentation_facets.reset(); // BBS: let next assign take effect
                 new_vol->mmu_segmentation_facets.assign(volume->mmu_segmentation_facets);
+                if (keep_paint) {
+                    // the other three kinds of paint fit just as well
+                    new_vol->supported_facets.set_data(TriangleSelector::TriangleSplittingData(volume->supported_facets.get_data()));
+                    new_vol->seam_facets.set_data(TriangleSelector::TriangleSplittingData(volume->seam_facets.get_data()));
+                    new_vol->fuzzy_skin_facets.set_data(TriangleSelector::TriangleSplittingData(volume->fuzzy_skin_facets.get_data()));
+                }
             }
 
             // BBS: clear volume's config, as we already set them into object
@@ -3011,11 +3032,21 @@ std::string ModelVolume::type_to_string(const ModelVolumeType t)
 // Split this volume, append the result to the object owning this volume.
 // Return the number of volumes created from this one.
 // This is useful to assign different materials to different volumes of an object.
-size_t ModelVolume::split(unsigned int max_extruders)
+size_t ModelVolume::split(unsigned int max_extruders, bool keep_paint)
 {
-    std::vector<TriangleMesh> meshes = this->mesh().split();
+    std::vector<std::vector<int>> sources;
+    std::vector<TriangleMesh> meshes = this->mesh().split(&sources);
     if (meshes.size() <= 1)
         return 1;
+
+    // Trolli Slicer: worked out before this volume gets the mesh of the first piece
+    std::vector<PaintSet> paint;
+    if (keep_paint && has_paint(*this)) {
+        const PaintSource          paint_source(*this);
+        const PaintTransferOptions options = paint_transfer_options(*this);
+        for (size_t i = 0; i < meshes.size(); ++i)
+            paint.emplace_back(transfer_paint(paint_source, meshes[i].its, &sources[i], options));
+    }
 
     // splited volume should not be text object
     if (text_configuration.has_value())
@@ -3052,6 +3083,8 @@ size_t ModelVolume::split(unsigned int max_extruders)
         else
             this->object->volumes.insert(this->object->volumes.begin() + (++ivolume), new ModelVolume(object, *this, std::move(mesh)));
 
+        if (!paint.empty())
+            apply_paint(*this->object->volumes[ivolume], std::move(paint[&mesh - meshes.data()]));
         this->object->volumes[ivolume]->set_offset(Vec3d::Zero());
         this->object->volumes[ivolume]->center_geometry_after_creation();
         this->object->volumes[ivolume]->translate(offset);

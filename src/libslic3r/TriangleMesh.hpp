@@ -118,7 +118,8 @@ public:
     void flip_triangles();
     void align_to_origin();
     void rotate(double angle, Point* center);
-    std::vector<TriangleMesh> split() const;
+    // Trolli Slicer: `sources` gets the triangles of this mesh each piece is made of, in the order of its own triangles
+    std::vector<TriangleMesh> split(std::vector<std::vector<int>> *sources = nullptr) const;
     void merge(const TriangleMesh &mesh);
     ExPolygons horizontal_projection() const;
     // 2D convex hull of a 3D mesh projected into the Z=0 plane.

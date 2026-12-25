@@ -431,6 +431,7 @@ public:
     void fix_through_netfabb();
     void simplify();
     void smooth_mesh();
+    void texture_mesh(); // Trolli Slicer: a relief on the surface, experimental
     void update_item_error_icon(const int obj_idx, int vol_idx) const ;
 
     void copy_layers_to_clipboard();
