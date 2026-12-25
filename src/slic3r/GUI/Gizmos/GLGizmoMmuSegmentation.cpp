@@ -319,9 +319,39 @@ bool GLGizmoMmuSegmentation::on_number_key_down(int number)
 {
     int extruder_idx = number - 1;
     if (extruder_idx >= 0 && size_t(extruder_idx) < m_display_filament_ids.size())
-        m_selected_extruder_idx = extruder_idx;
+        pick_filament(size_t(extruder_idx));
 
     return true;
+}
+
+// Trolli Slicer: no painting with a mix while smoother slopes are on. The question may only open after ImGui has
+// finished drawing; the wanted filament waits until then.
+void GLGizmoMmuSegmentation::pick_filament(size_t idx)
+{
+    m_wanted_filament_id = 0;
+    if (idx < m_display_filament_ids.size() && idx != m_selected_extruder_idx &&
+        Plater::is_mixed_filament_id(int(m_display_filament_ids[idx])) && wxGetApp().plater()->z_shift_in_use()) {
+        m_wanted_filament_id = m_display_filament_ids[idx];
+        wxGetApp().CallAfter([]() {
+            if (Plater* plater = wxGetApp().plater())
+                plater->resolve_z_shift_conflict(Plater::ZShiftTrigger::PaintMix);
+        });
+        return;
+    }
+    m_selected_extruder_idx = idx;
+}
+
+void GLGizmoMmuSegmentation::check_picked_filament()
+{
+    auto select = [this](auto&& wanted) {
+        if (auto it = std::find_if(m_display_filament_ids.begin(), m_display_filament_ids.end(), wanted); it != m_display_filament_ids.end())
+            m_selected_extruder_idx = size_t(it - m_display_filament_ids.begin());
+    };
+    if (m_wanted_filament_id > 0 && !wxGetApp().plater()->z_shift_in_use()) {
+        select([this](unsigned int id) { return id == m_wanted_filament_id; });
+        m_wanted_filament_id = 0;
+    } else if (Plater::is_mixed_filament_id(int(selected_filament_id())) && wxGetApp().plater()->z_shift_in_use())
+        select([](unsigned int id) { return !Plater::is_mixed_filament_id(int(id)); });
 }
 
 bool GLGizmoMmuSegmentation::on_key_down_select_tool_type(int keyCode)
@@ -461,6 +491,7 @@ void GLGizmoMmuSegmentation::show_tooltip_information(float caption_max, float x
 void GLGizmoMmuSegmentation::on_render_input_window(float x, float y, float bottom_limit)
 {
     if (!m_c->selection_info()->model_object()) return;
+    check_picked_filament();
 
     const float approx_height = m_imgui->scaled(is_gradient_filament(selected_filament_id()) ? 27.5f : 22.0f);
     y = std::min(y, std::max(bottom_limit - approx_height, 0.f));
@@ -603,7 +634,7 @@ void GLGizmoMmuSegmentation::on_render_input_window(float x, float y, float bott
                 ImGui::PopStyleColor(1);
             #endif
             color_button_high = ImGui::GetCursorPos().y - color_button - 2.0;
-            if (color_picked) { m_selected_extruder_idx = extruder_idx; }
+            if (color_picked) { pick_filament(size_t(extruder_idx)); }
 
             // Draw gradient slightly inset to match solid color block visual size
             ImVec2 btn_min = ImGui::GetItemRectMin();
@@ -666,7 +697,7 @@ void GLGizmoMmuSegmentation::on_render_input_window(float x, float y, float bott
             ImGui::PopStyleColor(1);
         #endif
         color_button_high = ImGui::GetCursorPos().y - color_button - 2.0;
-        if (color_picked) { m_selected_extruder_idx = extruder_idx; }
+        if (color_picked) { pick_filament(size_t(extruder_idx)); }
 
         if (ImGui::IsItemHovered()) {
             if (extruder_idx < 9)
@@ -698,7 +729,7 @@ void GLGizmoMmuSegmentation::on_render_input_window(float x, float y, float bott
         ImGui::PushItemWidth(m_imgui->scaled(4.5f));
         if (ImGui::InputInt("##selected_filament", &selected_filament, 1, 10, ImGuiInputTextFlags_CharsDecimal)) {
             selected_filament = std::clamp(selected_filament, 1, int(n_extruder_colors));
-            m_selected_extruder_idx = size_t(selected_filament - 1);
+            pick_filament(size_t(selected_filament - 1));
         }
         ImGui::SameLine();
         m_imgui->text(wxString::Format(_L("/ %d"), int(n_extruder_colors)));
@@ -1236,6 +1267,7 @@ void GLGizmoMmuSegmentation::on_set_state()
     GLGizmoPainterBase::on_set_state();
 
     if (get_state() == Off) {
+        m_wanted_filament_id = 0;
         ModelObject* mo = m_c->selection_info()->model_object();
         if (mo) Slic3r::save_object_mesh(*mo);
         m_parent.post_event(SimpleEvent(EVT_GLCANVAS_FORCE_UPDATE));

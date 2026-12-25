@@ -5348,7 +5348,8 @@ void PrintConfigDef::init_fff_params()
     def->category = L("Quality");
     def->tooltip = L("The nozzle follows the model within a layer on surfaces that face up, so that the steps on flat slopes get smaller. "
                      "Undersides do not change. The outline of the object can shift slightly on slopes. The scarf seam is off on these lines. "
-                     "Does not work with color mixing, gradients, brick layers or spiral vase mode.");
+                     "The flat tip of the nozzle can brush over the next line where that is higher. The wall order Outer/Inner avoids this "
+                     "for the outer walls. Not tested on a printer yet. Does not work with color mixing, gradients or spiral vase mode.");
     def->mode = comAdvanced;
     def->set_default_value(new ConfigOptionBool(false));
 
@@ -5374,6 +5375,7 @@ void PrintConfigDef::init_fff_params()
     def->mode = comAdvanced;
     def->set_default_value(new ConfigOptionFloat(35.));
 
+    // Brick layers have no function yet, so the window does not show the two settings.
     def = this->add("brick_layers", coBool);
     def->label = L("Brick layers (experimental)");
     def->category = L("Strength");

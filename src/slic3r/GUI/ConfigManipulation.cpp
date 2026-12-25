@@ -858,7 +858,6 @@ void ConfigManipulation::toggle_print_fff_options(DynamicPrintConfig *config, co
     toggle_line("gradient_face_blend", config->opt_int("gradient_face_layers") > 0);
     for (auto el : {"zaa_min_z", "zaa_minimize_perimeter_height"})
         toggle_line(el, config->opt_bool("zaa_enabled"));
-    toggle_line("brick_layers_flow_ratio", config->opt_bool("brick_layers"));
     for (auto el : {"top_surface_expansion_margin", "top_surface_expansion_direction"})
         toggle_line(el, config->opt_float("top_surface_expansion") > 0.);
     for (auto el : {"small_support_perimeter_speed", "small_support_perimeter_threshold"})
