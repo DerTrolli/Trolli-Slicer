@@ -12,7 +12,7 @@ Not affiliated with Snapmaker. Licensed under AGPL-3.0, like the projects it is 
 - To-do list and research: [trolli/docs](trolli/docs)
 - Build and test scripts: [trolli/tools](trolli/tools)
 
-**Status:** @STATUS@
+**Status:** 0.5.0 is installed on the PC of the owner (Linux) and ready for Windows as a ZIP under Releases (both 2026-12-25). Nothing of 0.5.0 has been printed yet.
 
 ---
 
