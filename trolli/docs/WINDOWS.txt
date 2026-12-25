@@ -1,0 +1,24 @@
+TROLLI SLICER FOR WINDOWS (64 bit, Windows 10 or 11)
+A private version of Snapmaker Orca. It needs no installation.
+
+START
+1. Unpack the whole ZIP file, for example to Documents. Do not start it inside the ZIP.
+2. Open the folder and double-click "Trolli Slicer.exe".
+3. Windows may say "Windows protected your PC", because this program has no paid signature.
+   Click "More info", then "Run anyway". Only do this if you got the file directly from the person who made it.
+4. In the setup assistant choose Anycubic > Vyper, 0.4 mm nozzle, and the filament "Anycubic Vyper PLA".
+
+PRINT ON THE VYPER
+1. Drag the model (STL or 3MF) into the window and click "Slice plate".
+2. Save the G-code file to the SD card and start the print on the printer.
+3. This version was never tried on a real Vyper. Print something small first and stay next to the printer:
+   - the nozzle must be hot before plastic comes out (PLA: nozzle 200 C, bed 60 C)
+   - the first line and the part must stay on the bed
+   Switch the printer off if something looks wrong.
+
+GOOD TO KNOW
+- All settings are kept in the folder "data_dir" next to the program. Another Snapmaker Orca on this PC is not touched.
+- To remove the program, delete the folder.
+- Color gradients need a printer with several filaments, such as the Snapmaker U1.
+- Left out: crash reports to Snapmaker and Snapmaker's connection program.
+- License: GNU AGPL 3 (LICENSE.txt). Ask the person who gave you the program for the source code.

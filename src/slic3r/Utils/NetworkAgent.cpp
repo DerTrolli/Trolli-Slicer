@@ -211,11 +211,10 @@ std::string NetworkAgent::get_libpath_in_current_directory(std::string library_n
     std::string file_name_string(size_needed, 0);
     ::WideCharToMultiByte(0, 0, file_name, wcslen(file_name), file_name_string.data(), size_needed, nullptr, nullptr);
 
-    std::size_t found = file_name_string.find("snapmaker-orca.exe");
-    if (found == (file_name_string.size() - 16)) {
-        lib_path = library_name + ".dll";
-        lib_path = file_name_string.replace(found, 16, lib_path);
-    }
+    // Trolli Slicer: next to the program, whatever its file is called
+    std::size_t found = file_name_string.find_last_of("\\/");
+    if (found != std::string::npos)
+        lib_path = file_name_string.substr(0, found + 1) + library_name + ".dll";
 #else
 #endif
     return lib_path;

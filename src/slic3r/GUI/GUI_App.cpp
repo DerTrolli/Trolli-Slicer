@@ -2739,8 +2739,11 @@ bool GUI_App::on_init_inner()
             associate_files(L"step");
             associate_files(L"stp");
         }
-        associate_url(L"Snapmaker_Orca");
-        associate_url(L"snapmaker-orca");
+        // Trolli Slicer: a copy with its own data_dir folder leaves the links of an installed Snapmaker Orca alone
+        if (boost::filesystem::path(data_dir()).filename() != "data_dir") {
+            associate_url(L"Snapmaker_Orca");
+            associate_url(L"snapmaker-orca");
+        }
 
         if (app_config->get("associate_gcode") == "true")
             associate_files(L"gcode");

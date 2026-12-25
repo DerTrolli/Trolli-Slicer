@@ -1,0 +1,66 @@
+# Trolli Slicer on Windows: slices two projects without a window and compares them with the Linux results,
+# then opens the window and takes pictures.   windows-smoke.ps1 -App <program folder> -Out <folder for the results>
+param([Parameter(Mandatory)][string]$App, [string]$Out = "smoke")
+$ErrorActionPreference = 'Stop'
+$Out = (New-Item -ItemType Directory -Force $Out).FullName
+$tests = Join-Path $PSScriptRoot 'windows-tests'
+$bad = 0
+
+# a copy in a folder with a space and an umlaut, like on a real PC; the packed program stays untouched
+$run = Join-Path $env:RUNNER_TEMP ("Papas Drucker " + [char]0xDC)
+if (-not $env:RUNNER_TEMP) { $run = Join-Path $env:TEMP ("Papas Drucker " + [char]0xDC) }
+New-Item -ItemType Directory -Force $run | Out-Null
+Copy-Item $App $run -Recurse
+$dir = Join-Path $run (Split-Path $App -Leaf)
+$exe = Join-Path $dir 'Trolli Slicer.exe'
+
+function Slice($name, $grams, $time, $changes) {
+    $o = (New-Item -ItemType Directory -Force "$Out\$name").FullName
+    $d = Join-Path $env:TEMP "slice-$name"
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    $p = Start-Process $exe -PassThru -ArgumentList @('--datadir', "`"$d`"", '--slice', '0', '--outputdir', "`"$o`"", '--debug', '3', "`"$tests\$name.3mf`"") -RedirectStandardOutput "$o\log.txt" -RedirectStandardError "$o\err.txt"
+    $null = $p.Handle
+    if (-not $p.WaitForExit(900000)) { $p.Kill(); Write-Host "::error::${name}: not finished after 15 minutes"; $script:bad++; return }
+    $g = "$o\plate_1.gcode"
+    if ($p.ExitCode -ne 0 -or -not (Test-Path $g)) {
+        Write-Host "::error::${name}: exit code $($p.ExitCode), no G-code"; Get-Content "$o\log.txt", "$o\err.txt" -Tail 30; $script:bad++; return
+    }
+    $t = Get-Content $g -Raw
+    $gr = [double]::Parse([regex]::Match($t, '; total filament used \[g\] = ([\d.]+)').Groups[1].Value, [cultureinfo]::InvariantCulture)
+    $ti = [regex]::Match($t, '; estimated printing time \(normal mode\) = (.*)').Groups[1].Value.Trim()
+    $ch = [regex]::Match($t, '; total filament change = (\d+)').Groups[1].Value
+    Write-Host ("{0}: {1:n0} s, {2} g (Linux {3}), {4} (Linux {5}), changes {6} (Linux {7}), {8} lines" -f $name, $sw.Elapsed.TotalSeconds, $gr, $grams, $ti, $time, $ch, $changes, ($t -split "`n").Count)
+    if ([math]::Abs($gr - $grams) -gt 0.01 * $grams) { Write-Host "::error::${name}: other weight than on Linux"; $script:bad++ }
+}
+Slice 'vyper' 1.97 '9m 34s' ''
+Slice 'gradient' 73.98 '5h 17m 47s' '540'
+
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+function Picture($file) {
+    $b = [Windows.Forms.SystemInformation]::VirtualScreen
+    $i = New-Object Drawing.Bitmap $b.Width, $b.Height
+    $gfx = [Drawing.Graphics]::FromImage($i)
+    try { $gfx.CopyFromScreen($b.Left, $b.Top, 0, 0, $i.Size); $i.Save("$Out\$file.png") } catch { Write-Host "::warning::no picture: $_" }
+    $gfx.Dispose(); $i.Dispose()
+}
+function Window($name, $arguments, $seconds) {
+    $p = if ($arguments) { Start-Process $exe -PassThru -ArgumentList $arguments } else { Start-Process $exe -PassThru }
+    $null = $p.Handle
+    foreach ($s in $seconds) {
+        Start-Sleep $s
+        Picture "$name-$s"
+        if ($p.HasExited) { Write-Host "::error::window ${name}: closed by itself with code $($p.ExitCode)"; $script:bad++; return }
+        $p.Refresh()
+        Write-Host "window ${name}: running, title '$($p.MainWindowTitle)', answers: $($p.Responding), $([int]($p.WorkingSet64/1MB)) MB"
+    }
+    $null = $p.CloseMainWindow(); Start-Sleep 5
+    if (-not $p.HasExited) { $p.Kill() }
+    Start-Sleep 3
+}
+Window 'first' $null @(20, 40)
+Window 'project' "`"$tests\vyper.3mf`"" @(30, 45)
+Get-ChildItem "$dir\data_dir" -Recurse -Depth 1 | Select-Object -First 40 | Format-Table FullName, Length
+Copy-Item "$dir\data_dir\log" "$Out\log" -Recurse -ErrorAction SilentlyContinue
+if (Test-Path "$env:APPDATA\Snapmaker_Orca") { Write-Host "::warning::the program also wrote to $env:APPDATA\Snapmaker_Orca" }
+Get-WinEvent -FilterHashtable @{LogName='Application'; Id=1000} -MaxEvents 5 -ErrorAction SilentlyContinue | Format-List TimeCreated, Message
+exit $bad
