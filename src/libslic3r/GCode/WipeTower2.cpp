@@ -2533,7 +2533,7 @@ void WipeTower2::toolchange_wipe_new(WipeTowerWriter2& writer,
     float dy = (is_first_layer() ? m_extra_flow : m_extra_spacing_wipe) * m_perimeter_width;
     x_to_wipe = solid_toolchange ? std::numeric_limits<float>::max() : x_to_wipe;
 
-    float target_speed = is_first_layer() || (m_num_tool_changes <= 1 && m_no_sparse_layers) ?
+    float target_speed = is_first_layer() ?
         m_first_layer_speed * 60.f :
         std::min(m_wipe_tower_max_purge_speed * 60.f, m_infill_speed * 60.f);
     target_speed = solid_toolchange ? m_contact_speed : target_speed;
@@ -2847,7 +2847,9 @@ WipeTower::ToolChangeResult WipeTower2::finish_layer_new(bool extrude_perimeter,
     writer.append(";" + GCodeProcessor::reserved_tag(GCodeProcessor::ETags::Wipe_Tower_Start) + "\n");
 
     // Slow down on the 1st layer.
-    bool first_layer = is_first_layer() || (m_num_tool_changes <= 1 && m_no_sparse_layers);
+    // Trolli Slicer: the first layer is always printed now, also with m_no_sparse_layers. So the brim does not come a second time on
+    // the layer of the first tool change.
+    bool first_layer = is_first_layer();
     float feedrate = first_layer ? m_first_layer_speed * 60.f : std::min(m_wipe_tower_max_purge_speed * 60.f, m_infill_speed * 60.f);
     float reserve_depth = m_layer_info->local_z_reserve_depth();
     float current_depth = std::max(0.f, m_layer_info->depth - m_layer_info->toolchanges_depth() - reserve_depth);
