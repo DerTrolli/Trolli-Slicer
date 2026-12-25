@@ -276,6 +276,14 @@ static t_config_enum_values s_keys_map_SeamPosition {
 };
 CONFIG_OPTION_ENUM_DEFINE_STATIC_MAPS(SeamPosition)
 
+// Trolli Slicer: from OrcaSlicer PR 14296
+static t_config_enum_values s_keys_map_TopSurfaceExpansionDirection {
+    { "inward_and_outward", int(TopSurfaceExpansionDirection::InwardAndOutward) },
+    { "inward",             int(TopSurfaceExpansionDirection::Inward) },
+    { "outward",            int(TopSurfaceExpansionDirection::Outward) }
+};
+CONFIG_OPTION_ENUM_DEFINE_STATIC_MAPS(TopSurfaceExpansionDirection)
+
 // Orca
 static t_config_enum_values s_keys_map_SeamScarfType{
     { "none",           int(SeamScarfType::None) },
@@ -5207,6 +5215,200 @@ void PrintConfigDef::init_fff_params()
     def->mode = comAdvanced;
     def->set_default_value(new ConfigOptionInt(1));
 
+    // Trolli Slicer: settings of version 0.5. All of them are off by default.
+    def = this->add("color_face_layers", coInt);
+    def->label = L("Solid layers in the color of the face (experimental)");
+    def->category = L("Strength");
+    def->tooltip = L("For painted models: top and bottom faces keep their own color for this many solid layers, right up to the walls of the "
+                     "sides. Then the colors of the sides and of the inside do not shine through a flat face. With 0.2 mm layers, 8 layers "
+                     "make magenta under yellow faint and 12 hide it. 0 = off: the paint penetration layers and the shell layers count, and "
+                     "each layer is narrower than the one above.");
+    def->sidetext = L("layers");
+    def->min = 0;
+    def->max = 20;
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionInt(0));
+
+    def = this->add("gradient_face_layers", coInt);
+    def->label = L("Plan top and bottom layers of gradients together (experimental)");
+    def->category = L("Strength");
+    def->tooltip = L("For color gradients: how many layers under a top face, and over a bottom face, are planned together. The filaments let "
+                     "light through, so their order makes the color, and the face has areas of one filament instead of thin stripes. 4 is a "
+                     "good value with 5 shell layers. It needs the transmission distance (TD) of the filaments. Very opaque filaments keep the "
+                     "stripes. 0 = off: every line changes its filament at a place of its own.");
+    def->sidetext = L("layers");
+    def->min = 0;
+    def->max = 6;
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionInt(0));
+
+    def = this->add("gradient_face_blend", coFloat);
+    def->label = L("Length of the color transitions");
+    def->category = L("Strength");
+    def->tooltip = L("Where the visible layer of a gradient face changes its filament, neighboring lines end at different places, over this "
+                     "length. That makes the edge softer. 0 = a straight edge. Only for gradients that run across the face.");
+    def->sidetext = "mm";
+    def->min = 0;
+    def->max = 20;
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionFloat(4.));
+
+    def = this->add("gradient_face_travel", coFloat);
+    def->label = L("No retraction on gradient faces up to");
+    def->category = L("Strength");
+    def->tooltip = L("Between two lines of the same filament on a gradient top or bottom face, the nozzle moves up to this distance without a "
+                     "retraction. That avoids small blobs at the start of the lines. 5 mm is a good value to try. With filaments that ooze a "
+                     "lot, faint smears are possible. 0 = off: the normal minimum travel for a retraction counts.");
+    def->sidetext = "mm";
+    def->min = 0;
+    def->max = 10;
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionFloat(0.));
+
+    def = this->add("retract_after_outer_wall", coBool);
+    def->label = L("Retract after outer wall");
+    def->category = L("Quality");
+    def->tooltip = L("Always retract when the nozzle leaves an outer wall, even if the travel is shorter than the travel distance threshold. "
+                     "Without a retraction a very short travel can drag the end of the wall inward and leave a mark at the seam. Costs some "
+                     "extra retractions.");
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionBool(false));
+
+    def = this->add("small_support_perimeter_speed", coFloatsOrPercents);
+    def->label = L("Small support lines");
+    def->category = L("Speed");
+    def->tooltip = L("Speed for support and support interface lines that the threshold below counts as small. A percentage is taken of the "
+                     "support or support interface speed. No effect while the threshold is 0. The first layer keeps its own speed.");
+    def->sidetext = L("mm/s or %");
+    def->ratio_over = "support_speed";
+    def->min = 1;
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionFloatsOrPercents { FloatOrPercent{50., true} });
+
+    def = this->add("small_support_perimeter_threshold", coFloats);
+    def->label = L("Small support lines threshold");
+    def->category = L("Speed");
+    def->tooltip = L("A support line or loop counts as small when it is no longer than the circumference of a circle of this radius (2 x pi x "
+                     "value). 1 mm covers lines up to 6.28 mm. Organic trees with 2 mm branches need about 2 mm. 0 switches it off.");
+    def->sidetext = "mm";
+    def->min = 0;
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionFloats { 0. });
+
+    def = this->add("top_surface_expansion", coFloat);
+    def->label = L("Top surface expansion");
+    def->category = L("Strength");
+    def->tooltip = L("Expands top surfaces by this distance, so that the top lines run through under raised features such as text and join "
+                     "separate tops. Uses more plastic. 0 switches it off.");
+    def->sidetext = "mm";
+    def->min = 0;
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionFloat(0.));
+
+    def = this->add("top_surface_expansion_margin", coFloat);
+    def->label = L("Top expansion wall margin");
+    def->category = L("Strength");
+    def->tooltip = L("Keeps the expanded top this far away from the walls, so that its shrinking leaves no mark on the outside.");
+    def->sidetext = "mm";
+    def->min = 0;
+    def->max = 10;
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionFloat(0.));
+
+    def = this->add("top_surface_expansion_direction", coEnum);
+    def->label = L("Top expansion direction");
+    def->category = L("Strength");
+    def->tooltip = L("Inward fills the holes left by features that rise from a top. Outward grows the outer edge and connects separate tops. "
+                     "Inward and outward does both.");
+    def->enum_keys_map = &ConfigOptionEnum<TopSurfaceExpansionDirection>::get_enum_values();
+    def->enum_values.push_back("inward_and_outward");
+    def->enum_values.push_back("inward");
+    def->enum_values.push_back("outward");
+    def->enum_labels.push_back(L("Inward and outward"));
+    def->enum_labels.push_back(L("Inward"));
+    def->enum_labels.push_back(L("Outward"));
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionEnum<TopSurfaceExpansionDirection>(TopSurfaceExpansionDirection::InwardAndOutward));
+
+    def = this->add("seam_embedded_headroom", coFloat);
+    def->label = L("Hidden wall after the seam");
+    def->category = L("Quality");
+    def->tooltip = L("When a seam can be hidden inside the print, for example at the joint of two materials, prefer the position that leaves "
+                     "at least this much hidden wall after it in the printing direction. Hides uneven flow after a filament change. 10 mm is a "
+                     "good value to try. No effect on gradient walls that are cut at color borders. 0 switches it off.");
+    def->sidetext = "mm";
+    def->min = 0;
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionFloat(0.));
+
+    def = this->add("zaa_enabled", coBool);
+    def->label = L("Smoother slopes (experimental)");
+    def->category = L("Quality");
+    def->tooltip = L("The nozzle follows the model within a layer on surfaces that face up, so that the steps on flat slopes get smaller. "
+                     "Undersides do not change. The outline of the object can shift slightly on slopes. The scarf seam is off on these lines. "
+                     "Does not work with color mixing, gradients, brick layers or spiral vase mode.");
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionBool(false));
+
+    def = this->add("zaa_min_z", coFloat);
+    def->label = L("Thinnest line");
+    def->category = L("Quality");
+    def->tooltip = L("How thin a line may get where the slope runs out. The model is sliced this far above the bottom of each layer, except "
+                     "the first one.");
+    def->sidetext = "mm";
+    def->min = 0.01;
+    def->max = 0.2;
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionFloat(0.05));
+
+    def = this->add("zaa_minimize_perimeter_height", coFloat);
+    def->label = L("Lower the walls on slopes over");
+    def->category = L("Quality");
+    def->tooltip = L("On slopes steeper than this angle, measured from the horizontal, walls print a little lower, so that the edge of the "
+                     "line does not stand out of the model. 0 = off.");
+    def->sidetext = u8"°";
+    def->min = 0;
+    def->max = 90;
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionFloat(35.));
+
+    def = this->add("brick_layers", coBool);
+    def->label = L("Brick layers (experimental)");
+    def->category = L("Strength");
+    def->tooltip = L("Every second inner wall prints half a layer higher, like bricks in a wall. This can make parts stronger between the "
+                     "layers. Only nearly vertical walls take part. Use 3 or more walls. Does not work with color mixing, gradients, a solid "
+                     "body inside, smoother slopes or spiral vase mode.");
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionBool(false));
+
+    def = this->add("brick_layers_flow_ratio", coFloat);
+    def->label = L("Flow of the raised walls");
+    def->category = L("Strength");
+    def->tooltip = L("More plastic in the raised walls presses them into the gaps next to them. In published tests most of the gain came with "
+                     "1.05 to 1.10.");
+    def->min = 0.8;
+    def->max = 1.3;
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionFloat(1.));
+
+    def = this->add("gradient_fewer_tool_changes", coBool);
+    def->label = L("Fewer tool changes in gradients (experimental)");
+    def->category = L("Material");
+    def->tooltip = L("The filament with the lower number always prints first in a layer. With three filaments this needs three instead of four "
+                     "tool changes per layer, which saves time and plastic. The walls can show a small mark where the filament with the middle "
+                     "number is pure. No effect with two filaments. Only available when Subdivide Mix Layer is enabled.");
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionBool(false));
+
+    def = this->add("wipe_tower_retract_on_crossing", coBool);
+    def->label = L("Pull back when crossing the tower");
+    def->category = L("Extruders");
+    def->tooltip = L("Pulls the filament back before the nozzle crosses the prime tower between the purge and the rest of the tower layer, and "
+                     "pushes it forward again after it. This can reduce strings on the tower. Uses the retraction length, speed and travel "
+                     "distance threshold of the filament. The print takes slightly longer.");
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionBool(false));
+
     // Trolli Slicer
     def = this->add("color_core", coBool);
     def->label = L("Solid body inside (experimental)");
@@ -7676,6 +7878,8 @@ const std::vector<std::string>& process_flow_variant_options()
         "ironing_speed",
         "small_perimeter_speed",
         "small_perimeter_threshold",
+        "small_support_perimeter_speed",
+        "small_support_perimeter_threshold",
         "support_speed",
         "support_interface_speed",
         "initial_layer_speed",

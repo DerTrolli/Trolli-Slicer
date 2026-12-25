@@ -182,6 +182,9 @@ enum SeamPosition {
     spNearest, spAligned, spAlignedBack, spRear, spRandom
 };
 
+// Trolli Slicer: from OrcaSlicer PR 14296
+enum class TopSurfaceExpansionDirection { InwardAndOutward, Inward, Outward };
+
 // Orca
 enum class SeamScarfType {
     None,
@@ -543,6 +546,7 @@ CONFIG_OPTION_ENUM_DECLARE_STATIC_MAPS(SupportMaterialInterfacePattern)
 // BBS
 CONFIG_OPTION_ENUM_DECLARE_STATIC_MAPS(SupportType)
 CONFIG_OPTION_ENUM_DECLARE_STATIC_MAPS(SeamPosition)
+CONFIG_OPTION_ENUM_DECLARE_STATIC_MAPS(TopSurfaceExpansionDirection)
 CONFIG_OPTION_ENUM_DECLARE_STATIC_MAPS(SeamScarfType)
 CONFIG_OPTION_ENUM_DECLARE_STATIC_MAPS(SLADisplayOrientation)
 CONFIG_OPTION_ENUM_DECLARE_STATIC_MAPS(SLAPillarConnectionMode)
@@ -942,6 +946,10 @@ PRINT_CONFIG_CLASS_DEFINE(
     ((ConfigOptionFloat,               support_interface_spacing))
     ((ConfigOptionFloat,                support_interface_min_area))
     ((ConfigOptionFloats,               support_interface_speed))
+    // Trolli Slicer
+    ((ConfigOptionFloatsOrPercents,     small_support_perimeter_speed))
+    ((ConfigOptionFloats,               small_support_perimeter_threshold))
+    ((ConfigOptionFloat,                seam_embedded_headroom))
     ((ConfigOptionEnum<SupportMaterialPattern>, support_base_pattern))
     ((ConfigOptionEnum<SupportMaterialInterfacePattern>, support_interface_pattern))
     // Spacing between support material lines (the hatching distance).
@@ -1128,6 +1136,20 @@ PRINT_CONFIG_CLASS_DEFINE(
     ((ConfigOptionFloat, minimum_sparse_infill_area))
     ((ConfigOptionInt, solid_infill_filament))
     // Trolli Slicer: a closed body in one filament inside, see ColorCore.hpp
+    // Trolli Slicer 0.5
+    ((ConfigOptionInt, color_face_layers))
+    ((ConfigOptionInt, gradient_face_layers))
+    ((ConfigOptionFloat, gradient_face_blend))
+    ((ConfigOptionFloat, gradient_face_travel))
+    ((ConfigOptionBool, retract_after_outer_wall))
+    ((ConfigOptionFloat, top_surface_expansion))
+    ((ConfigOptionFloat, top_surface_expansion_margin))
+    ((ConfigOptionEnum<TopSurfaceExpansionDirection>, top_surface_expansion_direction))
+    ((ConfigOptionBool, zaa_enabled))
+    ((ConfigOptionFloat, zaa_min_z))
+    ((ConfigOptionFloat, zaa_minimize_perimeter_height))
+    ((ConfigOptionBool, brick_layers))
+    ((ConfigOptionFloat, brick_layers_flow_ratio))
     ((ConfigOptionBool, color_core))
     ((ConfigOptionInt, color_core_filament))
     ((ConfigOptionInt, color_core_layers))
@@ -1315,6 +1337,7 @@ PRINT_CONFIG_CLASS_DEFINE(
     ((ConfigOptionBool,                manual_filament_change))
     ((ConfigOptionBool,                single_extruder_multi_material_priming))
     ((ConfigOptionBool,                wipe_tower_no_sparse_layers))
+    ((ConfigOptionBool,                wipe_tower_retract_on_crossing))
     ((ConfigOptionString,              change_filament_gcode))
     ((ConfigOptionString,              change_extrusion_role_gcode))
     ((ConfigOptionFloats,              travel_speed))
@@ -1487,6 +1510,7 @@ PRINT_CONFIG_CLASS_DERIVED_DEFINE(
     ((ConfigOptionBool,               dithering_local_z_mode))
     ((ConfigOptionBool,               dithering_local_z_whole_objects))
     ((ConfigOptionBool,               dithering_local_z_infill))
+    ((ConfigOptionBool,               gradient_fewer_tool_changes))
     ((ConfigOptionBool,               dithering_local_z_direct_multicolor))
     ((ConfigOptionBool,               dithering_step_painted_zones_only))
     ((ConfigOptionString,             printer_model))

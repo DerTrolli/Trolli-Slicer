@@ -952,6 +952,7 @@ static std::vector<std::string> s_Preset_print_options {
     "support_interface_min_area",
     "support_top_z_distance", "support_on_build_plate_only","support_critical_regions_only", "bridge_no_support", "thick_bridges", "thick_internal_bridges","dont_filter_internal_bridges","enable_extra_bridge_layer", "max_bridge_length", "print_sequence", "print_order", "support_remove_small_overhang",
     "filename_format", "wall_filament", "support_bottom_z_distance",
+    "color_face_layers", "gradient_face_layers", "gradient_face_blend", "gradient_face_travel", "retract_after_outer_wall", "top_surface_expansion", "top_surface_expansion_margin", "top_surface_expansion_direction", "zaa_enabled", "zaa_min_z", "zaa_minimize_perimeter_height", "brick_layers", "brick_layers_flow_ratio", "small_support_perimeter_speed", "small_support_perimeter_threshold", "seam_embedded_headroom", "gradient_fewer_tool_changes", "wipe_tower_retract_on_crossing",
     "sparse_infill_filament", "solid_infill_filament", "color_core", "color_core_filament", "color_core_layers", "color_core_walls", "color_core_shell_layers", "color_core_infill", "support_filament", "support_interface_filament","support_interface_not_for_body",
     "ooze_prevention", "standby_temperature_delta", "preheat_time","delta_temperature","preheat_steps", "interface_shells", "line_width", "initial_layer_line_width", "inner_wall_line_width",
     "outer_wall_line_width", "sparse_infill_line_width", "internal_solid_infill_line_width",

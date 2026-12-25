@@ -846,7 +846,7 @@ void ConfigManipulation::toggle_print_fff_options(DynamicPrintConfig *config, co
                     "wipe_tower_wall_type",
                     "wipe_tower_extra_rib_length","wipe_tower_rib_width","wipe_tower_fillet_wall",
                     "wipe_tower_bridging", "wipe_tower_extra_flow",
-                    "wipe_tower_no_sparse_layers"})
+                    "wipe_tower_no_sparse_layers", "wipe_tower_retract_on_crossing"})
       toggle_line(el, have_prime_tower && !is_BBL_Printer);
 
     const bool local_z_dithering_enabled =
@@ -854,6 +854,16 @@ void ConfigManipulation::toggle_print_fff_options(DynamicPrintConfig *config, co
         config->opt_bool("dithering_local_z_mode");
     toggle_line("dithering_local_z_whole_objects", local_z_dithering_enabled);
     toggle_line("dithering_local_z_infill", local_z_dithering_enabled);
+    toggle_line("gradient_fewer_tool_changes", local_z_dithering_enabled);
+    // Trolli Slicer
+    toggle_line("gradient_face_blend", config->opt_int("gradient_face_layers") > 0);
+    for (auto el : {"zaa_min_z", "zaa_minimize_perimeter_height"})
+        toggle_line(el, config->opt_bool("zaa_enabled"));
+    toggle_line("brick_layers_flow_ratio", config->opt_bool("brick_layers"));
+    for (auto el : {"top_surface_expansion_margin", "top_surface_expansion_direction"})
+        toggle_line(el, config->opt_float("top_surface_expansion") > 0.);
+    for (auto el : {"small_support_perimeter_speed", "small_support_perimeter_threshold"})
+        toggle_line(el, have_support_material);
     toggle_line("dithering_local_z_direct_multicolor", local_z_dithering_enabled);
 
     WipeTowerWallType wipe_tower_wall_type = config->opt_enum<WipeTowerWallType>("wipe_tower_wall_type");

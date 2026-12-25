@@ -942,6 +942,7 @@ bool PrintObject::invalidate_state_by_config_options(
         } else if (
                opt_key == "wall_loops"
             || opt_key == "alternate_extra_wall"
+            || opt_key == "brick_layers"
             || opt_key == "top_one_wall_type"
             || opt_key == "min_width_top_surface"
             || opt_key == "only_one_wall_first_layer"
@@ -986,6 +987,10 @@ bool PrintObject::invalidate_state_by_config_options(
             || opt_key == "dithering_local_z_mode"
             || opt_key == "dithering_local_z_whole_objects"
             || opt_key == "dithering_local_z_direct_multicolor"
+            || opt_key == "gradient_fewer_tool_changes"
+            || opt_key == "color_face_layers"
+            || opt_key == "zaa_enabled"
+            || opt_key == "zaa_min_z"
             || opt_key == "dithering_step_painted_zones_only"
             || opt_key == "mixed_filament_component_bias_enabled"
             || opt_key == "mixed_filament_region_collapse"
@@ -1224,6 +1229,10 @@ bool PrintObject::invalidate_state_by_config_options(
                 ((m_print->config().dithering_local_z_mode.value && m_print->config().dithering_local_z_whole_objects.value) ||
                  !m_print->mixed_filament_manager().mixed_filaments().empty()))
                 steps.emplace_back(posSlice);
+        } else if (opt_key == "top_surface_expansion" || opt_key == "top_surface_expansion_margin" || opt_key == "top_surface_expansion_direction") {
+            steps.emplace_back(posPrepareInfill);
+        } else if (opt_key == "gradient_face_layers" || opt_key == "gradient_face_blend") {
+            steps.emplace_back(posInfill);
         } else if (opt_key == "bridge_flow" || opt_key == "internal_bridge_flow") {
             if (m_config.support_top_z_distance > 0.) {
             	// Only invalidate due to bridging if bridging is enabled.
@@ -1244,6 +1253,13 @@ bool PrintObject::invalidate_state_by_config_options(
             steps.emplace_back(posSlice);
         } else if (
                opt_key == "seam_position"
+            || opt_key == "seam_embedded_headroom"
+            || opt_key == "retract_after_outer_wall"
+            || opt_key == "gradient_face_travel"
+            || opt_key == "small_support_perimeter_speed"
+            || opt_key == "small_support_perimeter_threshold"
+            || opt_key == "zaa_minimize_perimeter_height"
+            || opt_key == "brick_layers_flow_ratio"
             || opt_key == "seam_slope_type"
             || opt_key == "seam_slope_conditional"
             || opt_key == "scarf_angle_threshold"
