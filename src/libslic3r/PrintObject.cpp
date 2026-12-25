@@ -3347,6 +3347,17 @@ PrintRegionConfig region_config_from_model_volume(const PrintRegionConfig &defau
         config.sparse_infill_density.value = std::min(config.sparse_infill_density.value, 100.);
     if (config.fuzzy_skin.value != FuzzySkinType::None && (config.fuzzy_skin_point_distance.value < 0.01 || config.fuzzy_skin_thickness.value < 0.001))
         config.fuzzy_skin.value = FuzzySkinType::None;
+    // Trolli Slicer: faces in their own color for this many solid layers. Without a top or bottom shell there is no face to keep.
+    if (const int layers = config.color_face_layers.value; layers > 0) {
+        if (config.top_shell_layers.value > 0) {
+            config.top_shell_layers.value             = std::max(config.top_shell_layers.value, layers);
+            config.top_color_penetration_layers.value = std::max(config.top_color_penetration_layers.value, layers);
+        }
+        if (config.bottom_shell_layers.value > 0) {
+            config.bottom_shell_layers.value             = std::max(config.bottom_shell_layers.value, layers);
+            config.bottom_color_penetration_layers.value = std::max(config.bottom_color_penetration_layers.value, layers);
+        }
+    }
     return config;
 }
 

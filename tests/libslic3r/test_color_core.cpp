@@ -1,4 +1,4 @@
-// Trolli Slicer: the body in one filament inside (color_core).
+// Trolli Slicer: the body in one filament inside (color_core), and faces that keep their color for some layers (color_face_layers).
 #include <catch2/catch_test_macros.hpp>
 
 #include "libslic3r/ClipperUtils.hpp"
@@ -8,7 +8,9 @@
 #include "libslic3r/Model.hpp"
 #include "libslic3r/Print.hpp"
 #include "libslic3r/TriangleMesh.hpp"
+#include "libslic3r/TriangleSelector.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <vector>
 
@@ -45,6 +47,20 @@ double area_mm2(const ExPolygons &area)
     return sum * SCALING_FACTOR * SCALING_FACTOR;
 }
 
+// mm2 with walls in this filament, in every layer
+std::vector<double> area_of_filament(const PrintObject &object, int filament)
+{
+    std::vector<double> out;
+    for (const Layer *layer : object.layers()) {
+        double sum = 0.;
+        for (const LayerRegion *region : layer->regions())
+            if (region->region().config().wall_filament.value == filament)
+                sum += area_mm2(to_expolygons(region->slices.surfaces));
+        out.emplace_back(sum);
+    }
+    return out;
+}
+
 // A wedge of 41 degrees with a blunt end that comes a little closer to the tip with every layer. Shrinking such an area loses the short
 // edge, and growing it again makes a sharp tip where there was none.
 TriangleMesh blunt_wedge()
@@ -59,6 +75,66 @@ TriangleMesh blunt_wedge()
 }
 
 } // namespace
+
+TEST_CASE("Faces keep their color straight down for color_face_layers", "[ColorCore][ColorFace]")
+{
+    // yellow cube, sides painted magenta
+    Model        model;
+    ModelObject *object = model.add_object();
+    ModelVolume *volume = object->add_volume(make_cube(20., 20., 10.));
+    object->add_instance();
+    TriangleSelector            selector(volume->mesh());
+    const indexed_triangle_set &its = volume->mesh().its;
+    for (size_t i = 0; i < its.indices.size(); ++i) {
+        const auto &f = its.indices[i];
+        const float a = its.vertices[f(0)].z(), b = its.vertices[f(1)].z(), c = its.vertices[f(2)].z();
+        if (a != b || b != c)
+            selector.set_facet(int(i), EnforcerBlockerType(2));
+    }
+    volume->mmu_segmentation_facets.set(selector);
+
+    DynamicPrintConfig config = two_filaments();
+    Print              print;
+    print.set_status_silent();
+    std::vector<std::vector<double>> yellow;
+    for (const int layers : {0, 8, 0}) {
+        config.set("color_face_layers", layers);
+        print.apply(model, config);
+        print.process();
+        REQUIRE(print.objects().size() == 1);
+        yellow.emplace_back(area_of_filament(*print.objects().front(), 1));
+
+        const PrintObject &sliced = *print.objects().front();
+        const int          count  = int(sliced.layer_count());
+        REQUIRE(count == 50);
+        if (layers == 0)
+            continue;
+        for (int k = 0; k < layers; ++k)
+            for (const int layer_id : {k, count - 1 - k})
+                for (const LayerRegion *region : sliced.get_layer(layer_id)->regions())
+                    CHECK(std::none_of(region->fill_surfaces.surfaces.begin(), region->fill_surfaces.surfaces.end(),
+                                       [](const Surface &surface) { return surface.surface_type == stInternal; }));
+    }
+
+    const std::vector<double> &off = yellow[0], &on = yellow[1];
+    const int                  top = int(off.size()) - 1;
+    // off: every layer is narrower, and the color ends after the paint penetration
+    CHECK(off[top - 2] < off[top - 1] - 10.);
+    CHECK(off[top - 4] < off[top - 3] - 10.);
+    // on: the second layer as before, and all the others like it
+    CHECK(std::abs(on[top] - off[top]) < 0.01);
+    CHECK(std::abs(on[top - 1] - off[top - 1]) < 0.01);
+    CHECK(std::abs(on[1] - off[1]) < 0.01);
+    for (int k = 2; k < 8; ++k) {
+        CHECK(std::abs(on[top - k] - on[top - 1]) < 0.01);
+        CHECK(std::abs(on[k] - on[1]) < 0.01);
+    }
+    CHECK(on[top - 8] < on[top - 1] - 10.);
+    // off again: nothing is left behind
+    REQUIRE(yellow[2].size() == off.size());
+    for (size_t i = 0; i < off.size(); ++i)
+        CHECK(std::abs(yellow[2][i] - off[i]) < 0.01);
+}
 
 TEST_CASE("The body stays behind the walls and everything around it is solid", "[ColorCore]")
 {
