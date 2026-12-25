@@ -107,6 +107,8 @@ static void process_volume_cut( ModelVolume* volume, const Transform3d& instance
 }
 
 // Trolli Slicer: the filament of the part a connector sits in. 0 if that part has none of its own: then the one of the object fits.
+// The offset of a connector already contains the rotation and scale of the instance (see process_connector_cut), those of the
+// parts do not.
 static int filament_around(const ModelVolume* connector, const Transform3d& instance_matrix)
 {
     const Vec3d        centre = connector->get_offset();
@@ -545,6 +547,14 @@ const ModelObjectPtrs& Cut::perform_by_contour(std::vector<Part> parts, int dowe
     }
     else if (volumes.size() > cut_parts_cnt) {
         // Means that object is cut with connectors
+
+        // Trolli Slicer: the connectors get the filament of their part while the parts are still here
+        if (m_attributes.has(ModelObjectCutAttribute::KeepPaint)) {
+            const Transform3d instance_matrix = cut_mo->instances[m_instance]->get_transformation().get_matrix_no_offset();
+            for (size_t id = cut_parts_cnt; id < volumes.size(); ++id)
+                if (const int filament = filament_around(volumes[id], instance_matrix); filament > 0)
+                    volumes[id]->config.set("extruder", filament);
+        }
 
         // All volumes are distributed to Upper / Lower object,
         // So we don’t need them anymore

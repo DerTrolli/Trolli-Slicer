@@ -607,7 +607,8 @@ TEST_CASE("Cut keeps paint: by contour, and with a dowel", "[PaintTransfer][Cut]
         for (bool keep : {true, false}) {
             Model        model;
             ModelObject *object = add_object(model);
-            add_painted_cube(*object);
+            object->config.set("extruder", 1);
+            add_painted_cube(*object)->config.set("extruder", 3);
             const Areas before = areas_of(model.objects, COLORS);
 
             // as GLGizmoCut3D::PartSelection does it
@@ -635,8 +636,10 @@ TEST_CASE("Cut keeps paint: by contour, and with a dowel", "[PaintTransfer][Cut]
                 CHECK(same_areas(dowel ? "with a dowel" : "by contour", before, areas_of(objects, COLORS), 0.01));
             else
                 CHECK(nothing_painted(objects));
-            if (dowel)
+            if (dowel) {
                 CHECK(nothing_painted({objects.back()}));
+                CHECK(objects.back()->volumes.front()->extruder_id() == (keep ? 3 : 1));
+            }
             for (const ModelObject *result : objects)
                 for (const ModelVolume *volume : result->volumes)
                     for (const Data *data : all_kinds(*volume))
@@ -673,30 +676,45 @@ TEST_CASE("Cut keeps paint: grooves", "[PaintTransfer][Cut]")
 
 TEST_CASE("Cut: connectors get the filament of their part and no paint", "[PaintTransfer][Cut]")
 {
-    Model        model;
-    ModelObject *object = add_object(model);
-    object->config.set("extruder", 1);
-    add_painted_cube(*object)->config.set("extruder", 3);
-    add_painted_cube(*object, Vec3d(25., 0., 0.))->config.set("extruder", 4);
-    for (double x : {10., 35.}) {
-        ModelVolume *connector = object->add_volume(make_cylinder(2., 6., PI / 20.), false);
-        connector->set_type(ModelVolumeType::NEGATIVE_VOLUME);
-        connector->cut_info = ModelVolume::CutInfo(x == 10. ? CutConnectorType::Plug : CutConnectorType::Dowel, 0.1f, 0.1f);
-        connector->set_offset(Vec3d(x, 10., 7.));
-    }
-    Cut cut(object, 0, Geometry::translation_transform(Vec3d(10., 10., 10.)), BOTH | ModelObjectCutAttribute::KeepPaint | ModelObjectCutAttribute::CreateDowels);
-    const ModelObjectPtrs &objects = cut.perform_with_plane();
-    REQUIRE(objects.size() == 3);
-    int plugs = 0;
-    for (const ModelVolume *volume : objects[1]->volumes)
-        if (volume->is_model_part() && volume->is_cut_connector()) {
-            ++plugs;
-            CHECK(volume->extruder_id() == 3);
-            CHECK_FALSE(has_paint(*volume));
+    struct Case
+    {
+        const char *name;
+        double      turned, scale;
+        double      plug, dowel; // place of the connector along the two parts
+    };
+    for (const Case &c : {Case{"plain", 0., 1., 10., 35.}, Case{"turned", PI / 2., 1., 10., 35.}, Case{"turned, other way round", PI / 2., 1., 35., 10.},
+                          Case{"scaled", 0., 2., 10., 35.}, Case{"scaled, other way round", 0., 2., 35., 10.}, Case{"turned and scaled", 2.5, 0.4, 35., 10.}}) {
+        Model        model;
+        ModelObject *object = add_object(model);
+        object->config.set("extruder", 1);
+        add_painted_cube(*object)->config.set("extruder", 3);
+        add_painted_cube(*object, Vec3d(25., 0., 0.))->config.set("extruder", 4);
+        object->instances.front()->set_rotation(Vec3d(0., 0., c.turned));
+        object->instances.front()->set_scaling_factor(Vec3d(c.scale, c.scale, c.scale));
+        object->instances.front()->set_offset(Vec3d(135., 135., 0.));
+        const Transform3d instance = object->instances.front()->get_transformation().get_matrix_no_offset();
+        for (bool plug : {true, false}) {
+            ModelVolume *connector = object->add_volume(make_cylinder(2. * c.scale, 6. * c.scale, PI / 20.), false);
+            connector->set_type(ModelVolumeType::NEGATIVE_VOLUME);
+            connector->cut_info = ModelVolume::CutInfo(plug ? CutConnectorType::Plug : CutConnectorType::Dowel, 0.1f, 0.1f);
+            // GLGizmoCut3D::unproject_on_cut_plane() only takes the offset of the instance away: turned and scaled already
+            connector->set_offset(instance * Vec3d(plug ? c.plug : c.dowel, 10., 7.));
         }
-    CHECK(plugs == 1);
-    CHECK(objects[2]->volumes.front()->extruder_id() == 4);
-    CHECK(nothing_painted({objects[2]}));
+        Cut cut(object, 0, Geometry::translation_transform(Vec3d(0., 0., 10. * c.scale)), BOTH | ModelObjectCutAttribute::KeepPaint | ModelObjectCutAttribute::CreateDowels);
+        const ModelObjectPtrs &objects = cut.perform_with_plane();
+        REQUIRE(objects.size() == 3);
+        int plugs = 0;
+        for (const ModelVolume *volume : objects[1]->volumes)
+            if (volume->is_model_part() && volume->is_cut_connector()) {
+                ++plugs;
+                std::printf("      %s: plug %d, dowel %d\n", c.name, volume->extruder_id(), objects[2]->volumes.front()->extruder_id());
+                CHECK(volume->extruder_id() == (c.plug < 20. ? 3 : 4));
+                CHECK_FALSE(has_paint(*volume));
+            }
+        CHECK(plugs == 1);
+        CHECK(objects[2]->volumes.front()->extruder_id() == (c.dowel < 20. ? 3 : 4));
+        CHECK(nothing_painted({objects[2]}));
+    }
 }
 
 TEST_CASE("Simplify keeps paint", "[PaintTransfer]")
