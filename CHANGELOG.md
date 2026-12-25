@@ -17,6 +17,43 @@ The internal compatibility version of the profiles and project files is still Sn
 
 **Installed versions (2026-12-24):** only 0.4.0 build 1 (branch `trolli`) is installed; the 0.3.9, 0.3.7, 0.3.6, 0.3.5, 0.3.4, 0.3.3, 0.3.2, 0.3.1, 0.3.0, 0.2.0 and 0.1.5 installer bundles are kept locally, so each can be put back.
 
+## 0.5.0 (cleaner gradient tops, bridges in one color, fewer color changes)
+
+Everything marked "switch" is off by default and not printed yet. With all switches off, prints are the same as in 0.4.0 except for the points under "Fixed".
+
+New, always on
+- **Bridges in one color.** Where a wall with a gradient crosses open air, for example the beam over the front window of the Benchy, it prints in one filament and in one full layer from one side to the other. Before, two colors could meet in the middle of the air, or the wall was printed as two very thin lines, and neither can hold. The line normally has about 1.5 mm or more of solid ground on each side. The color is the one the gradient has most of at that place; it can be seen as one thin stripe, one layer high. Also for curved walls between two posts and for "Extra perimeters on overhangs". The sides of a lying cylinder are no bridges and keep their gradient. Borders between colors painted by hand stay where they are.
+- **The same model gives the same G-code every time.** Before, two slices of the same project could differ (the original has this too).
+- Slicing is about 10 % faster on the plate with the four Benchies.
+
+New switches: gradients
+- **Plan top and bottom layers of gradients together** (Strength; try 4), with "Length of the color transitions" (4 mm) and "No retraction on gradient faces up to" (7 mm, alone 5 mm). The visible layer and the layers behind it are planned as a stack of see-through sheets. In the calculated pictures the random stripes and the crisscross on top of the six cubes become clean bands, and the upright cube gets one even purple. Retractions on the tops: 21 instead of 432. Slow gradients show a few broad bands. The filaments need a transmission distance (TD).
+- **Fewer tool changes in gradients.** With three filaments most layers need three instead of four changes. Six cubes: 408 instead of 541 changes, 4 h 48 min instead of 5 h 18 min, 5 g less. Four Benchies: 723 instead of 926 changes, 9 h 3 min instead of 9 h 40 min, 4 g less. There can be a small mark where the filament with the middle number is pure. It saves nothing with two filaments, and with a fixed mix on the same plate it can take slightly longer.
+- **Solid layers in the color of the face.** For a top or bottom in another color than the sides, like yellow over magenta. The face keeps its color for as many layers as you set, right up to the side walls. By calculation 8 layers make magenta under yellow faint, 12 hide it. Objects in one filament do not change.
+
+New switches: walls, tops, supports, tower
+- **Retract after outer wall**: always pull back when the nozzle leaves a visible wall (OrcaSlicer).
+- **Hidden wall after the seam**: if a seam can hide where two parts touch, the place followed by the most hidden wall is taken; try 10 mm (Bambu Studio). No effect on gradient walls that are cut at color borders.
+- **Top surface expansion**: top lines run through under raised text or knobs (OrcaSlicer). Needs more plastic.
+- **Small support lines**: short support lines print slower, so that thin branches hold better (OrcaSlicer).
+- **Pull back when crossing the tower**: fewer strings on the prime tower (idea: OrcaSlicer 18464).
+
+Fixed
+- Prime tower with "No sparse layers" and a raft or gradients: the nozzle printed parts too high and dipped into the tower, up to 0.85 mm. All lines of a tower layer have one height now, the first layer with its brim is always there, and the nozzle goes up to the print before it changes the tool. Such a tower can need a little more plastic.
+- A low tower no longer gets drops of plastic from above: the nozzle stays pulled back until it is down.
+- The nozzle sometimes left an outer wall in gradients and mixes without pulling back: 26 ways up to 23.5 mm in one test, now 4 up to 1.1 mm.
+- Print by object: after a filament change the nozzle stays high on the way to the next object.
+- Prime tower with several material groups: no fill on top of fresh purge lines (Snapmaker Orca; found in the source, none of our test projects shows it).
+- Solid body: small pieces of it no longer stick out through the colored walls, and narrow strips beside it are solid. The body tests are closed on all sides. The gaps listed under 0.4.0 were mostly false alarms of our own checker, which is corrected.
+- Copies of an object with a fixed mix: all are mixed now, not only the first. Infill with its own filament keeps it next to a fixed mix.
+- Gradient pictures run into the pure filament without a jump.
+
+Other printers (nothing changes for the U1, nothing tried on a real printer)
+- A line under every other printer says "Not tested on a real printer. Please watch the first print."
+- New color mixes are locked where filament is changed by hand and in copy and mirror mode.
+- Flashforge AD5M and AD5X, Dremel 3D45 and Folgertech wait for the hot nozzle before the priming line. Dremel 3D40 and 3D45, Anycubic Kobra 2, Max and Plus can be sliced again. 25 presets of Anycubic, Artillery and FLSun print the first layer at 20 instead of 45 mm/s. The speed of the support interface in percent is understood now (267 presets, all slower or equal).
+- Tools: `trolli/tools/profilecheck` compares presets and watches the public profiles of other projects, only when started by hand.
+
 ## 0.4.0 (solid body inside, off by default)
 
 New
@@ -44,7 +81,7 @@ Tested (build 1, 2026-12-24)
 - Not tested: a real print with this version, the solid body on a print, the setup assistant in the window, every printer other than the U1.
 
 Known
-- The solid body is not closed everywhere yet. In sliced files: closed in cubes, under a ceiling and beside paint; in a one-color Benchy there are small gaps (about 50 mm² downwards, nearly all at 7.85 mm height, and 21 mm² at the sides); if only a modifier has the body, it is open on the side where the modifier ends (not with solid infill).
+- (Corrected with 0.5.0: most of this gap was a false alarm of our checker; the real faults were small pieces of the body in the outer walls.) The solid body is not closed everywhere yet. In sliced files: closed in cubes, under a ceiling and beside paint; in a one-color Benchy there are small gaps (about 50 mm² downwards, nearly all at 7.85 mm height, and 21 mm² at the sides); if only a modifier has the body, it is open on the side where the modifier ends (not with solid infill).
 - A raft together with "no sparse layers" for the prime tower: the nozzle can dip into the tower (0.85 mm deep in a test Benchy with 3 raft layers). It is not clear yet since when. Without a raft it does not happen in any test.
 
 ## 0.3.9 (colour mixing that knows how see-through a filament is; gradients on flat faces)
