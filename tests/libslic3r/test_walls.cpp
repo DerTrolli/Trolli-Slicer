@@ -202,3 +202,36 @@ TEST_CASE("Retract after outer wall", "[walls]")
         CHECK(moves[0] == moves[1]);
     }
 }
+
+TEST_CASE("Small support lines", "[walls]")
+{
+    // a table with a wide and a narrow side, so that there are long and short support lines
+    TriangleMesh mesh = make_cube(4., 30., 5.);
+    mesh.merge(box(0.f, 0.f, 5.f, 30.f, 30.f, 1.f));
+    std::vector<std::vector<Printed>> all;
+    for (const char *threshold : {"0", "2"}) {
+        const DynamicPrintConfig config = walls_config({{"enable_support", "1"}, {"support_type", "tree(auto)"}, {"support_style", "organic"},
+            {"support_speed", "40"}, {"support_interface_speed", "30"}, {"small_support_perimeter_speed", "50%"},
+            {"small_support_perimeter_threshold", threshold}, {"slow_down_for_layer_cooling", "0"}, {"filament_max_volumetric_speed", "50"}});
+        Sliced sliced;
+        slice(sliced, {mesh}, config);
+        all.emplace_back(lines_of(sliced.gcode(), config));
+    }
+    REQUIRE(all[0].size() == all[1].size());
+    const double limit = 4. * PI;
+    size_t       slower = 0, first_layer = 0;
+    for (size_t i = 0; i < all[0].size(); ++i) {
+        const Printed &off = all[0][i], &on = all[1][i];
+        CHECK(off.points == on.points);
+        const bool support = off.role == erSupportMaterial || off.role == erSupportMaterialInterface;
+        if (std::abs(off.speed - on.speed) < 0.02)
+            continue;
+        CHECK(support);
+        first_layer += off.z < 0.21;
+        CHECK(off.length <= limit + 0.01);
+        CHECK(std::abs(on.speed - 0.5 * off.speed) < 0.02);
+        ++slower;
+    }
+    CHECK(slower > 10);
+    CHECK(first_layer == 0);
+}

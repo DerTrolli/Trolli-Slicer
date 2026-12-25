@@ -8414,6 +8414,19 @@ void GCode::extrude_support(GCodeString &gcode, const ExtrusionEntityCollection&
 
         const double support_speed           = this->process_flow_value(m_config.support_speed);
         const double support_interface_speed = this->process_flow_value(m_config.support_interface_speed);
+        // Trolli Slicer: slower short lines, from OrcaSlicer PR 13459 and 18451, https://github.com/OrcaSlicer/OrcaSlicer/pull/13459, AGPL-3.0
+        const double small_length = SMALL_PERIMETER_LENGTH(this->process_flow_value(m_config.small_support_perimeter_threshold));
+        const auto   speed_for    = [&](double length, ExtrusionRole role) {
+            if (small_length <= 0. || length > small_length ||
+                (role != erSupportMaterial && role != erSupportMaterialInterface && role != erSupportTransition))
+                return -1.;
+            const double base  = role == erSupportMaterial          ? support_speed :
+                                 role == erSupportMaterialInterface ? support_interface_speed :
+                                                                      this->process_flow_value(m_config.support_transition_speed);
+            const auto   small = this->process_flow_value(m_config.small_support_perimeter_speed);
+            const double speed = small.value == 0. ? 0.5 * base : small.percent ? 0.01 * small.value * base : small.value;
+            return speed > 0. ? speed : -1.;
+        };
         for (const ExtrusionEntity* ee : extrusions) {
             ExtrusionRole role = ee->role();
             assert(role == erSupportMaterial || role == erSupportMaterialInterface || role == erSupportTransition || role == erIroning);
@@ -8422,19 +8435,16 @@ void GCode::extrude_support(GCodeString &gcode, const ExtrusionEntityCollection&
                                     ((role == erSupportMaterialInterface) ?
                                          support_interface_label :
                                          ((role == erIroning) ? support_ironing_label : support_transition_label));
-            // BBS
-            // const double speed = (role == erSupportMaterial) ? support_speed : support_interface_speed;
-            const double                     speed      = -1.0;
             const ExtrusionPath*             path       = dynamic_cast<const ExtrusionPath*>(ee);
             const ExtrusionMultiPath*        multipath  = dynamic_cast<const ExtrusionMultiPath*>(ee);
             const ExtrusionLoop*             loop       = dynamic_cast<const ExtrusionLoop*>(ee);
             const ExtrusionEntityCollection* collection = dynamic_cast<const ExtrusionEntityCollection*>(ee);
             if (path)
-                this->extrude_path(gcode, *path, label, speed);
+                this->extrude_path(gcode, *path, label, speed_for(path->length(), role));
             else if (multipath) {
-                this->extrude_multi_path(gcode, *multipath, label, speed);
+                this->extrude_multi_path(gcode, *multipath, label, speed_for(multipath->length(), role));
             } else if (loop) {
-                this->extrude_loop(gcode, *loop, label, speed);
+                this->extrude_loop(gcode, *loop, label, speed_for(loop->length(), role));
             } else if (collection) {
                 extrude_support(gcode, *collection, support_extrusion_role);
             } else {
