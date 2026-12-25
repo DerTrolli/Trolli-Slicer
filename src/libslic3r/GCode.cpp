@@ -4629,6 +4629,9 @@ struct GCode::SurfaceContour final : GCode::PathHeights
         m_limits.height     = layer.height;
         m_limits.min_z      = std::min(config.zaa_min_z.value, 0.5 * layer.height);
         m_limits.wall_angle = config.zaa_minimize_perimeter_height.value;
+        for (const LayerRegion* region : layer.regions())
+            if (region->region().config().fuzzy_skin.value != FuzzySkinType::None && !region->slices.empty())
+                m_fuzzy.emplace_back(region);
     }
 
     bool   lower() const override { return true; }
@@ -4636,6 +4639,8 @@ struct GCode::SurfaceContour final : GCode::PathHeights
     double clear_z() const override { return m_nominal_z; }
     double hop_z(const Point& a, const Point& b) const override
     {
+        if (!m_fuzzy.empty())
+            return m_nominal_z; // fuzzy walls stand higher than the surface
         const Vec2d  from = unscale(a), along = unscale(b) - from;
         const size_t count   = this->sample_count(along);
         double       highest = m_limits.min_z - m_limits.height;
@@ -4675,7 +4680,7 @@ struct GCode::SurfaceContour final : GCode::PathHeights
 
     bool affects(const ExtrusionPath& path) const override
     {
-        if (!is_contoured_role(path.role()) || path.is_force_no_extrusion())
+        if (!is_contoured_role(path.role()) || path.is_force_no_extrusion() || this->is_fuzzy(path))
             return false;
         for (size_t i = 1; i < path.polyline.points.size(); ++i) {
             this->sample(path.polyline.points[i - 1], path.polyline.points[i]);
@@ -4702,6 +4707,23 @@ struct GCode::SurfaceContour final : GCode::PathHeights
     }
 
 private:
+    // The points of a wall with fuzzy skin lie at random places on the slope, the nozzle would jump up and down between them.
+    // Painted fuzzy skin has a region of its own, but its walls can belong to the region next to it.
+    bool is_fuzzy(const ExtrusionPath& path) const
+    {
+        if (path.role() != erExternalPerimeter && path.role() != erPerimeter)
+            return false;
+        return std::any_of(m_fuzzy.begin(), m_fuzzy.end(), [&path](const LayerRegion* region) {
+            if (path.role() == erPerimeter && region->region().config().fuzzy_skin.value != FuzzySkinType::AllWalls)
+                return false;
+            const Surfaces& slices = region->slices.surfaces;
+            return std::any_of(slices.begin(), slices.end(), [&path](const Surface& slice) {
+                const BoundingBox bbox = get_extents(slice.expolygon);
+                return std::any_of(path.polyline.points.begin(), path.polyline.points.end(),
+                                   [&](const Point& p) { return bbox.contains(p) && slice.expolygon.contains(p); });
+            });
+        });
+    }
     static size_t sample_count(const Vec2d& along) { return std::max<size_t>(1, size_t(std::ceil(along.norm() / SAMPLE_LENGTH))); }
     // On other surfaces nothing is found near the top of the layer; this only saves time.
     bool is_exposed(const Vec2d& p, double around = 0.05) const
@@ -4725,8 +4747,8 @@ private:
         // On every slope for gap infill, whose neighbors are very close, and for ironing, which runs over finished lines.
         const bool close = m_role == erGapFill || m_role == erIroning;
         d = this->highest_around(p, d, close ? nullptr : &*hit);
-        // Never into a line that is there already.
-        return d < 0. ? m_printed.at(p, d, m_role == erIroning ? OPENING : 0.1) : d;
+        // Never into a line that is there already. Fuzzy walls stand out of the slope, the opening has to clear them.
+        return d < 0. ? m_printed.at(p, d, m_role == erIroning || !m_fuzzy.empty() ? OPENING : 0.1) : d;
     }
     // `d`, or the height of the surface within the opening of the nozzle if that is higher, up to the top of the layer.
     // `step_from`: look at steps only, not at the slope itself.
@@ -4759,6 +4781,7 @@ private:
     double                          m_layer_top;
     double                          m_nominal_z;
     SurfaceContourLimits            m_limits;
+    std::vector<const LayerRegion*> m_fuzzy; // regions with fuzzy skin
     // of the path that is being printed
     mutable ExtrusionRole           m_role        = erNone;
     mutable double                  m_width       = 0.;
