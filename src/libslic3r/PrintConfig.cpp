@@ -5347,8 +5347,10 @@ void PrintConfigDef::init_fff_params()
     def->label = L("Smoother slopes (experimental)");
     def->category = L("Quality");
     def->tooltip = L("The nozzle follows the model within a layer on surfaces that face up, so that the steps on flat slopes get smaller. "
-                     "Undersides do not change. The outline of the object can shift slightly on slopes. The scarf seam is off on these lines. "
-                     "Does not work with color mixing, gradients, brick layers or spiral vase mode.");
+                     "Flat undersides, such as bridges and the tops of holes, can move up by one layer. The outline of the object can shift "
+                     "slightly on slopes. The scarf seam is off on these lines, and walls with fuzzy skin do not follow the model. "
+                     "The flat tip of the nozzle can brush over the next line where that is higher. The wall order Outer/Inner avoids this "
+                     "for the outer walls. Not tested on a printer yet. Does not work with color mixing, gradients or spiral vase mode.");
     def->mode = comAdvanced;
     def->set_default_value(new ConfigOptionBool(false));
 
@@ -5367,13 +5369,16 @@ void PrintConfigDef::init_fff_params()
     def->label = L("Lower the walls on slopes over");
     def->category = L("Quality");
     def->tooltip = L("On slopes steeper than this angle, measured from the horizontal, walls print a little lower, so that the edge of the "
-                     "line does not stand out of the model. 0 = off.");
+                     "line does not stand out of the model. These walls get thinner, on slopes of 35 to 45 degrees down to about half of their "
+                     "plastic, and there is a gap between them and the wall above. 0 = off. OrcaSlicer uses 35.");
     def->sidetext = u8"°";
     def->min = 0;
     def->max = 90;
     def->mode = comAdvanced;
-    def->set_default_value(new ConfigOptionFloat(35.));
+    // 35 in OrcaSlicer. Off here until a dome has been printed both ways: the lowered walls leave a gap below the next layer.
+    def->set_default_value(new ConfigOptionFloat(0.));
 
+    // Brick layers have no function yet, so the window does not show the two settings.
     def = this->add("brick_layers", coBool);
     def->label = L("Brick layers (experimental)");
     def->category = L("Strength");

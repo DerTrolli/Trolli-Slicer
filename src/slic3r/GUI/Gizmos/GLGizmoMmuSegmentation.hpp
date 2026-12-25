@@ -112,6 +112,7 @@ protected:
 
     // BBS
     size_t                            m_selected_extruder_idx = 0;
+    unsigned int                      m_wanted_filament_id = 0; // a mix that waits for the user's answer, 0 = none
     std::vector<ColorRGBA>            m_extruders_colors;
     std::vector<unsigned int>         m_display_filament_ids;
     std::vector<int>                  m_volumes_extruder_idxs;
@@ -154,6 +155,9 @@ private:
 
     // Trolli Slicer: gradients
     unsigned int selected_filament_id() const;                      // 0 = none
+    void         pick_filament(size_t idx);                         // index into m_display_filament_ids
+    void         check_picked_filament();
+    bool         slopes_in_use() const;
     bool         is_gradient_filament(unsigned int filament_id) const;
     void         render_gradient_info(unsigned int filament_id, float wrap_width, float max_tooltip_width);
     void         realign_gradient(unsigned int filament_id); // lock it to "up" as the object stands now

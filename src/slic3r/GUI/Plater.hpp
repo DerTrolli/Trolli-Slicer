@@ -703,6 +703,21 @@ public:
     void notify_vhl_dithering_conflict(bool local_z_enabled);
     bool has_incompatible_mixed_filament_in_use() const;
 
+    // Trolli Slicer: smoother slopes move the nozzle up and down within a layer and exclude color mixing.
+    enum class ZShiftTrigger {
+        SwitchOn,       // the user has just switched smoother slopes on
+        AddMix,         // a mix is about to be added, assigned or picked for painting
+        AssignMix,
+        PaintMix,
+        Loaded          // a project or preset came in that may use both
+    };
+    // Asks the user if there is a conflict. False: do not go on with what was about to happen.
+    // `changed`: the objects it happens to, empty = all. Only objects on the same plate can be in conflict, like in Print::validate().
+    bool resolve_z_shift_conflict(ZShiftTrigger why, const std::vector<ModelObject*>& changed = {});
+    // Do these objects, or others on their plates, print with smoother slopes? Without objects: does anything, or the preset?
+    bool z_shift_in_use(const std::vector<ModelObject*>& objects = {}) const;
+    static bool is_mixed_filament_id(int filament_id);
+
     bool is_export_gcode_scheduled() const;
 
     const Selection& get_selection() const;
@@ -1037,6 +1052,7 @@ private:
     bool m_exported_file { false };
     bool skip_thumbnail_invalid { false };
     bool m_loading_project { false };
+    bool m_z_shift_dialog_open { false };
     std::string m_preview_only_filename;
     int m_valid_plates_count { 0 };
 

@@ -2616,6 +2616,7 @@ Sidebar::Sidebar(Plater *parent)
             dlg.ShowModal();
             return;
         }
+        if (!p->plater->resolve_z_shift_conflict(Plater::ZShiftTrigger::AddMix)) return;
         MixedFilamentBatchDialog dlg(this);
         if (dlg.ShowModal() != wxID_OK) return;
         const BatchMatchResult& result = dlg.GetResult();
@@ -3236,7 +3237,7 @@ Sidebar::Sidebar(Plater *parent)
     p->m_btn_add_gradient->SetStyle(ButtonStyle::Confirm, ButtonType::Compact);
     p->m_btn_add_gradient->Bind(wxEVT_BUTTON, [this](wxCommandEvent& e) {
         // Add gradient mixed filament
-        if (wxGetApp().preset_bundle) {
+        if (wxGetApp().preset_bundle && p->plater->resolve_z_shift_conflict(Plater::ZShiftTrigger::AddMix)) {
             auto &mgr = wxGetApp().preset_bundle->mixed_filaments;
             // Get physical filament colors
             ConfigOptionStrings *co = wxGetApp().preset_bundle->project_config.option<ConfigOptionStrings>("filament_colour");
@@ -3256,7 +3257,7 @@ Sidebar::Sidebar(Plater *parent)
     p->m_btn_add_pattern->SetStyle(ButtonStyle::Confirm, ButtonType::Compact);
     p->m_btn_add_pattern->Bind(wxEVT_BUTTON, [this](wxCommandEvent& e) {
         // Add pattern mixed filament
-        if (wxGetApp().preset_bundle) {
+        if (wxGetApp().preset_bundle && p->plater->resolve_z_shift_conflict(Plater::ZShiftTrigger::AddMix)) {
             auto &mgr = wxGetApp().preset_bundle->mixed_filaments;
             // Get physical filament colors
             ConfigOptionStrings *co = wxGetApp().preset_bundle->project_config.option<ConfigOptionStrings>("filament_colour");
@@ -3287,6 +3288,8 @@ Sidebar::Sidebar(Plater *parent)
         ConfigOptionStrings *co = wxGetApp().preset_bundle->project_config.option<ConfigOptionStrings>("filament_colour");
         const std::vector<std::string> colors = co ? co->values : std::vector<std::string>();
         if (colors.size() < 2)
+            return;
+        if (!p->plater->resolve_z_shift_conflict(Plater::ZShiftTrigger::AddMix))
             return;
 
         const MixedColorMatchRecipeResult recipe =
@@ -6610,6 +6613,7 @@ void Sidebar::init_color_mix_panel(wxWindow* parent, wxSizer* sizer)
         auto* co = pb->project_config.option<ConfigOptionStrings>("filament_colour");
         const std::vector<std::string> colors = co ? co->values : std::vector<std::string>{};
         if (colors.size() < 2) return;
+        if (!wxGetApp().plater()->resolve_z_shift_conflict(Plater::ZShiftTrigger::AddMix)) return;
 
         MixedFilamentDialog dlg(wxGetApp().mainframe, colors);
         if (dlg.ShowModal() != wxID_OK) return;
@@ -17527,6 +17531,156 @@ bool Plater::has_incompatible_mixed_filament_in_use() const
     return p && p->has_incompatible_mixed_filament_in_use();
 }
 
+static void for_each_config(ModelObject& object, const std::function<void(ModelConfig&)>& fn)
+{
+    fn(object.config);
+    for (ModelVolume* volume : object.volumes)
+        if (volume->is_model_part() || volume->is_modifier())
+            fn(volume->config);
+    for (auto& range : object.layer_config_ranges)
+        fn(range.second);
+}
+
+// Does the object print with a mix or gradient? A row in the list that nobody uses does not count.
+static bool prints_with_mix(const ModelObject& object)
+{
+    const DynamicPrintConfig& preset = wxGetApp().preset_bundle->prints.get_edited_preset().config;
+    auto uses_mix = [](const ConfigOption* opt) { return opt != nullptr && Plater::is_mixed_filament_id(opt->getInt()); };
+    static const std::array<const char*, 3> region_keys{"wall_filament", "sparse_infill_filament", "solid_infill_filament"};
+    static const std::array<const char*, 2> support_keys{"support_filament", "support_interface_filament"};
+
+    bool found = false;
+    for (const ModelVolume* volume : object.volumes)
+        for (const int filament : volume->get_extruders())
+            found |= Plater::is_mixed_filament_id(filament);
+    auto look = [&found, &uses_mix](const ModelConfig& config) {
+        for (const char* key : region_keys)
+            found |= uses_mix(config.option(key));
+    };
+    look(object.config);
+    for (const ModelVolume* volume : object.volumes)
+        if (volume->is_model_part() || volume->is_modifier())
+            look(volume->config);
+    for (const auto& range : object.layer_config_ranges) {
+        found |= uses_mix(range.second.option("extruder"));
+        look(range.second);
+    }
+    // the filament of an object goes before those of the preset
+    if (!object.config.has("extruder") || object.config.extruder() == 0)
+        for (const char* key : region_keys)
+            found |= !object.config.has(key) && uses_mix(preset.option(key));
+    auto option = [&object, &preset](const char* key) { return object.config.has(key) ? object.config.option(key) : preset.option(key); };
+    if (option("enable_support")->getBool() || option("enforce_support_layers")->getInt() > 0 || option("raft_layers")->getInt() > 0)
+        for (const char* key : support_keys)
+            found |= uses_mix(option(key));
+    return found;
+}
+
+static bool prints_with_slopes(ModelObject& object)
+{
+    bool on = !object.config.has("zaa_enabled") && wxGetApp().preset_bundle->prints.get_edited_preset().config.opt_bool("zaa_enabled");
+    for_each_config(object, [&on](ModelConfig& config) {
+        if (const ConfigOption* opt = config.option("zaa_enabled"))
+            on |= opt->getBool();
+    });
+    return on;
+}
+
+// These objects and all others that are sliced together with one of them.
+static std::set<ModelObject*> with_plate_neighbors(const PartPlateList& plates, const ModelObjectPtrs& objects)
+{
+    std::set<ModelObject*> out(objects.begin(), objects.end());
+    for (int i = 0; i < plates.get_plate_count(); ++i) {
+        const ModelObjectPtrs on_plate = plates.get_plate(i)->get_objects_on_this_plate();
+        if (std::any_of(on_plate.begin(), on_plate.end(), [&objects](ModelObject* o) { return std::find(objects.begin(), objects.end(), o) != objects.end(); }))
+            out.insert(on_plate.begin(), on_plate.end());
+    }
+    return out;
+}
+
+bool Plater::is_mixed_filament_id(int filament_id)
+{
+    const PresetBundle* bundle = wxGetApp().preset_bundle;
+    return bundle != nullptr && filament_id > 0 && bundle->mixed_filaments.is_mixed(unsigned(filament_id), bundle->filament_presets.size());
+}
+
+bool Plater::z_shift_in_use(const ModelObjectPtrs& objects) const
+{
+    const std::set<ModelObject*> all = with_plate_neighbors(p->partplate_list, objects.empty() ? model().objects : objects);
+    return std::any_of(all.begin(), all.end(), [](ModelObject* object) { return prints_with_slopes(*object); }) ||
+           (objects.empty() && wxGetApp().preset_bundle->prints.get_edited_preset().config.opt_bool("zaa_enabled"));
+}
+
+bool Plater::resolve_z_shift_conflict(ZShiftTrigger why, const ModelObjectPtrs& changed)
+{
+    if (wxGetApp().preset_bundle == nullptr || wxGetApp().preset_bundle->printers.get_edited_preset().printer_technology() != ptFFF)
+        return true;
+    if (m_z_shift_dialog_open)
+        return false;
+    const bool             preset_on = wxGetApp().preset_bundle->prints.get_edited_preset().config.opt_bool("zaa_enabled");
+    std::set<ModelObject*> switch_off; // the objects that lose their own setting, if the user wants that
+    wxString               object_name;
+    if (why == ZShiftTrigger::SwitchOn || why == ZShiftTrigger::Loaded) {
+        for (ModelObject* object : model().objects) {
+            if (!prints_with_mix(*object))
+                continue;
+            const std::set<ModelObject*> neighbors = with_plate_neighbors(p->partplate_list, {object});
+            if (std::none_of(neighbors.begin(), neighbors.end(), [&changed](ModelObject* o) {
+                    return changed.empty() ? prints_with_slopes(*o) : std::find(changed.begin(), changed.end(), o) != changed.end();
+                }))
+                continue;
+            if (object_name.empty())
+                object_name = from_u8(object->name);
+            switch_off.insert(neighbors.begin(), neighbors.end());
+        }
+        if (switch_off.empty())
+            return true;
+    } else if (why == ZShiftTrigger::AddMix) {
+        // Nothing prints with the new mix yet. Slopes of single objects can be on another plate, the question comes when the mix is used.
+        if (!preset_on)
+            return true;
+    } else {
+        if (!this->z_shift_in_use(changed))
+            return true;
+        switch_off = with_plate_neighbors(p->partplate_list, changed.empty() ? model().objects : changed);
+    }
+    m_z_shift_dialog_open = true;
+    ScopeGuard closed([this]() { m_z_shift_dialog_open = false; });
+
+    if (why == ZShiftTrigger::SwitchOn) {
+        MessageDialog(this, format_wxstr(_L("Smoother slopes do not work with color mixing, because both change the height of the nozzle within a layer.\n"
+                                            "The object \"%1%\" prints with a mixed filament or a gradient. Give it a normal filament first."), object_name),
+                      _L("Smoother slopes"), wxICON_WARNING | wxOK).ShowModal();
+        return false;
+    }
+
+    const wxString text = why == ZShiftTrigger::Loaded ?
+        format_wxstr(_L("This project uses color mixing (object \"%1%\") and also smoother slopes. They do not work together, because both change the "
+                        "height of the nozzle within a layer. The project cannot be sliced like this."), object_name) :
+        _L("Smoother slopes are switched on. They do not work with color mixing, because both change the height of the nozzle within a layer.");
+    MessageDialog dialog(this, text, _L("Color mixing"), wxICON_WARNING | wxYES_NO);
+    dialog.SetButtonLabel(wxID_YES, _L("Switch off smoother slopes"));
+    dialog.SetButtonLabel(wxID_NO, why == ZShiftTrigger::Loaded ? _L("Leave as it is") : _L("Cancel"), true);
+    if (dialog.ShowModal() != wxID_YES)
+        return false;
+
+    take_snapshot("Switch off smoother slopes");
+    for (ModelObject* object : switch_off)
+        for_each_config(*object, [](ModelConfig& config) {
+            if (const ConfigOption* opt = config.option("zaa_enabled"); opt != nullptr && opt->getBool())
+                config.erase("zaa_enabled");
+        });
+    if (Tab* tab = wxGetApp().get_tab(Preset::TYPE_PRINT); tab != nullptr && preset_on) {
+        DynamicPrintConfig config = *tab->get_config();
+        config.set_key_value("zaa_enabled", new ConfigOptionBool(false));
+        tab->load_config(config);
+        tab->update_visibility(); // hides the lines below the switch
+    }
+    wxGetApp().obj_list()->update_and_show_object_settings_item(); // shows the settings of the selection again
+    update();
+    return true;
+}
+
 void Plater::notify_vhl_dithering_conflict(bool local_z_enabled)
 {
     if (!local_z_enabled)
@@ -18383,6 +18537,10 @@ void Plater::load_project(wxString const& filename2,
 
     BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << __LINE__ << " load project done";
     m_loading_project = false;
+    wxGetApp().CallAfter([]() {
+        if (Plater* plater = wxGetApp().plater())
+            plater->resolve_z_shift_conflict(ZShiftTrigger::Loaded);
+    });
 }
 
 // BBS: save logic

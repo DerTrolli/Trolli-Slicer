@@ -1641,6 +1641,34 @@ StringObjectException Print::check_multi_filament_valid(const Print& print)
 // Matches "G92 E0" with various forms of writing the zero and with an optional comment.
 boost::regex regex_g92e0 { "^[ \\t]*[gG]92[ \\t]*[eE](0(\\.0*)?|\\.0+)[ \\t]*(;.*)?$" };
 
+// Trolli Slicer: smoother slopes move the nozzle up and down within a layer, just like the passes of a mix or gradient. Local-Z
+// reorders all objects of a layer, so this looks at the whole plate. A mix that nothing prints with is fine.
+static StringObjectException check_smoother_slopes(const Print& print, const MixedFilamentManager& mixed)
+{
+    const size_t num_physical = print.config().filament_colour.size();
+    auto is_mixed = [&mixed, num_physical](int filament) { return filament > 0 && mixed.is_mixed(unsigned(filament), num_physical); };
+
+    const PrintObject* with_slopes = nullptr;
+    bool               with_mix    = false;
+    for (const PrintObject* object : print.objects()) {
+        with_mix |= object->has_support_material() &&
+                    (is_mixed(object->config().support_filament.value) || is_mixed(object->config().support_interface_filament.value));
+        for (const PrintRegion& region : object->all_regions()) {
+            const PrintRegionConfig& config = region.config();
+            if (config.zaa_enabled.value && with_slopes == nullptr)
+                with_slopes = object;
+            with_mix |= is_mixed(config.wall_filament.value) || is_mixed(config.sparse_infill_filament.value) || is_mixed(config.solid_infill_filament.value);
+        }
+    }
+    if (with_slopes != nullptr && with_mix)
+        return {L("Smoother slopes and color mixing do not work together, because both change the height of the nozzle within a layer. "
+                  "Please switch off \"Smoother slopes\", or print without mixed filaments and gradients."), with_slopes, "zaa_enabled"};
+    if (with_slopes != nullptr && print.config().spiral_mode.value)
+        return {L("Smoother slopes do not work in spiral vase mode, because a vase already rises all the time. Please switch one of the two off."),
+                with_slopes, "spiral_mode"};
+    return {};
+}
+
 // Precondition: Print::validate() requires the Print::apply() to be called its invocation.
 //BBS: refine seq-print validation logic
 StringObjectException Print::validate(StringObjectException *warning, Polygons* collison_polygons, std::vector<std::pair<Polygon, float>>* height_polygons) const
@@ -1659,6 +1687,9 @@ StringObjectException Print::validate(StringObjectException *warning, Polygons* 
             if (const PrintRegionConfig &config = object->printing_region(i).config();
                 config.color_core.value && (config.color_core_filament.value < 1 || config.color_core_filament.value > int(m_config.filament_diameter.size())))
                 return { L("The body inside needs a real filament, not a mixed one."), object, "color_core_filament" };
+
+    if (StringObjectException conflict = check_smoother_slopes(*this, m_mixed_filament_mgr); !conflict.string.empty())
+        return conflict;
 
     if (m_config.print_sequence == PrintSequence::ByObject) {
         if (m_config.timelapse_type == TimelapseType::tlSmooth)

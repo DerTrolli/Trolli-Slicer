@@ -1203,9 +1203,30 @@ void ObjectList::update_filament_in_config(const wxDataViewItem& item)
     if (!m_config)
         return;
 
+    const int extruder = m_objects_model->GetExtruderNumber(item);
+    const int       object_idx = m_objects_model->GetObjectIdByItem(item);
+    ModelObjectPtrs changed;
+    if (object_idx >= 0 && object_idx < int(m_objects->size()))
+        changed.emplace_back((*m_objects)[object_idx]);
+    if (Plater::is_mixed_filament_id(extruder) && wxGetApp().plater()->z_shift_in_use(changed)) {
+        // Trolli Slicer: show the old filament again and ask when this event is over; a window must not open while the list is edited.
+        auto show = [this, item](int filament) {
+            m_prevent_update_filament_in_config = true;
+            m_objects_model->SetExtruder(wxString::Format("%d", filament), item);
+            m_prevent_update_filament_in_config = false;
+        };
+        show(m_config->has("extruder") ? m_config->extruder() : 0);
+        CallAfter([this, item, extruder, show, changed]() {
+            if (wxGetApp().plater()->resolve_z_shift_conflict(Plater::ZShiftTrigger::AssignMix, changed)) {
+                show(extruder);
+                update_filament_in_config(item);
+            }
+        });
+        return;
+    }
+
     take_snapshot("Change Filament");
 
-    const int extruder = m_objects_model->GetExtruderNumber(item);
     m_config->set_key_value("extruder", new ConfigOptionInt(extruder));
 
     // BBS
@@ -6338,6 +6359,18 @@ void ObjectList::OnEditingDone(wxDataViewEvent &event)
         plater->set_current_canvas_as_dirty();
 }
 
+ModelObjectPtrs ObjectList::get_selected_objects() const
+{
+    wxDataViewItemArray items;
+    GetSelections(items);
+    ModelObjectPtrs out;
+    for (const wxDataViewItem& item : items)
+        if (const int idx = m_objects_model->GetObjectIdByItem(item);
+            idx >= 0 && idx < int(m_objects->size()) && std::find(out.begin(), out.end(), (*m_objects)[idx]) == out.end())
+            out.emplace_back((*m_objects)[idx]);
+    return out;
+}
+
 // BBS: remove "const" qualifier
 void ObjectList::set_extruder_for_selected_items(const int extruder)
 {
@@ -6350,6 +6383,10 @@ void ObjectList::set_extruder_for_selected_items(const int extruder)
     GetSelections(sels);
 
     if (sels.empty())
+        return;
+
+    if (Plater::is_mixed_filament_id(extruder) &&
+        !wxGetApp().plater()->resolve_z_shift_conflict(Plater::ZShiftTrigger::AssignMix, get_selected_objects()))
         return;
 
     take_snapshot("Change Filaments");

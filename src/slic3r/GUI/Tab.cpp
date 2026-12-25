@@ -1751,7 +1751,19 @@ wxString build_support_recommendation_message(
 
     return msg_text;
 }
+const std::array<const char*, 5> mixable_filament_keys{"wall_filament", "sparse_infill_filament", "solid_infill_filament", "support_filament",
+                                                       "support_interface_filament"};
 } // anonymous namespace
+
+bool Tab::z_shift_allows(const std::string& opt_key, const DynamicPrintConfig& config, const ModelObjectPtrs& changed) const
+{
+    Plater* plater = wxGetApp().plater();
+    if (opt_key == "zaa_enabled")
+        return !config.opt_bool(opt_key) || plater->resolve_z_shift_conflict(Plater::ZShiftTrigger::SwitchOn, changed);
+    if (std::find(mixable_filament_keys.begin(), mixable_filament_keys.end(), opt_key) != mixable_filament_keys.end())
+        return !Plater::is_mixed_filament_id(config.opt_int(opt_key)) || plater->resolve_z_shift_conflict(Plater::ZShiftTrigger::AssignMix, changed);
+    return true;
+}
 
 void Tab::on_value_change(const std::string& opt_key, const boost::any& value)
 {
@@ -1760,6 +1772,22 @@ void Tab::on_value_change(const std::string& opt_key, const boost::any& value)
     }
     if (m_config == nullptr) {
         return;
+    }
+
+    if (m_type == Preset::TYPE_PRINT && !m_postpone_update_ui) {
+        // The settings of objects are asked for in TabPrintModel::on_value_change, before they are stored.
+        const auto last = m_last_filament_ids.find(opt_key); // changes when the question switches something off and updates this tab
+        const int  last_filament_id = last == m_last_filament_ids.end() ? 1 : last->second;
+        if (!z_shift_allows(opt_key, *m_config)) {
+            DynamicPrintConfig new_conf = *m_config;
+            if (m_config->option(opt_key)->type() == coBool)
+                new_conf.set_key_value(opt_key, new ConfigOptionBool(false));
+            else
+                new_conf.set_key_value(opt_key, new ConfigOptionInt(last_filament_id));
+            m_config_manipulation.apply(m_config, &new_conf);
+            update_visibility();
+            return;
+        }
     }
 
     if (opt_key == "compatible_prints")
@@ -2789,8 +2817,6 @@ void TabPrint::build()
         optgroup = page->new_optgroup(L("Walls"), L"param_wall");
     optgroup->append_single_option_line("wall_loops", "strength_settings_walls#wall-loops");
         optgroup->append_single_option_line("alternate_extra_wall", "strength_settings_walls#alternate-extra-wall");
-        optgroup->append_single_option_line("brick_layers");
-        optgroup->append_single_option_line("brick_layers_flow_ratio");
         optgroup->append_single_option_line("detect_thin_wall", "strength_settings_walls#detect-thin-wall");
 
         optgroup = page->new_optgroup(L("Top/bottom shells"), L"param_shell");
@@ -3276,6 +3302,9 @@ void TabPrint::update()
         return; // ys_FIXME
 
     m_update_cnt++;
+    if (m_type == Preset::TYPE_PRINT)
+        for (const char* key : mixable_filament_keys)
+            m_last_filament_ids[key] = m_config->opt_int(key);
 
     // ysFIXME: It's temporary workaround and should be clewer reworked:
     // Note: This workaround works till "enable_support" and "overhangs" is exclusive sets of mutually no-exclusive parameters.
@@ -3561,6 +3590,14 @@ void TabPrintModel::on_value_change(const std::string& opt_key, const boost::any
     }
     if (!has_key(k))
         return;
+    const std::unique_ptr<ConfigOption> wanted(m_config->option(k)->clone());
+    if (!z_shift_allows(k, *m_config, wxGetApp().obj_list()->get_selected_objects())) {
+        m_back_to_sys = false;
+        update_model_config(); // show the stored value again
+        return;
+    }
+    if (*m_config->option(k) != *wanted) // the question switched something off and loaded the stored values
+        m_config->set_key_value(k, wanted->clone());
     if (!m_object_configs.empty())
         wxGetApp().plater()->take_snapshot((boost::format("Change Option %s") % k).str());
     auto inull = std::find(m_null_keys.begin(), m_null_keys.end(), k);
@@ -6376,6 +6413,11 @@ bool Tab::select_preset(std::string preset_name, bool delete_current /*=false*/,
 
     if (technology_changed)
         wxGetApp().mainframe->technology_changed();
+    if (!canceled && (print_tab || printer_tab) && wxGetApp().plater() != nullptr && !wxGetApp().plater()->is_loading_project())
+        wxGetApp().CallAfter([]() {
+            if (Plater* plater = wxGetApp().plater(); plater != nullptr && !plater->is_loading_project())
+                plater->resolve_z_shift_conflict(Plater::ZShiftTrigger::Loaded);
+        });
     if (!canceled && m_presets->type() == Preset::TYPE_FILAMENT)
         validate_filament_hot_bed_nozzle_relation(parent());
     BOOST_LOG_TRIVIAL(info) << boost::format("select preset, exit");
