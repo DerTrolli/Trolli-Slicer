@@ -1204,9 +1204,10 @@ void export_group_fills_to_svg(const char *path, const std::vector<SurfaceFill> 
 #endif
 
 // Trolli Slicer: the stacks between two filaments (0-based, with known colors and TDs), kept for the other layers and objects.
-// The last three arguments are those of FaceStack::make_table().
-static const FaceStack::Table& face_stack(const Print &print, size_t a, size_t b, double height, int layers, double in_turn, double shortest,
-                                          bool one_place)
+// `strength_a`, `strength_b`: as the walls use them, see MixedGradient::printed_share(). The last three arguments are those of
+// FaceStack::make_table().
+static const FaceStack::Table& face_stack(const Print &print, size_t a, size_t b, double strength_a, double strength_b, double height, int layers,
+                                          double in_turn, double shortest, bool one_place)
 {
     static const FaceStack::Table unknown;
     const std::vector<std::string> &colors = print.config().filament_colour.values;
@@ -1215,17 +1216,14 @@ static const FaceStack::Table& face_stack(const Print &print, size_t a, size_t b
     if (std::max(a, b) >= std::min(tds.size(), colors.size()) || !ShowThrough::parse_colour(colors[a], color_a) || !ShowThrough::parse_colour(colors[b], color_b))
         return unknown;
 
-    using Key = std::tuple<ShowThrough::Rgb, double, ShowThrough::Rgb, double, double, int, double, double, bool>;
+    using Key = std::tuple<ShowThrough::Rgb, double, double, ShowThrough::Rgb, double, double, double, int, double, double, bool>;
     static std::mutex                      mutex;
     static std::map<Key, FaceStack::Table> tables;
     std::scoped_lock                       lock(mutex);
-    const auto [it, added] = tables.try_emplace(Key(color_a, tds[a], color_b, tds[b], height, layers, in_turn, shortest, one_place));
-    if (added) {
-        const auto strengths = MixedGradient::strengths_of({tds[a], tds[b]});
-        it->second = FaceStack::make_table(color_a, tds[a], color_b, tds[b], height, layers, in_turn, shortest, one_place, [&strengths](double seen) {
-            return MixedGradient::printed_share(seen, strengths[0], strengths[1]);
-        });
-    }
+    const auto [it, added] = tables.try_emplace(Key(color_a, tds[a], strength_a, color_b, tds[b], strength_b, height, layers, in_turn, shortest, one_place));
+    if (added)
+        it->second = FaceStack::make_table(color_a, tds[a], color_b, tds[b], height, layers, in_turn, shortest, one_place,
+                                           [&](double seen) { return MixedGradient::printed_share(seen, strength_a, strength_b); });
     return it->second;
 }
 
@@ -1238,17 +1236,17 @@ struct FacePlan
         int        depth;     // of this layer below a top face or above a bottom face, 0 = visible
         double     slice_z;   // of the face
         size_t     layer_idx; // of the face
+        int        layers;    // settings of the region with the face: the layers under it follow them, also in other regions
+        double     blend;
         ExPolygons area;
         std::vector<BoundingBox> boxes;
     };
-    FacePlan(const Print &print, double layer_height, int layers, double blend) : print(print), layer_height(layer_height), layers(layers), blend(blend) {}
+    FacePlan(const Print &print, double layer_height) : print(print), layer_height(layer_height) {}
 
     static constexpr double SHORTEST = 1.; // mm of the face that an order of the layers lasts at least
 
     const Print      &print;
     double            layer_height;
-    int               layers;
-    double            blend;
     double            shortest_piece = 0.9 * SHORTEST; // of a line, mm
     std::vector<Face> faces; // the nearest one first
 
@@ -1272,12 +1270,17 @@ struct FacePlan
         if (run > 0.25) // the areas would be thin stripes
             return 0;
         const bool   one_place = run < 0.01;
-        const int    in_turn   = one_place ? (blend > 0. ? 100 : 0) : 2 * int(std::lround(50. * std::min(blend * run, 0.6)));
+        const int    in_turn   = one_place ? (face.blend > 0. ? 100 : 0) : 2 * int(std::lround(50. * std::min(face.blend * run, 0.6)));
         const int    shortest  = one_place ? 0 : int(std::ceil(100. * SHORTEST * run));
-        const auto   [it, added] = m_stacks.try_emplace({std::min(from, to), std::max(from, to), unsigned(in_turn), unsigned(shortest), unsigned(one_place)});
-        if (added && from != to)
-            it->second = &face_stack(print, std::min(from, to) - 1, std::max(from, to) - 1, layer_height, layers, in_turn / 100., shortest / 100.,
-                                     one_place);
+        const auto   [it, added] = m_stacks.try_emplace(
+            {std::min(from, to), std::max(from, to), unsigned(face.layers), unsigned(in_turn), unsigned(shortest), unsigned(one_place)});
+        if (added && from != to) {
+            double first = course.strength_from(k), second = course.strength_to(k);
+            if (from > to)
+                std::swap(first, second);
+            it->second = &face_stack(print, std::min(from, to) - 1, std::max(from, to) - 1, first, second, layer_height, face.layers,
+                                     in_turn / 100., shortest / 100., one_place);
+        }
         const FaceStack::Table *stack = it->second;
         // Of very opaque filaments only the visible layer counts: a hard edge would be worse than lines.
         if (stack == nullptr || !stack->valid() || (!one_place && stack->biggest_step > 35.))
@@ -1287,7 +1290,7 @@ struct FacePlan
     }
 
 private:
-    std::map<std::array<unsigned int, 5>, const FaceStack::Table*> m_stacks;
+    std::map<std::array<unsigned int, 6>, const FaceStack::Table*> m_stacks;
 };
 
 // Numbers of parallel lines, neighbours differ by one, also where the distance of the lines is not exactly the expected one.
@@ -1639,33 +1642,36 @@ static ExtrusionEntitiesPtr split_gradient_face(const ExtrusionEntityCollection 
     return out;
 }
 
-// The faces over and under a layer in this gradient. Narrow rings, as on slopes, are left out: their pieces would be too short.
-static FacePlan face_plan(const Layer &layer, size_t layer_idx, unsigned int gradient, const PrintRegionConfig &config)
+// The planned faces over and under a layer in this gradient. Narrow rings, as on slopes, are left out: their pieces would be too short.
+static FacePlan face_plan(const Layer &layer, size_t layer_idx, unsigned int gradient)
 {
     const PrintObject &object = *layer.object();
-    FacePlan           plan(*object.print(), object.config().layer_height.value, config.gradient_face_layers.value, config.gradient_face_blend.value);
+    FacePlan           plan(*object.print(), object.config().layer_height.value);
     if (layer.id() == 0)
         plan.shortest_piece = 2.5; // short lines hold worse on the bed
-    for (int depth = 0; depth < plan.layers; ++depth)
+    int deepest = 0;
+    for (size_t i = 0; i < object.num_printing_regions(); ++i)
+        deepest = std::max(deepest, object.printing_region(i).config().gradient_face_layers.value);
+    for (int depth = 0; depth < deepest; ++depth)
         for (const SurfaceType type : {stTop, stBottom}) {
             const long at = long(layer_idx) + (type == stTop ? depth : -depth);
             if (at < 0 || at >= long(object.layers().size()))
                 continue;
             const Layer &over = *object.layers()[size_t(at)];
-            ExPolygons   area;
+            std::map<std::pair<int, double>, ExPolygons> areas; // by the settings of the face
             for (const LayerRegion *region : over.regions())
-                if (infill_filament_of(region->region().config(), erTopSolidInfill) == gradient && !ColorCore::is_body(region->region().config()))
+                if (const PrintRegionConfig &config = region->region().config(); config.gradient_face_layers.value > depth &&
+                    infill_filament_of(config, erTopSolidInfill) == gradient && !ColorCore::is_body(config))
                     for (const Surface &surface : region->slices.surfaces)
                         if (surface.surface_type == type)
-                            area.emplace_back(surface.expolygon);
-            if (area.empty())
-                continue;
-            area = opening_ex(union_ex(area), scaled<float>(0.5));
-            FacePlan::Face face{depth, over.slice_z, size_t(at), std::move(area), {}};
-            for (const ExPolygon &island : face.area)
-                face.boxes.emplace_back(get_extents(island));
-            if (!face.area.empty())
-                plan.faces.emplace_back(std::move(face));
+                            areas[{config.gradient_face_layers.value, config.gradient_face_blend.value}].emplace_back(surface.expolygon);
+            for (const auto &[settings, area] : areas) {
+                FacePlan::Face face{depth, over.slice_z, size_t(at), settings.first, settings.second, opening_ex(union_ex(area), scaled<float>(0.5)), {}};
+                for (const ExPolygon &island : face.area)
+                    face.boxes.emplace_back(get_extents(island));
+                if (!face.area.empty())
+                    plan.faces.emplace_back(std::move(face));
+            }
         }
     return plan;
 }
@@ -1695,10 +1701,10 @@ static void mix_gradient_infill(const Layer &layer, LayerRegion &region)
         // short lines hold worse on the bed, and sparse ones on the crossings below them
         const double shortest = layer.id() == 0 || role == erInternalInfill ? 3. : outer ? 1. : 2.;
         FacePlan *plan = nullptr;
-        if (config.gradient_face_layers.value > 0 && role != erInternalInfill && !ColorCore::is_body(config)) {
+        if (role != erInternalInfill && !ColorCore::is_body(config)) {
             auto known = plans.find(it->first);
             if (known == plans.end())
-                known = plans.emplace(it->first, face_plan(layer, layer_idx, it->first, config)).first;
+                known = plans.emplace(it->first, face_plan(layer, layer_idx, it->first)).first;
             if (!known->second.faces.empty())
                 plan = &known->second;
         }
