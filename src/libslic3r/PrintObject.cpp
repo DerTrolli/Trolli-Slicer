@@ -3317,7 +3317,7 @@ static void apply_to_print_region_config(PrintRegionConfig &out, const DynamicPr
             }
 }
 
-PrintRegionConfig region_config_from_model_volume(const PrintRegionConfig &default_or_parent_region_config, const DynamicPrintConfig *layer_range_config, const ModelVolume &volume, size_t num_extruders)
+PrintRegionConfig region_config_from_model_volume(const PrintRegionConfig &default_or_parent_region_config, const DynamicPrintConfig *layer_range_config, const ModelVolume &volume, size_t num_extruders, bool several_filaments)
 {
     PrintRegionConfig config = default_or_parent_region_config;
     if (volume.is_model_part()) {
@@ -3347,6 +3347,18 @@ PrintRegionConfig region_config_from_model_volume(const PrintRegionConfig &defau
         config.sparse_infill_density.value = std::min(config.sparse_infill_density.value, 100.);
     if (config.fuzzy_skin.value != FuzzySkinType::None && (config.fuzzy_skin_point_distance.value < 0.01 || config.fuzzy_skin_thickness.value < 0.001))
         config.fuzzy_skin.value = FuzzySkinType::None;
+    // Trolli Slicer: faces in their own color for this many solid layers. Without a top or bottom shell there is no face to keep, and in
+    // an object in one filament no other color can shine through.
+    if (const int layers = config.color_face_layers.value; several_filaments && layers > 0) {
+        if (config.top_shell_layers.value > 0) {
+            config.top_shell_layers.value             = std::max(config.top_shell_layers.value, layers);
+            config.top_color_penetration_layers.value = std::max(config.top_color_penetration_layers.value, layers);
+        }
+        if (config.bottom_shell_layers.value > 0) {
+            config.bottom_shell_layers.value             = std::max(config.bottom_shell_layers.value, layers);
+            config.bottom_color_penetration_layers.value = std::max(config.bottom_color_penetration_layers.value, layers);
+        }
+    }
     return config;
 }
 
@@ -3401,7 +3413,7 @@ SlicingParameters PrintObject::slicing_parameters(const DynamicPrintConfig &full
 		if (model_volume->is_model_part()) {
 			PrintRegion::collect_object_printing_extruders(
 				print_config,
-				region_config_from_model_volume(default_region_config, nullptr, *model_volume, filament_extruders),
+				region_config_from_model_volume(default_region_config, nullptr, *model_volume, filament_extruders, false),
                 object_config.brim_type != btNoBrim && object_config.brim_width > 0.,
 				object_extruders);
 			for (const std::pair<const t_layer_height_range, ModelConfig> &range_and_config : model_object.layer_config_ranges)
@@ -3410,7 +3422,7 @@ SlicingParameters PrintObject::slicing_parameters(const DynamicPrintConfig &full
 					range_and_config.second.has("solid_infill_filament"))
 					PrintRegion::collect_object_printing_extruders(
 						print_config,
-						region_config_from_model_volume(default_region_config, &range_and_config.second.get(), *model_volume, filament_extruders),
+						region_config_from_model_volume(default_region_config, &range_and_config.second.get(), *model_volume, filament_extruders, false),
                         object_config.brim_type != btNoBrim && object_config.brim_width > 0.,
 						object_extruders);
 		}

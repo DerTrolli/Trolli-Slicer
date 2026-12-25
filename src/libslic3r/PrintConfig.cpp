@@ -5219,10 +5219,11 @@ void PrintConfigDef::init_fff_params()
     def = this->add("color_face_layers", coInt);
     def->label = L("Solid layers in the color of the face (experimental)");
     def->category = L("Strength");
-    def->tooltip = L("For painted models: top and bottom faces keep their own color for this many solid layers, right up to the walls of the "
-                     "sides. Then the colors of the sides and of the inside do not shine through a flat face. With 0.2 mm layers, 8 layers "
-                     "make magenta under yellow faint and 12 hide it. 0 = off: the paint penetration layers and the shell layers count, and "
-                     "each layer is narrower than the one above.");
+    def->tooltip = L("For objects with paint or more than one filament: top and bottom faces keep their own color for this many solid "
+                     "layers, right up to the walls of the sides. Then the colors of the sides and of the inside do not shine through a "
+                     "flat face. With 0.2 mm layers, 8 layers make magenta under yellow faint and 12 hide it. 0 = off: the paint "
+                     "penetration layers and the shell layers count, and each layer is narrower than the one above. A solid body inside "
+                     "still starts behind its own number of layers. Objects in one filament do not change.");
     def->sidetext = L("layers");
     def->min = 0;
     def->max = 20;

@@ -15,6 +15,7 @@ add_executable(trolli_gradient_tests
     ${CMAKE_SOURCE_DIR}/tests/libslic3r/test_gradient_field.cpp
     ${CMAKE_SOURCE_DIR}/tests/libslic3r/test_local_z_order_optimizer.cpp
     ${CMAKE_SOURCE_DIR}/tests/nanosvg_impl.cpp)
+target_sources(trolli_gradient_tests PRIVATE ${CMAKE_SOURCE_DIR}/tests/libslic3r/test_color_core.cpp)
 target_include_directories(trolli_gradient_tests PRIVATE mini_catch)
 if (UNIX AND NOT APPLE)
     target_link_options(trolli_gradient_tests PRIVATE "-Wl,--no-as-needed")
