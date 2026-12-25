@@ -243,3 +243,25 @@ TEST_CASE("Warning about mixed colors in copy and mirror mode", "[VendorProfiles
     plate.check(3);
     CHECK(plate.warning.string.find(text) != std::string::npos);
 }
+
+TEST_CASE("Limits of settings with decimals are checked before slicing", "[VendorProfiles]")
+{
+    const auto error_at = [](const char *on, const char *key, double value) {
+        CheckedPlate plate;
+        if (on)
+            plate.config.set(on, true);
+        plate.config.set(key, value);
+        plate.check(1);
+        return plate.error.opt_key;
+    };
+    for (const double wrong : {0., 0.005, 0.25, 1.})
+        CHECK(error_at("zaa_enabled", "zaa_min_z", wrong) == "zaa_min_z");
+    for (const double right : {0.01, 0.05, 0.2})
+        CHECK(error_at("zaa_enabled", "zaa_min_z", right) == "");
+    CHECK(error_at(nullptr, "zaa_min_z", 1.) == "");
+    for (const double wrong : {0., 0.7, 1.4, 2.})
+        CHECK(error_at("brick_layers", "brick_layers_flow_ratio", wrong) == "brick_layers_flow_ratio");
+    for (const double right : {0.8, 1., 1.3})
+        CHECK(error_at("brick_layers", "brick_layers_flow_ratio", right) == "");
+    CHECK(error_at(nullptr, "brick_layers_flow_ratio", 2.) == "");
+}
