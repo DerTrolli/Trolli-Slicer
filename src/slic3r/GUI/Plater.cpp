@@ -1283,6 +1283,8 @@ struct Sidebar::priv
     PlaterPresetComboBox *combo_sla_print;
     PlaterPresetComboBox *combo_sla_material;
     PlaterPresetComboBox* combo_printer = nullptr;
+    Label*                m_text_printer_untested = nullptr; // Trolli Slicer: note under the printer
+    int                   m_hints_width = 0;                 // width the grey lines of text are wrapped to
     wxBoxSizer *sizer_params;
 
     // test
@@ -2179,6 +2181,15 @@ static wxString nozzle_type_key_to_label(const std::string& key)
     return wxString::FromUTF8(key);
 }
 
+// Trolli Slicer: a small grey line of text, see Sidebar::wrap_hints(). Hidden until it is needed.
+static Label* new_sidebar_hint(wxWindow* parent)
+{
+    auto* hint = new Label(parent, Label::Body_12);
+    hint->SetForegroundColour(StateColor::darkModeColorFor(wxColour("#6B6B6B")));
+    hint->Hide();
+    return hint;
+}
+
 Sidebar::Sidebar(Plater *parent)
     : wxPanel(parent, wxID_ANY, wxDefaultPosition, wxSize(42 * wxGetApp().em_unit(), -1)), p(new priv(parent))
 {
@@ -2378,6 +2389,16 @@ Sidebar::Sidebar(Plater *parent)
         hsizer_printer->Add(p->panel_printer_preset, 1, wxEXPAND, 0);
         vsizer_printer->AddSpacer(FromDIP(4));
         vsizer_printer->Add(hsizer_printer, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, FromDIP(4));
+        // Trolli Slicer: only the U1 has been tested, say so for every other printer.
+        p->m_text_printer_untested = new_sidebar_hint(p->m_panel_printer_content);
+        p->m_text_printer_untested->SetLabel(_L("Not tested on a real printer. Please watch the first print."));
+        p->m_text_printer_untested->SetToolTip(_L("Trolli Slicer has only been tested on the Snapmaker U1. The values for this printer come from its maker or from OrcaSlicer."));
+        vsizer_printer->Add(p->m_text_printer_untested, 0, wxLEFT | wxRIGHT | wxTOP, FromDIP(8));
+        p->scrolled->Bind(wxEVT_SIZE, [this](wxSizeEvent& e) {
+            e.Skip();
+            wxWeakRef<Sidebar> weak_this(this);
+            wxTheApp->CallAfter([weak_this]() { if (weak_this) weak_this->wrap_hints(false); });
+        });
         vsizer_printer->AddSpacer(FromDIP(10));
 
         /*vsizer_printer->AddSpacer(FromDIP(16));
@@ -3573,6 +3594,22 @@ void Sidebar::remove_unused_filament_combos(const size_t current_extruder_count)
     }
 }
 
+// Trolli Slicer: wraps the grey lines of text to the width of the sidebar; without `force` only if that width has changed.
+void Sidebar::wrap_hints(bool force)
+{
+    const int width = p->scrolled->GetClientSize().x - 2 * FromDIP(10);
+    if (width <= 0 || (!force && width == p->m_hints_width))
+        return;
+    p->m_hints_width = width;
+    for (Label* hint : {p->m_text_printer_untested})
+        if (hint != nullptr) {
+            hint->Wrap(width);
+            hint->InvalidateBestSize();
+        }
+    p->m_panel_printer_content->Layout();
+    m_scrolled_sizer->Layout();
+}
+
 void Sidebar::update_all_preset_comboboxes(bool reload_printer_view)
 {
     PresetBundle &preset_bundle = *wxGetApp().preset_bundle;
@@ -3591,6 +3628,10 @@ void Sidebar::update_all_preset_comboboxes(bool reload_printer_view)
     if (printer_model_opt) {
         std::string printer_model = printer_model_opt->value;
         is_snapmaker_u1           = boost::icontains(printer_model, "Snapmaker") && boost::icontains(printer_model, "U1");
+    }
+    if (p->m_text_printer_untested->IsShown() == is_snapmaker_u1) {
+        p->m_text_printer_untested->Show(!is_snapmaker_u1);
+        wrap_hints(true);
     }
 
     p->combo_printer->set_show_machine_connecting_button(false);
