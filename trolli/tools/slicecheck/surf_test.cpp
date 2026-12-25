@@ -1,4 +1,4 @@
-// Runs the real LocalZGradient (cut out of GCode.cpp) over random walls through a leaning gradient.
+// Runs the real LocalZGradient (cut out of GCode.cpp together with its base PathHeights) over random walls through a leaning gradient.
 #include "libslic3r/Print.hpp"
 #include "libslic3r/ClipperUtils.hpp"
 #include "libslic3r/MixedGradient.hpp"

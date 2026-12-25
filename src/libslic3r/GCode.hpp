@@ -727,10 +727,12 @@ private:
     unsigned int m_toolchange_count;
     coordf_t m_nominal_z;
     bool m_need_change_layer_lift_z = false;
-    // Trolli Slicer: the tilted gradient pass being printed, null everywhere else. Its nozzle height and flow follow the
-    // gradient from place to place.
+    // Trolli Slicer: nozzle height and flow from place to place, null where paths print flat. In a tilted gradient pass they
+    // follow the gradient.
+    struct PathHeights;
     struct LocalZGradient;
-    const LocalZGradient* m_local_z_gradient = nullptr;
+    const PathHeights* m_local_z_gradient = nullptr;
+    double             path_heights_flow_ratio(const ExtrusionPath& path) const;
     // Highest nozzle Z along the end of the last gradient path, where the nozzle wipes back over it.
     double m_gradient_wipe_z = std::numeric_limits<double>::lowest();
     int m_start_gcode_filament = -1;
