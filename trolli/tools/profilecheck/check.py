@@ -104,6 +104,9 @@ class Maker:
         return v[0] if isinstance(v, list) and v else v
 
 
+RESET_E = re.compile(r"^[ \t]*G92[ \t]*E(0(\.0*)?|\.0+)[ \t]*(;.*)?$", re.I | re.M)
+
+
 def cold(gcode, waits=()):
     """The first line of a start G-code that pushes filament without a wait for the nozzle before it."""
     relative = False; e = 0.
@@ -188,9 +191,13 @@ def main():
                 continue
             printers += 1
             flavor = maker.value(kind, name, "gcode_flavor") or "marlin"
-            per_layer = str(maker.value(kind, name, "before_layer_change_gcode")) + str(maker.value(kind, name, "layer_change_gcode"))
-            if vendor != "BBL" and flavor in ("marlin", "marlin2") and str(maker.value(kind, name, "use_relative_e_distances")) != "0" and not re.search(r"G92\s*E\s*0", per_layer, re.I):
+            # the same test as in Print::validate(): a comment does not count, and it must be a line of its own
+            resets = any(RESET_E.search(str(maker.value(kind, name, key) or "")) for key in ("before_layer_change_gcode", "layer_change_gcode"))
+            relative = str(maker.value(kind, name, "use_relative_e_distances")) != "0"
+            if vendor != "BBL" and relative and not resets and flavor in ("marlin", "marlin2"):
                 say("finding", "cannot be sliced: no G92 E0 per layer with relative extrusion", name)
+            if vendor != "BBL" and not relative and resets:
+                say("finding", "cannot be sliced: G92 E0 per layer with absolute extrusion", name)
             # M6 and M7 wait for nozzle and bed on Flashforge and Dremel printers; elsewhere M6 is a tool change
             if cold(str(maker.value(kind, name, "machine_start_gcode") or ""), ("M6", "M7") if vendor in ("Flashforge", "Dremel") else ()):
                 say("finding", "start G-code pushes filament without waiting for the nozzle to heat up", name)
