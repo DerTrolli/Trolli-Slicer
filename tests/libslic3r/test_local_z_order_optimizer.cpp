@@ -117,3 +117,25 @@ TEST_CASE("Ranked order is only for layers where nothing but gradients prints be
     CHECK_FALSE(ranked({{true, 0, 0.2}}));
     CHECK_FALSE(ranked({{true, 3, 0.}}));                   // on the bed
 }
+
+TEST_CASE("Ranked order: an upright gradient turns its two filaments around where that saves a tool change", "[LocalZ][GCode]")
+{
+    using namespace LocalZOrderOptimizer;
+    CHECK(fits_ranked_order({}));
+    CHECK(fits_ranked_order({{0.08, 1}, {0.12, 2}, {0.12, 1}}));
+    CHECK_FALSE(fits_ranked_order({{0.12, 1}, {0.08, 2}}));
+    CHECK_FALSE(fits_ranked_order({{0.05, 2}, {0.1, 1}, {0.1, 2}}));
+
+    using Turn = std::pair<RankedPass, RankedPass>;
+    // 2 below 3 at 0.08, beside 1 below 2 at 0.12: with 2 at 0.08 in the second one filament 1 is not needed below
+    const Turn two_three{{0.08, 2}, {0.12, 3}}, one_two{{0.12, 1}, {0.08, 2}}, one_three{{0.12, 1}, {0.08, 3}};
+    CHECK(turns_for_ranked_order({}, {two_three, one_two}, 3) == std::vector<bool>{false, true});
+    // 3 must stay out of the lower passes
+    CHECK(turns_for_ranked_order({}, {two_three, one_three}, 3) == std::vector<bool>{false, false});
+    // nothing to gain
+    CHECK(turns_for_ranked_order({}, {one_two}, 3) == std::vector<bool>{false});
+    // beside a tilted gradient, whose lower pass counts as half a layer: 2 at 0.08 would print before 1
+    CHECK(turns_for_ranked_order({{0.1, 1}, {0.1, 2}}, {two_three}, 3) == std::vector<bool>{false});
+    CHECK(turns_for_ranked_order({{0.1, 1}}, {Turn{{0.08, 1}, {0.12, 2}}}, 3) == std::vector<bool>{false});
+    CHECK(turns_for_ranked_order({{0.1, 2}}, {one_two}, 3) == std::vector<bool>{true});
+}

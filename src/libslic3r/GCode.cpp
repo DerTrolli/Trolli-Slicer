@@ -29,6 +29,7 @@
 #include <functional>
 #include <sstream>
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -4574,11 +4575,21 @@ static inline void append_clipped_path(const ExtrusionPath& src_path,
                                        std::vector<ExtrusionPath>& dst)
 {
     // An empty include mask means that nothing is clipped.
-    if (include_masks != nullptr && !include_masks->empty() && !include_boxes.may_touch(src_path.polyline)) {
+    if (include_masks != nullptr && !include_masks->empty()) {
+        const bool        skip             = !include_boxes.may_touch(src_path.polyline);
         static const bool validate_local_z = std::getenv("ORCA_LOCAL_Z_VALIDATE") != nullptr;
-        if (validate_local_z && !intersection_pl(Polylines{src_path.polyline}, *include_masks).empty())
-            BOOST_LOG_TRIVIAL(error) << "Local-Z clipping skipped a path that touches the mask";
-        return;
+        if (validate_local_z) {
+            static std::atomic<size_t> paths{0}, skipped{0}, empty{0};
+            const bool nothing_left = intersection_pl(Polylines{src_path.polyline}, *include_masks).empty();
+            skipped += skip;
+            empty   += nothing_left;
+            if (skip && !nothing_left)
+                BOOST_LOG_TRIVIAL(error) << "Local-Z clipping skipped a path that touches the mask";
+            if (++paths % 10000 == 0)
+                BOOST_LOG_TRIVIAL(info) << "Local-Z clipping: paths=" << paths << " outside_of_mask=" << empty << " skipped=" << skipped;
+        }
+        if (skip)
+            return;
     }
 
     Polylines segments{src_path.polyline};

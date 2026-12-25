@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <functional>
 #include <numeric>
+#include <utility>
 #include <vector>
 
 namespace Slic3r {
@@ -118,6 +119,62 @@ inline bool use_ranked_order(const PassRefs &pass_refs, PlanOf plan_of)
         const auto &plan = plan_of(pass_ref);
         return plan.gradient && plan.dependency_group != 0 && plan.z_lo >= 1e-4;
     });
+}
+
+// In one object all lower passes print from the lowest height to the highest, whatever filament they have. Where several gradients
+// meet in it, that can turn the ranked order around, and then the layer takes two tool changes more. An upright gradient can help:
+// its two filaments may change places in a layer, the shares stay the same.
+struct RankedPass
+{
+    double       height; // of the lower pass
+    unsigned int filament;
+};
+
+// Can these lower passes of one object print from the lowest filament number to the highest?
+inline bool fits_ranked_order(std::vector<RankedPass> passes)
+{
+    std::sort(passes.begin(), passes.end(), [](const RankedPass &a, const RankedPass &b) { return a.height < b.height; });
+    unsigned int highest_below = 0;
+    for (size_t first = 0; first < passes.size();) {
+        // passes at the same height print in any order
+        unsigned int highest = highest_below;
+        size_t       next    = first;
+        for (; next < passes.size() && passes[next].height < passes[first].height + 1e-4; ++next) {
+            if (passes[next].filament < highest_below)
+                return false;
+            highest = std::max(highest, passes[next].filament);
+        }
+        highest_below = highest;
+        first         = next;
+    }
+    return true;
+}
+
+// `upright`: for every upright gradient its lower pass as it is and when its two filaments change places. Returns which of them have
+// to change places, as few as possible, none if that does not help. `last_filament` must stay out of the lower passes.
+inline std::vector<bool> turns_for_ranked_order(const std::vector<RankedPass>                        &others,
+                                                const std::vector<std::pair<RankedPass, RankedPass>> &upright,
+                                                unsigned int                                          last_filament)
+{
+    std::vector<bool> best(upright.size(), false);
+    size_t            fewest = upright.size() + 1;
+    for (unsigned int turned = 0; upright.size() <= 8 && turned < (1u << upright.size()); ++turned) {
+        std::vector<RankedPass> passes = others;
+        std::vector<bool>       turns(upright.size(), false);
+        size_t                  count = 0;
+        bool                    possible = true;
+        for (size_t i = 0; i < upright.size(); ++i) {
+            turns[i] = (turned >> i & 1) != 0;
+            count += turns[i];
+            passes.push_back(turns[i] ? upright[i].second : upright[i].first);
+            possible &= !turns[i] || upright[i].second.filament != last_filament;
+        }
+        if (possible && count < fewest && fits_ranked_order(std::move(passes))) {
+            fewest = count;
+            best   = std::move(turns);
+        }
+    }
+    return best;
 }
 
 inline int lowest_ready(const std::vector<unsigned int> &ready)
