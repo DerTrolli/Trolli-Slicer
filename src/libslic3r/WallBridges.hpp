@@ -324,6 +324,18 @@ inline ExPolygons find(const ExPolygons &slices, const ExPolygons &below, const 
     return closing_ex(bands, float(scale_(0.75 * width)));
 }
 
+// The setting "Extra perimeters on overhangs" fills undersides with more walls, inside of the normal ones. All of them are lines
+// over air: one area for every underside, with a grip around it. `reach`: mm from the ground that such a line needs to be in the air.
+inline ExPolygons find_extra(const ExPolygons &slices, const ExPolygons &below, const Walls &walls, double reach)
+{
+    if (slices.empty() || below.empty() || walls.count < 1 || walls.outer_width <= 0. || walls.spacing <= 0.)
+        return {};
+    const ExPolygons inside = offset_ex(slices, -float(scale_(0.5 * walls.outer_width + (walls.count - 0.5) * walls.spacing)));
+    const ExPolygons air    = opening_ex(diff_ex(inside, offset(below, float(scale_(reach)))), float(scale_(0.25 * walls.spacing)));
+    // these walls reach one line further onto the ground than there are walls
+    return air.empty() ? air : intersection_ex(offset_ex(air, float(scale_(reach + std::max(GRIP, (walls.count + 2) * walls.spacing)))), inside);
+}
+
 } // namespace WallBridges
 } // namespace Slic3r
 

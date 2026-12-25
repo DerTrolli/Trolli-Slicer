@@ -4279,7 +4279,10 @@ static std::vector<ExPolygons> find_wall_bridges(const PrintObject &print_object
             if (std::all_of(masks.begin(), masks.end(), [layer_id](const std::vector<ExPolygons> &areas) { return areas[layer_id].empty(); }))
                 continue;
             const Layer       &layer = *print_object.get_layer(int(layer_id));
-            WallBridges::Walls walls;
+            WallBridges::Walls walls, extra_walls;
+            double             extra_reach = 0.;
+            ExPolygons         extra_area; // with the setting "Extra perimeters on overhangs"
+            bool               has_body    = false;
             for (const LayerRegion *region : layer.regions()) {
                 const PrintRegionConfig &config = region->region().config();
                 if (region->slices.empty() || config.wall_loops.value < 1)
@@ -4287,10 +4290,26 @@ static std::vector<ExPolygons> find_wall_bridges(const PrintObject &print_object
                 walls.outer_width = std::max(walls.outer_width, double(region->flow(frExternalPerimeter).width()));
                 walls.spacing     = std::max(walls.spacing, double(region->flow(frPerimeter).spacing()));
                 walls.count       = std::max(walls.count, config.wall_loops.value + (config.alternate_extra_wall.value ? 1 : 0));
+                has_body          = has_body || config.color_core.value;
+                if (config.extra_perimeters_on_overhangs.value && config.detect_overhang_wall.value) {
+                    append(extra_area, to_expolygons(region->slices.surfaces));
+                    extra_walls.count = extra_walls.count == 0 ? config.wall_loops.value : std::min(extra_walls.count, config.wall_loops.value);
+                    extra_reach       = 0.5 * print_object.print()->config().nozzle_diameter.get_at(std::max(config.wall_filament.value, 1) - 1);
+                }
             }
             // all parts and colours of the object, without the hairline gaps between them
             const float gap = float(scale_(0.01));
-            out[layer_id] = WallBridges::find(layer.merged(gap), print_object.get_layer(int(layer_id) - 1)->merged(gap), walls);
+            const ExPolygons slices = layer.merged(gap), below = print_object.get_layer(int(layer_id) - 1)->merged(gap);
+            out[layer_id] = WallBridges::find(slices, below, walls);
+            // around a solid body there are no such walls, see LayerRegion::make_perimeters()
+            if (!extra_area.empty() && !has_body) {
+                extra_walls.outer_width = walls.outer_width;
+                extra_walls.spacing     = walls.spacing;
+                ExPolygons extra = intersection_ex(WallBridges::find_extra(slices, below, extra_walls, extra_reach), offset_ex(extra_area, gap));
+                if (!out[layer_id].empty()) // the wall bridges keep their own filament
+                    extra = diff_ex(extra, out[layer_id]);
+                append(out[layer_id], std::move(extra));
+            }
         }
     });
     return out;

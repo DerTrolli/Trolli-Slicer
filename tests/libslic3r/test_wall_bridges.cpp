@@ -212,6 +212,21 @@ TEST_CASE("Wall bridges: short ground beside a bridge", "[WallBridges]")
     }
 }
 
+TEST_CASE("Wall bridges: more walls over an underside", "[WallBridges]")
+{
+    // a table on four legs: one area inside of the walls, down to the legs
+    const ExPolygons table{box(0, 0, 30, 30)}, legs{box(0, 0, 4, 4), box(26, 0, 30, 4), box(0, 26, 4, 30), box(26, 26, 30, 30)};
+    const ExPolygons found = WallBridges::find_extra(table, legs, WALLS, 0.2);
+    REQUIRE(found.size() == 1);
+    for (double x : {1.5, 5., 15., 25., 28.5})
+        REQUIRE(covers(found, x, 15.));
+    REQUIRE(covers(found, 3., 3.));
+    REQUIRE_FALSE(covers(found, 0.6, 15.));
+    // not over solid ground, and not where the walls alone reach over the air
+    REQUIRE(WallBridges::find_extra(table, table, WALLS, 0.2).empty());
+    REQUIRE(WallBridges::find_extra(table, {box(0.8, 0.8, 29.2, 29.2)}, WALLS, 0.2).empty());
+}
+
 TEST_CASE("Wall bridges: the ends stay on solid ground", "[WallBridges]")
 {
     // an outer and an inner wall from x = 5 to 21, open air from 8 to 18
