@@ -7,8 +7,12 @@
 #include <boost/filesystem.hpp>
 #include <boost/nowide/fstream.hpp>
 
+#include "libslic3r/MixedFilament.hpp"
+#include "libslic3r/Model.hpp"
 #include "libslic3r/PresetBundle.hpp"
+#include "libslic3r/Print.hpp"
 #include "libslic3r/PrinterMixing.hpp"
+#include "libslic3r/TriangleMesh.hpp"
 
 using namespace Slic3r;
 namespace fs = boost::filesystem;
@@ -175,4 +179,67 @@ TEST_CASE("Which printers can print mixed colors", "[VendorProfiles]")
     CHECK(can_mix_colors(MixingAbility::Unknown));
     CHECK_FALSE(can_mix_colors(MixingAbility::ByHand));
     CHECK_FALSE(can_mix_colors(MixingAbility::No));
+}
+
+namespace {
+
+// A cube on a printer with two nozzles and one mix (filament 3), only applied and checked, not sliced.
+struct CheckedPlate
+{
+    DynamicPrintConfig    config = DynamicPrintConfig::full_print_config();
+    StringObjectException error, warning;
+
+    CheckedPlate()
+    {
+        config.set_num_extruders(2);
+        config.set_num_filaments(2);
+        const std::vector<std::string> colors = {"#FF0000", "#00FF00"};
+        config.option<ConfigOptionStrings>("filament_colour")->values = colors;
+        config.option<ConfigOptionFloats>("filament_diameter")->values = {1.75, 1.75};
+        MixedFilamentManager mixes;
+        mixes.add_custom_filament(1, 2, 50, colors);
+        config.set("mixed_filament_definitions", mixes.serialize_custom_entries());
+        config.set("enable_prime_tower", false);
+        config.set("use_relative_e_distances", false);
+        config.set_key_value("default_acceleration", new ConfigOptionFloats{0.}); // otherwise the warning about the acceleration comes first
+    }
+
+    void check(int filament)
+    {
+        Model        model;
+        ModelObject *object = model.add_object();
+        object->add_volume(make_cube(10., 10., 2.));
+        object->add_instance()->set_offset(Vec3d(50., 50., 0.));
+        object->config.set("extruder", filament);
+        Print print;
+        print.set_status_silent();
+        print.apply(model, config);
+        CHECK(print.mixed_filament_manager().is_mixed(3, 2));
+        warning = {};
+        error   = print.validate(&warning);
+    }
+};
+
+} // namespace
+
+TEST_CASE("Warning about mixed colors in copy and mirror mode", "[VendorProfiles]")
+{
+    const std::string text = "both heads of this printer print the same";
+    CheckedPlate      plate;
+    // as in the presets of Volumic: the model does not name the mode, only the preset does
+    plate.config.set("printer_model", "EXO42 IDRE");
+    plate.config.set_key_value("printer_settings_id", new ConfigOptionString("EXO42 IDRE COPY MODE (0.4 nozzle)"));
+    plate.check(3);
+    CHECK(plate.error.string == "");
+    CHECK(plate.warning.string.find(text) != std::string::npos);
+    plate.check(1); // no mix on the plate
+    CHECK(plate.error.string == "");
+    CHECK(plate.warning.string.find(text) == std::string::npos);
+    plate.config.set_key_value("printer_settings_id", new ConfigOptionString("EXO42 IDRE (0.4 nozzle)"));
+    plate.check(3);
+    CHECK(plate.error.string == "");
+    CHECK(plate.warning.string.find(text) == std::string::npos);
+    plate.config.set("printer_model", "EXO42 IDRE MIRROR MODE");
+    plate.check(3);
+    CHECK(plate.warning.string.find(text) != std::string::npos);
 }

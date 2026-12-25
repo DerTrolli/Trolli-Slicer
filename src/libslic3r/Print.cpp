@@ -2211,8 +2211,11 @@ StringObjectException Print::validate(StringObjectException *warning, Polygons* 
         warning->opt_key = "";
     }
     // Trolli Slicer: mixed colors change the filament in every layer, only tell the user when that cannot work by itself.
-    if (warning && warning->string.empty())
-        if (const MixingAbility ability = mixing_ability(nozzles, m_config.manual_filament_change.value, m_config.change_filament_gcode.value, m_config.printer_model.value);
+    // As in Sidebar::update_color_mix_ability(), some presets name the copy and mirror mode only in the name of the preset.
+    if (warning && warning->string.empty()) {
+        const auto       *preset       = m_full_print_config.option<ConfigOptionString>("printer_settings_id");
+        const std::string printer_name = m_config.printer_model.value + "\n" + (preset ? preset->value : std::string());
+        if (const MixingAbility ability = mixing_ability(nozzles, m_config.manual_filament_change.value, m_config.change_filament_gcode.value, printer_name);
             !can_mix_colors(ability)) {
             const size_t num_physical = m_config.filament_colour.size();
             for (const PrintObject *object : m_objects)
@@ -2225,6 +2228,7 @@ StringObjectException Print::validate(StringObjectException *warning, Polygons* 
                             return {};
                         }
         }
+    }
     return {};
 }
 
