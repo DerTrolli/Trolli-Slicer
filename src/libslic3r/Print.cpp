@@ -711,6 +711,14 @@ bool Print::invalidate_state_by_config_options(const ConfigOptionResolver & /* n
             // These options only affect G-code export or they are just notes without influence on the generated G-code,
             // so there is nothing to invalidate.
             steps.emplace_back(psGCodeExport);
+            // Trolli Slicer: but the layers under the faces of gradients are chosen by color, see FaceStack.hpp
+            if (opt_key == "filament_colour")
+                for (PrintObject *object : m_objects)
+                    for (size_t i = 0; object->has_gradient_filaments() && i < object->num_printing_regions(); ++i)
+                        if (object->printing_region(i).config().gradient_face_layers.value > 0) {
+                            invalidated |= object->invalidate_step(posInfill);
+                            break;
+                        }
         } else if (steps_ignore.find(opt_key) != steps_ignore.end()) {
             // These steps have no influence on the G-code whatsoever. Just ignore them.
         } else if (
