@@ -10338,6 +10338,7 @@ struct Plater::priv
     Slic3r::Print               fff_print;
     Slic3r::SLAPrint            sla_print;
     Slic3r::Model               model;
+    Slic3r::Model              *model_in_loading = nullptr; // Trolli Slicer: set while the presets of its project are activated
     PrinterTechnology           printer_technology = ptFFF;
     Slic3r::GCodeProcessorResult gcode_result;
 
@@ -12478,6 +12479,10 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
                             // For exporting from the amf/3mf we shouldn't check printer_presets for the containing information about "Print Host upload"
                             // BBS: add preset combo box re-active logic
                             // currently found only needs re-active here
+                            // Trolli Slicer: the U1 always has four filaments. A project with fewer gets some more here, which moves the
+                            // numbers of its mixes, and the model that is being loaded has to move along.
+                            this->model_in_loading = &model;
+                            ScopeGuard model_in_loading_guard([this]() { this->model_in_loading = nullptr; });
                             wxGetApp().load_current_presets(false, false);
                             // Some preset-tab refresh paths rebuild printer/filament UI from the
                             // active presets but do not preserve the mixed manager instance.
@@ -12487,6 +12492,7 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
                             // to avoid black (default) colors for Extruders in the ObjectList,
                             // when for extruder colors are used filament colors
                             q->on_filaments_change(preset_bundle->filament_presets.size());
+                            this->model_in_loading = nullptr;
                             is_project_file = true;
 
                             //BBS: rewrite wipe tower pos stored in 3mf file , the code above should be seriously reconsidered
@@ -23255,8 +23261,22 @@ void Plater::on_filaments_change(size_t num_filaments, bool remap_settings)
     // Trolli Slicer: the filament numbers in the settings of objects, parts and height ranges move along with the paint.
     // Before the sidebar is refreshed, which resets numbers that are too high. The global process settings are the
     // user's preset and stay as they are.
+    std::vector<ModelObject*> objects = wxGetApp().model().objects;
+    if (p->model_in_loading != nullptr && should_remap_states) {
+        objects.insert(objects.end(), p->model_in_loading->objects.begin(), p->model_in_loading->objects.end());
+        // These process settings came with the project, so they count in its numbers.
+        if (move_settings) {
+            DynamicPrintConfig &process = preset_bundle->prints.get_edited_preset().config;
+            for (const std::string &key : mixed_filament_feature_keys())
+                if (process.has(key)) {
+                    const int old_id = process.opt_int(key);
+                    if (old_id > 0 && size_t(old_id) < id_remap.size() && id_remap[old_id] != 0)
+                        process.set(key, int(id_remap[old_id]));
+                }
+        }
+    }
     if (move_settings) {
-        for (ModelObject* mo : wxGetApp().model().objects) {
+        for (ModelObject* mo : objects) {
             const size_t num_real = wxGetApp().preset_bundle->filament_presets.size();
             remap_model_config_filament_ids(mo->config, id_remap, total_filaments, num_real);
             for (ModelVolume* mv : mo->volumes)
@@ -23267,7 +23287,7 @@ void Plater::on_filaments_change(size_t num_filaments, bool remap_settings)
     }
 
     size_t obj_idx = 0;
-    for (ModelObject* mo : wxGetApp().model().objects) {
+    for (ModelObject* mo : objects) {
         size_t vol_idx = 0;
         for (ModelVolume* mv : mo->volumes) {
             std::string used_before;
