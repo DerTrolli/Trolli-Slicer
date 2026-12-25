@@ -4,6 +4,7 @@
 #include "FilamentColorLibrary.hpp"
 #include "PrintConfig.hpp"
 #include "libslic3r.h"
+#include "LocalesUtils.hpp"
 #include "Utils.hpp"
 #include "Model.hpp"
 #include "format.hpp"
@@ -3458,7 +3459,13 @@ std::pair<PresetsConfigSubstitutions, size_t> PresetBundle::load_vendor_configs_
     PresetCollection         *presets = nullptr;
     size_t                   presets_loaded = 0;
 
-    auto parse_subfile = [this, path, vendor_name, presets_loaded, current_vendor_profile, base_bundle](
+    // Trolli Slicer: support interface speeds in percent of the support speed, by name of the process preset. Many profiles came
+    // from PrusaSlicer with such values ("calculated over support material speed", support_material_interface_speed in
+    // https://raw.githubusercontent.com/prusa3d/PrusaSlicer/version_2.9.4/src/libslic3r/PrintConfig.cpp, AGPL-3.0). The percent
+    // is carried along the parents and used at the end, because a child can change the support speed.
+    std::map<std::string, double> interface_percent;
+
+    auto parse_subfile = [this, path, vendor_name, presets_loaded, current_vendor_profile, base_bundle, &interface_percent](
         ConfigSubstitutionContext& substitution_context,
         PresetsConfigSubstitutions& substitutions,
         LoadConfigBundleAttributes& flags,
@@ -3562,6 +3569,19 @@ std::pair<PresetsConfigSubstitutions, size_t> PresetBundle::load_vendor_configs_
             }
             config = *default_config;
             config.apply(config_src);
+            if (presets_collection->type() == Preset::TYPE_PRINT) {
+                double percent = 0.;
+                size_t digits  = 0;
+                if (auto own = key_values.find(TROLLI_JSON_KEY_INTERFACE_PERCENT); own != key_values.end()) {
+                    percent = string_to_double_decimal_point(own->second, &digits);
+                    if (digits == 0)
+                        percent = 0.;
+                } else if (!config_src.has("support_interface_speed"))
+                    if (auto parent = interface_percent.find(inherits); parent != interface_percent.end())
+                        percent = parent->second;
+                if (percent > 0.)
+                    interface_percent[preset_name] = percent;
+            }
             if (instantiation == "false" && "Template" != vendor_name) {
                 config_maps.emplace(preset_name, std::move(config));
                 if ((presets_collection->type() == Preset::TYPE_FILAMENT) && (!filament_id.empty()))
@@ -3576,6 +3596,15 @@ std::pair<PresetsConfigSubstitutions, size_t> PresetBundle::load_vendor_configs_
                     BOOST_LOG_TRIVIAL(error) << "Error in a Config \"" << path << "\": The preset \"" << preset_name
                                              << "\" contains invalid \"renamed_from\" key, which is being ignored.";
                 }
+            }
+            if (auto it = interface_percent.find(preset_name); presets_collection->type() == Preset::TYPE_PRINT && it != interface_percent.end()) {
+                // Never faster than the value without the percent: that one is what everybody has printed with so far.
+                auto       *speed   = config.option<ConfigOptionFloats>("support_interface_speed");
+                const auto *support = config.option<ConfigOptionFloats>("support_speed");
+                if (speed != nullptr && support != nullptr && !support->values.empty())
+                    for (size_t i = 0; i < speed->values.size(); ++i)
+                        if (const double resolved = support->get_at(i) * it->second / 100.; resolved > 0.)
+                            speed->values[i] = std::min(speed->values[i], resolved);
             }
             Preset::normalize(config);
         }

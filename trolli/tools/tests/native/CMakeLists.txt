@@ -12,13 +12,20 @@ add_executable(trolli_gradient_tests
     ${CMAKE_SOURCE_DIR}/tests/libslic3r/test_show_through.cpp
     ${CMAKE_SOURCE_DIR}/tests/libslic3r/test_gradient_field.cpp
     ${CMAKE_SOURCE_DIR}/tests/libslic3r/test_local_z_order_optimizer.cpp
+    ${CMAKE_SOURCE_DIR}/tests/libslic3r/test_vendor_profiles.cpp
     ${CMAKE_SOURCE_DIR}/tests/nanosvg_impl.cpp)
 target_include_directories(trolli_gradient_tests PRIVATE mini_catch)
-if (UNIX AND NOT APPLE)
-    target_link_options(trolli_gradient_tests PRIVATE "-Wl,--no-as-needed")
-endif()
-# same libraries as the Catch2 test programs (tests/CMakeLists.txt)
-target_link_libraries(trolli_gradient_tests PRIVATE
-    libslic3r boost_libs Boost::log TBB::tbb TBB::tbbmalloc OpenSSL::Crypto clipper qhull mcut glu-libtess
-    JPEG::JPEG PNG::PNG ZLIB::ZLIB noise::noise qoi semver libslic3r_cgal ${EXPAT_LIBRARIES} ${OCCT_LIBS} ${FREETYPE_LIBRARIES})
-set_target_properties(trolli_gradient_tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/trolli_tests)
+
+# writes all presets as the program loads them, not part of the tests: cmake --build . --target trolli_preset_dump
+add_executable(trolli_preset_dump EXCLUDE_FROM_ALL preset_dump.cpp ${CMAKE_SOURCE_DIR}/tests/nanosvg_impl.cpp)
+
+foreach (target trolli_gradient_tests trolli_preset_dump)
+    if (UNIX AND NOT APPLE)
+        target_link_options(${target} PRIVATE "-Wl,--no-as-needed")
+    endif()
+    # same libraries as the Catch2 test programs (tests/CMakeLists.txt)
+    target_link_libraries(${target} PRIVATE
+        libslic3r boost_libs Boost::log TBB::tbb TBB::tbbmalloc OpenSSL::Crypto clipper qhull mcut glu-libtess
+        JPEG::JPEG PNG::PNG ZLIB::ZLIB noise::noise qoi semver libslic3r_cgal ${EXPAT_LIBRARIES} ${OCCT_LIBS} ${FREETYPE_LIBRARIES})
+    set_target_properties(${target} PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/trolli_tests)
+endforeach()

@@ -69,6 +69,9 @@
 // Orca extension
 #define ORCA_JSON_KEY_RENAMED_FROM              "renamed_from"
 
+// Trolli Slicer: support interface speed as it stands in the file of a maker, in percent of the support speed
+#define TROLLI_JSON_KEY_INTERFACE_PERCENT       "support_interface_speed_percent"
+
 
 namespace Slic3r {
 
