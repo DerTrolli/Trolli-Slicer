@@ -216,10 +216,10 @@ inline ExPolygons find(const ExPolygons &slices, const ExPolygons &below, const 
     // Rounded like the walls of Arachne: a pointed inset would leave out the tip of a notch.
     const auto inset_by = [](const ExPolygon &island, double mm) { return offset_ex(island, -float(scale_(mm)), ClipperLib::jtRound, scale_(0.01)); };
     // Nearly every layer ends here: nothing reaches far beyond the layer below.
-    const ExPolygons far = diff_ex(slices, offset(below, float(scale_((BESIDE_GROUND + 0.5) * walls.outer_width))));
-    if (far.empty())
+    const ExPolygons beyond = diff_ex(slices, offset(below, float(scale_((BESIDE_GROUND + 0.5) * walls.outer_width))));
+    if (beyond.empty())
         return {};
-    const BoundingBox far_box = get_extents(far);
+    const BoundingBox far_box = get_extents(beyond);
 
     struct Line
     {
