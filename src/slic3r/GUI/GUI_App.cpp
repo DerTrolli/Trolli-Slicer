@@ -8138,6 +8138,9 @@ bool GUI_App::check_url_association(std::wstring url_prefix, std::wstring& reg_b
 void GUI_App::associate_url(std::wstring url_prefix)
 {
 #ifdef WIN32
+    // Trolli Slicer: a copy with its own data_dir folder leaves the links of an installed Snapmaker Orca alone
+    if (boost::filesystem::path(data_dir()).filename() == "data_dir")
+        return;
     boost::filesystem::path binary_path(boost::filesystem::canonical(boost::dll::program_location()));
     // the path to binary needs to be correctly saved in string with respect to localized characters
     wxString wbinary = wxString::FromUTF8(binary_path.string());

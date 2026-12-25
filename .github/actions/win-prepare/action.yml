@@ -1,0 +1,21 @@
+name: Prepare the Windows build
+description: Libraries from the cache, cmake and MSBuild
+inputs:
+  key:
+    description: Start of the names the libraries are cached under
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/cache/restore@v4
+      with: { path: deps/build/OrcaSlicer_dep, key: "${{ inputs.key }}-occt", fail-on-cache-miss: true }
+    - uses: actions/cache/restore@v4
+      with: { path: deps/build/OrcaSlicer_dep, key: "${{ inputs.key }}-opencv", fail-on-cache-miss: true }
+    - uses: actions/cache/restore@v4
+      with: { path: deps/build/OrcaSlicer_dep, key: "${{ inputs.key }}-wx", fail-on-cache-miss: true }
+    - uses: actions/cache/restore@v4
+      with: { path: deps/build/OrcaSlicer_dep, key: "${{ inputs.key }}-boost", fail-on-cache-miss: true }
+    - uses: lukka/get-cmake@latest
+      with:
+        cmakeVersion: "~3.28.0"
+    - uses: microsoft/setup-msbuild@v2

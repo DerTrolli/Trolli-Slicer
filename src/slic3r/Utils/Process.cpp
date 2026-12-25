@@ -39,7 +39,11 @@ static void start_new_slicer_or_gcodeviewer(const NewSlicerInstanceType instance
 	wxString path;
 	wxFileName::SplitPath(wxStandardPaths::Get().GetExecutablePath(), &path, nullptr, nullptr, wxPATH_NATIVE);
 	path += "\\";
-	path += (instance_type == NewSlicerInstanceType::Slicer) ? "snapmaker-orca.exe" : "bambu-gcodeviewer.exe";
+	// Trolli Slicer: the program starts itself again, whatever its file is called
+	if (instance_type == NewSlicerInstanceType::Slicer)
+		path = wxStandardPaths::Get().GetExecutablePath();
+	else
+		path += "bambu-gcodeviewer.exe";
 	std::vector<const wchar_t*> args;
 	args.reserve(4);
 	args.emplace_back(path.wc_str());
