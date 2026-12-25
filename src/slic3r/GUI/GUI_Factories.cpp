@@ -2002,8 +2002,10 @@ void MenuFactory::append_menu_item_simplify(wxMenu* menu)
 
 void MenuFactory::append_menu_item_smooth_mesh(wxMenu* menu)
 {
+    // The menus are built once, so a change of the setting shows after the next start.
+    const bool keep_paint = wxGetApp().app_config->get_bool("keep_paint_on_mesh_change");
     wxMenuItem* menu_item = append_menu_item(
-        menu, wxID_ANY, _L("Subdivision mesh") + _L("(Lost color)"), "", [](wxCommandEvent&) { obj_list()->smooth_mesh(); }, "", menu,
+        menu, wxID_ANY, keep_paint ? _L("Subdivision mesh") : _L("Subdivision mesh") + _L("(Lost color)"), "", [](wxCommandEvent&) { obj_list()->smooth_mesh(); }, "", menu,
         []() { return plater()->can_smooth_mesh(); }, m_parent);
 }
 

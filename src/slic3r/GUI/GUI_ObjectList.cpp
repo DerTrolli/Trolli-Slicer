@@ -15,6 +15,7 @@
 #include "Tab.hpp"
 #include "wxExtensions.hpp"
 #include "libslic3r/Model.hpp"
+#include "libslic3r/PaintTransfer.hpp"
 #include "libslic3r/TriangleMeshDeal.hpp"
 #include "GLCanvas3D.hpp"
 #include "Selection.hpp"
@@ -2875,7 +2876,7 @@ void ObjectList::split()
 
     take_snapshot("Split to parts");
 
-    volume->split(filament_cnt);
+    volume->split(filament_cnt, wxGetApp().app_config->get_bool("keep_paint_on_mesh_change"));
 
     wxBusyCursor wait;
 
@@ -5844,12 +5845,31 @@ void GUI::ObjectList::smooth_mesh()
         ModelVolume                       *volume;
         std::shared_ptr<const TriangleMesh> origin; // identity of the mesh copied into input
         TriangleMesh                       input;
+        // Trolli Slicer: a copy of what is painted, nothing if it is not kept
+        std::shared_ptr<const PaintSource> paint;
+        PaintTransferOptions               paint_options;
+        std::array<uint64_t, 4>            paint_times; // to see whether somebody went on painting
     };
     struct SmoothResult {
         ObjectID                           object_id;
         ModelVolume                       *volume;
         std::shared_ptr<const TriangleMesh> origin;
         std::optional<TriangleMesh>        smoothed;
+        std::optional<PaintSet>            paint;
+        std::array<uint64_t, 4>            paint_times;
+    };
+    auto paint_times = [](const ModelVolume &mv) -> std::array<uint64_t, 4> {
+        return {mv.supported_facets.timestamp(), mv.seam_facets.timestamp(), mv.mmu_segmentation_facets.timestamp(), mv.fuzzy_skin_facets.timestamp()};
+    };
+    const bool keep_paint = wxGetApp().app_config->get_bool("keep_paint_on_mesh_change");
+    auto make_job = [keep_paint, &paint_times](const ModelObject &obj, ModelVolume *mv) {
+        SmoothJob job{obj.id(), mv, mv->mesh_ptr(), mv->mesh()};
+        if (keep_paint && has_paint(*mv)) {
+            job.paint         = std::make_shared<const PaintSource>(*mv);
+            job.paint_options = paint_transfer_options(*mv);
+        }
+        job.paint_times = paint_times(*mv);
+        return job;
     };
 
     const Model &model = plater->model();
@@ -5885,7 +5905,7 @@ void GUI::ObjectList::smooth_mesh()
                 return;
             }
             for (ModelVolume *mv : model_volumes) {
-                inputs->push_back({obj->id(), mv, mv->mesh_ptr(), mv->mesh()});
+                inputs->push_back(make_job(*obj, mv));
             }
         }
     } else {
@@ -5905,7 +5925,7 @@ void GUI::ObjectList::smooth_mesh()
             if (show_warning_dlg(mv->mesh().facets_count() * 4, mv->name, true)) {
                 return;
             }
-            inputs->push_back({obj->id(), mv, mv->mesh_ptr(), mv->mesh()});
+            inputs->push_back(make_job(*obj, mv));
         }
     }
     if (inputs->empty()) {
@@ -5919,11 +5939,16 @@ void GUI::ObjectList::smooth_mesh()
     auto results = std::make_shared<std::vector<SmoothResult>>();
     results->reserve(inputs->size());
 
-    m_smooth_mesh_thread = std::thread([this, plater, inputs, results, show_smooth_mesh_error_dlg]() {
+    m_smooth_mesh_thread = std::thread([this, plater, inputs, results, show_smooth_mesh_error_dlg, paint_times, keep_paint]() {
         for (const SmoothJob &job : *inputs) {
             bool        ok = false;
-            TriangleMesh smoothed = TriangleMeshDeal::smooth_triangle_mesh(job.input, ok);
-            results->push_back({job.object_id, job.volume, job.origin, ok ? std::make_optional(std::move(smoothed)) : std::nullopt});
+            FlatSubdivision flat;
+            TriangleMesh smoothed = TriangleMeshDeal::smooth_triangle_mesh(job.input, ok, job.paint ? &flat : nullptr);
+            // Smoothing moves the points, so the paint goes onto the triangles as they were before that.
+            std::optional<PaintSet> paint;
+            if (ok && job.paint)
+                paint = transfer_paint(*job.paint, flat.its, &flat.parents, job.paint_options);
+            results->push_back({job.object_id, job.volume, job.origin, ok ? std::make_optional(std::move(smoothed)) : std::nullopt, std::move(paint), job.paint_times});
         }
 
         // Back to the UI thread to apply the smoothed meshes and refresh the scene.
@@ -5931,7 +5956,7 @@ void GUI::ObjectList::smooth_mesh()
         // destroyed handler are discarded by wxWidgets, and ~ObjectList() joins this
         // worker before its base destructor drops the queue, so the callback can
         // never dereference a freed ObjectList.
-        this->CallAfter([this, plater, results, show_smooth_mesh_error_dlg]() {
+        this->CallAfter([this, plater, results, show_smooth_mesh_error_dlg, paint_times, keep_paint]() {
             if (m_smooth_mesh_thread.joinable()) {
                 m_smooth_mesh_thread.join();
             }
@@ -5966,6 +5991,10 @@ void GUI::ObjectList::smooth_mesh()
                 if (result.volume->mesh_ptr() != result.origin) {
                     continue;
                 }
+                // The same goes for paint that would be kept but was changed meanwhile.
+                if (keep_paint && paint_times(*result.volume) != result.paint_times) {
+                    continue;
+                }
                 if (result.smoothed) {
                     apply_list.push_back(&result);
                     if (std::find(changed_objs.begin(), changed_objs.end(), cur_obj_idx) == changed_objs.end()) {
@@ -5991,9 +6020,13 @@ void GUI::ObjectList::smooth_mesh()
                     // The four FacetsAnnotation stores (supports, seams, MMU segmentation,
                     // fuzzy skin) are indexed by face number; subdivision replaced every
                     // face with four new ones, so the stale markers would land on wrong
-                    // faces. set_mesh()/set_new_unique_id() do not touch them - drop them
-                    // explicitly (the "(Lost color)" menu note assumes exactly this).
-                    result->volume->reset_extra_facets();
+                    // faces. set_mesh()/set_new_unique_id() do not touch them - put the paint
+                    // carried over to the new faces in their place, or drop them explicitly
+                    // (the "(Lost color)" menu note assumes exactly this).
+                    if (result->paint)
+                        apply_paint(*result->volume, std::move(*result->paint));
+                    else
+                        result->volume->reset_extra_facets();
                 }
                 for (int obj_idx : changed_objs) {
                     model.objects[obj_idx]->invalidate_bounding_box();

@@ -9,10 +9,14 @@
 #include "slic3r/GUI/OpenGLManager.hpp"
 #include "libslic3r/AppConfig.hpp"
 #include "libslic3r/Model.hpp"
+#include "libslic3r/PaintTransfer.hpp"
 #include "libslic3r/QuadricEdgeCollapse.hpp"
 
 #include <GL/glew.h>
 
+#include <wx/utils.h>
+
+#include <optional>
 #include <thread>
 
 namespace Slic3r::GUI {
@@ -535,13 +539,24 @@ void GLGizmoSimplify::apply_simplify() {
 
     auto plater = wxGetApp().plater();
     plater->take_snapshot(GUI::format("Simplify %1%", m_volume->name));
-    plater->clear_before_change_mesh(object_idx);
 
     ModelVolume* mv = get_model_volume(selection, wxGetApp().model());
     assert(mv == m_volume);
 
+    // Trolli Slicer: what is painted on this part is carried over to the new triangles, other parts are not touched
+    const bool                 keep_paint = wxGetApp().app_config->get_bool("keep_paint_on_mesh_change");
+    std::optional<PaintSource> paint;
+    if (!keep_paint)
+        plater->clear_before_change_mesh(object_idx);
+    else if (has_paint(*mv))
+        paint.emplace(*mv);
+
     mv->set_mesh(std::move(*m_state.result));
     m_state.result.reset();
+    if (paint) {
+        wxBusyCursor wait;
+        plater->notify_paint_carried_over(carry_paint_to_simplified(*paint, *mv));
+    }
     mv->calculate_convex_hull();
     mv->invalidate_convex_hull_2d();
     mv->set_new_unique_id();

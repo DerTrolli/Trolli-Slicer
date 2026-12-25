@@ -538,6 +538,8 @@ public:
     void reslice_SLA_until_step(SLAPrintObjectStep step, const ModelObject &object, bool postpone_error_messages = false);
 
     void clear_before_change_mesh(int obj_idx);
+    // Trolli Slicer: tells the user if less than all of the painted area arrived on a new mesh. found: 0 to 1
+    void notify_paint_carried_over(double found);
     void changed_mesh(int obj_idx);
 
     void changed_object(ModelObject &object);

@@ -11,7 +11,7 @@
 #include <utility>
 
 namespace Slic3r {
-TriangleMesh TriangleMeshDeal::smooth_triangle_mesh(const TriangleMesh& mesh, bool& ok)
+TriangleMesh TriangleMeshDeal::smooth_triangle_mesh(const TriangleMesh& mesh, bool& ok, FlatSubdivision* flat)
 {
     if (mesh.its.vertices.empty() || mesh.its.indices.empty())
     {
@@ -24,6 +24,7 @@ TriangleMesh TriangleMeshDeal::smooth_triangle_mesh(const TriangleMesh& mesh, bo
     typedef Eigen::Matrix<int, Eigen::Dynamic, 3, Eigen::DontAlign | Eigen::RowMajor>   RowMatrixX3i;
 
     indexed_triangle_set input = mesh.its;
+    std::vector<int>     input_faces; // their numbers in `mesh`
 
     // Drop duplicate faces first: igl::loop() assumes a manifold mesh, and one repeated
     // face makes every of its edges non-manifold (4 incident faces), which derails the
@@ -34,15 +35,19 @@ TriangleMesh TriangleMeshDeal::smooth_triangle_mesh(const TriangleMesh& mesh, bo
         std::set<std::array<int, 3>>             seen_faces;
         std::vector<stl_triangle_vertex_indices> unique_faces;
         unique_faces.reserve(input.indices.size());
-        for (const auto& face : input.indices) {
+        input_faces.reserve(input.indices.size());
+        for (size_t i = 0; i < input.indices.size(); ++i) {
+            const auto& face = input.indices[i];
             // Fully sort the three vertex indexes: the key then matches a face
             // regardless of rotation AND winding, so both exact repeats and
             // opposite-winding repeats (zero-thickness walls) are caught - either
             // kind makes the edges non-manifold and breaks igl::loop().
             std::array<int, 3> key = {face(0), face(1), face(2)};
             std::sort(key.begin(), key.end());
-            if (seen_faces.insert(key).second)
+            if (seen_faces.insert(key).second) {
                 unique_faces.push_back(face);
+                input_faces.push_back(int(i));
+            }
         }
         input.indices = std::move(unique_faces);
     }
@@ -113,6 +118,30 @@ TriangleMesh TriangleMeshDeal::smooth_triangle_mesh(const TriangleMesh& mesh, bo
     {
         // Same as above: stl_triangle_vertex_indices is a 3x1 column vector.
         its.indices.push_back(F.row(i).transpose());
+    }
+
+    if (flat) {
+        // loop() replaces face i by the faces 4 i to 4 i + 3. With 3, 4 and 5 for the middles of the edges 0-1, 1-2 and
+        // 2-0 they are (0,3,5), (1,4,3), (3,4,5) and (4,2,5).
+        flat->its.indices = its.indices;
+        flat->its.vertices.assign(its.vertices.size(), stl_vertex::Zero());
+        flat->parents.resize(its.indices.size());
+        for (size_t i = 0; i < input.indices.size(); ++i) {
+            const auto&       face = input.indices[i];
+            const stl_vertex& a = input.vertices[face(0)];
+            const stl_vertex& b = input.vertices[face(1)];
+            const stl_vertex& c = input.vertices[face(2)];
+            const auto&       first = its.indices[4 * i];
+            const auto&       last  = its.indices[4 * i + 3];
+            flat->its.vertices[first(0)]                 = a;
+            flat->its.vertices[its.indices[4 * i + 1](0)] = b;
+            flat->its.vertices[last(1)]                  = c;
+            flat->its.vertices[first(1)]                 = 0.5f * (b + a);
+            flat->its.vertices[last(0)]                  = 0.5f * (c + b);
+            flat->its.vertices[first(2)]                 = 0.5f * (a + c);
+            for (size_t k = 0; k < 4; ++k)
+                flat->parents[4 * i + k] = input_faces[i];
+        }
     }
 
     TriangleMesh result_mesh(its);

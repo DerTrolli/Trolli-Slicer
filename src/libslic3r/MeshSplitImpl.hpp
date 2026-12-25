@@ -130,8 +130,9 @@ struct SplitOutputFn {
 };
 
 // Splits a mesh into multiple meshes when possible.
+// Trolli Slicer: `sources` gets the triangles of m for each piece, in the order of the triangles of that piece.
 template<class Its, class OutputIt>
-void its_split(const Its &m, OutputIt out_it)
+void its_split(const Its &m, OutputIt out_it, std::vector<std::vector<int>> *sources = nullptr)
 {
     using namespace meshsplit_detail;
 
@@ -176,6 +177,8 @@ void its_split(const Its &m, OutputIt out_it)
             mesh.indices.emplace_back(new_face);
         }
 
+        if (sources)
+            sources->emplace_back(facets.begin(), facets.end());
         *out_it = std::move(mesh);
         ++out_it;
     }

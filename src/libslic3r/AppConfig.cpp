@@ -472,6 +472,9 @@ void AppConfig::set_defaults()
     if (get("cut_keep_paint").empty()) {
         set_bool("cut_keep_paint", true);
     }
+    if (get("keep_paint_on_mesh_change").empty()) {
+        set_bool("keep_paint_on_mesh_change", true);
+    }
     if (get("linear_defletion", "angle_defletion").empty()) {
         set("linear_defletion", "0.003");
         set("angle_defletion", "0.5");
