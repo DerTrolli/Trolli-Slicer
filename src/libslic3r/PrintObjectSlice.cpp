@@ -4810,15 +4810,19 @@ static std::vector<std::vector<ExPolygons>> areas_of_gradient_lines(const PrintO
                 const int         cols   = int(double(box.size().x()) / cell) + 1, rows = int(double(box.size().y()) / cell) + 1;
                 std::vector<int>  owner(size_t(cols) * size_t(rows), -1); // index of a seed
                 const auto        at     = [&owner, cols](int col, int row) -> int& { return owner[size_t(row) * size_t(cols) + size_t(col)]; };
-                const auto        middle = [&box, cell](int col, int row) {
-                    return Vec2d(double(box.min.x()) + (col + 0.5) * cell, double(box.min.y()) + (row + 0.5) * cell);
-                };
-                const auto closer = [&](int col, int row, int seed) {
+                // No helper for the middle of a cell: MSVC does not find one lambda inside another in a template here.
+                const auto closer = [&at, &seeds, &box, cell](int col, int row, int seed) {
                     int &own = at(col, row);
-                    if (seed >= 0 && seed != own &&
-                        (own < 0 || (seeds[size_t(seed)].point.template cast<double>() - middle(col, row)).squaredNorm() <
-                                        (seeds[size_t(own)].point.template cast<double>() - middle(col, row)).squaredNorm()))
-                        own = seed;
+                    if (seed < 0 || seed == own)
+                        return;
+                    if (own >= 0) {
+                        const Vec2d middle(double(box.min.x()) + (col + 0.5) * cell, double(box.min.y()) + (row + 0.5) * cell);
+                        const Vec2d to_new = seeds[size_t(seed)].point.template cast<double>() - middle;
+                        const Vec2d to_own = seeds[size_t(own)].point.template cast<double>() - middle;
+                        if (to_new.squaredNorm() >= to_own.squaredNorm())
+                            return;
+                    }
+                    own = seed;
                 };
                 for (size_t i = 0; i < seeds.size(); ++i)
                     closer(std::clamp(int(double(seeds[i].point.x() - box.min.x()) / cell), 0, cols - 1),
