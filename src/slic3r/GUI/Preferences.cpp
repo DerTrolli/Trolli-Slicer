@@ -1212,7 +1212,7 @@ wxWindow* PreferencesDialog::create_general_page()
     auto item_language = create_item_language_combobox(_L("Language"), page, _L("Language"), 50, "language", language_infos);
 
     std::vector<wxString> Regions         = {_L("Asia-Pacific"), _L("Chinese Mainland"), _L("Europe"), _L("North America"), _L("Others")};
-    auto                  item_region= create_item_region_combobox(_L("Login Region"), page, _L("Login Region"), Regions);
+    auto                  item_region= create_item_region_combobox(_L("Region"), page, _L("Region"), Regions);
 
     // SM Beta: temporarily open the item_stealth_mode and close the network plugin
 
@@ -1282,7 +1282,7 @@ wxWindow* PreferencesDialog::create_general_page()
     auto item_step_mesh_setting = create_item_checkbox(_L("Show the step mesh parameter setting dialog."), page, _L("If enabled,a parameter settings dialog will appear during STEP file import."), 50, "enable_step_mesh_setting");
     auto item_multi_machine = create_item_checkbox(_L("Multi-device Management (Take effect after restarting Snapmaker Orca)."), page, _L("With this option enabled, you can send a task to multiple devices at the same time and manage multiple devices."), 50, "enable_multi_machine");
     auto item_auto_arrange  = create_item_checkbox(_L("Auto arrange plate after cloning"), page, _L("Auto arrange plate after object cloning"), 50, "auto_arrange");
-    auto item_keep_paint    = create_item_checkbox(_L("Keep painting when a model changes"), page, _L("Colors, supports, seams and fuzzy skin that you painted stay on the model when you replace it with another file, reload it, split it, simplify it or subdivide it. If this is off, they are removed when the triangles change."), 50, "keep_paint_on_mesh_change");
+    auto item_keep_paint    = create_item_checkbox(_L("Keep painting when a model changes"), page, _L("Colors, supports, seams and fuzzy skin that you painted stay on the model when you replace it with another file, reload it, split it, simplify it or subdivide it. If this is off, they are removed when the triangles change. The menu entry \"Subdivision mesh\" shows the change after the next start."), 50, "keep_paint_on_mesh_change");
     auto item_surface_texture = create_item_checkbox(_L("Surface texture (experimental)"), page, _L("Adds a command to the menu of an object that presses a picture into its surface as a relief. Not tested on a printer yet. Takes effect after the next start."), 50, "experimental_surface_texture");
 
     auto item_gcode_gpu_accel = create_item_checkbox(_L("GPU-accelerated G-code preview"), page,
@@ -1355,21 +1355,7 @@ wxWindow* PreferencesDialog::create_general_page()
     auto item_darkmode = create_item_darkmode_checkbox(_L("Enable Dark mode"), page,_L("Enable dark mode"), 50, "dark_color_mode");
 #endif
 
-    std::string enUrl = "https://www.snapmaker.com/privacy-policy";
-    std::string cnUrl = "https://www.snapmaker.cn/privacy-policy";
-    auto app_config   = wxGetApp().app_config;
-    std::string region = app_config->get("language");
-
-    auto title_user_experience = create_item_title(_L("User Experience"), page, _L("User Experience"));
-    auto             item_priv_policy      = create_item_checkbox(_L("Join Customer Experience Improvement Program."), page, _L(""), 50,PRIVACY_POLICY_FLAGS);
-    wxHyperlinkCtrl* hyperlink = nullptr;
-    if (region.empty() || region != "zh_CN")
-        hyperlink = new wxHyperlinkCtrl(page, wxID_ANY, _L("What data would be collected?"), enUrl);
-    else
-        hyperlink = new wxHyperlinkCtrl(page, wxID_ANY, _L("What data would be collected?"), cnUrl);
-
-    hyperlink->SetFont(Label::Head_13);
-    item_priv_policy->Add(hyperlink, 0, wxALIGN_CENTER, 0);
+    // Trolli Slicer: no question about usage data, nothing is sent to Snapmaker.
 
     auto title_develop_mode = create_item_title(_L("Develop mode"), page, _L("Develop mode"));
     auto item_develop_mode  = create_item_checkbox(_L("Develop mode"), page, _L("Develop mode"), 50, "developer_mode");
@@ -1464,8 +1450,6 @@ wxWindow* PreferencesDialog::create_general_page()
     sizer_page->Add(item_skip_ams_blacklist_check, 0, wxTOP, FromDIP(3));
 
 
-    sizer_page->Add(title_user_experience, 0, wxTOP, FromDIP(20));
-    sizer_page->Add(item_priv_policy, 0, wxTOP, FromDIP(3));
 
     page->SetSizer(sizer_page);
     page->Layout();

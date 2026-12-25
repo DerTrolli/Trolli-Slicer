@@ -77,9 +77,11 @@ function SortUI()
 
 	var TypeHtmlArray={};
     var VendorHtmlArray={};
-	var GenericFilamentHtmlArray={};
-	var NonGenericFilamentHtmlArray={};
-	for( let key in m_ProfileItem['filament'] )
+	// Generic filaments first. Every box is added to the page at once: the search for a box of the same name and the ticks below need it there.
+	let IsGeneric=function(key){ return m_ProfileItem['filament'][key]['vendor'].toLowerCase()==='generic'; };
+	let AllKeys=Object.keys(m_ProfileItem['filament']);
+	let SortedKeys=AllKeys.filter(IsGeneric).concat(AllKeys.filter(function(key){ return !IsGeneric(key); }));
+	for( let key of SortedKeys )
 	{
 		let OneFila=m_ProfileItem['filament'][key];
 		
@@ -155,12 +157,7 @@ function SortUI()
 				/* ORCA use label tag to allow checkbox to toggle when user ckicked to text */
 			    let HtmlFila='<label class="MItem"><input type="checkbox" vendor="'+fVendor+'"  filatype="'+fType+'" filalist="'+fWholeName+';'+'"  model="'+fModel+'" name="'+fShortName+'" />'+fShortName+'</label>';
 			
-			    // Separate generic and non-generic filaments
-			    if(fVendor.toLowerCase() === 'generic') {
-				    GenericFilamentHtmlArray[fShortName] = HtmlFila;
-			    } else {
-				    NonGenericFilamentHtmlArray[fShortName] = HtmlFila;
-			    }
+			    $("#ItemBlockArea").append(HtmlFila);
 		    } 
 			else
 			{
@@ -187,14 +184,6 @@ function SortUI()
 		}
 	} 
 	
-	// Append filaments in order: generic first, then non-generic
-	for(let key in GenericFilamentHtmlArray) {
-		$("#ItemBlockArea").append(GenericFilamentHtmlArray[key]);
-	}
-	for(let key in NonGenericFilamentHtmlArray) {
-		$("#ItemBlockArea").append(NonGenericFilamentHtmlArray[key]);
-	}
-
 	//Sort TypeArray
 	let TypeAdvNum=FilamentPriority.length;
 	for( let n=0;n<TypeAdvNum;n++ )

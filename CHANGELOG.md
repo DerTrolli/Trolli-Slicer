@@ -23,7 +23,7 @@ Everything marked "switch" is off by default and not printed yet. With all switc
 
 New, always on
 - **Bridges in one color.** Where a wall with a gradient crosses open air, for example the beam over the front window of the Benchy, it prints in one filament and in one full layer from one side to the other. Before, two colors could meet in the middle of the air, or the wall was printed as two very thin lines, and neither can hold. The line normally has about 1.5 mm or more of solid ground on each side. The color is the one the gradient has most of at that place; it can be seen as one thin stripe, one layer high. Also for curved walls between two posts and for "Extra perimeters on overhangs". The sides of a lying cylinder are no bridges and keep their gradient. Borders between colors painted by hand stay where they are.
-- **The same model gives the same G-code every time.** Before, two slices of the same project could differ (the original has this too). Exceptions: the branches of tree supports can still be a little different each time, and fuzzy skin is random on purpose.
+- **The same model gives the same G-code every time.** Before, two slices of the same project could differ (the original has this too). Exceptions: with a raft, the raft and the supports can still be a little different each time (not new), and fuzzy skin is random on purpose.
 - Slicing is about 10 % faster on the plate with the four Benchies.
 
 New: painting stays
@@ -58,6 +58,8 @@ New switches: walls, tops, supports, tower
 
 Fixed
 - **Opening a U1 project while another printer is selected**, for example the Vyper: if the project had fewer than four filaments, its objects got wrong color mixes. The window switched to the U1, added the missing filaments and moved the numbers of the mixes, but not those in the model. A test project was sliced with 414 instead of 540 color changes. With the U1 selected before, nothing was wrong.
+- **The setup assistant (Help menu) no longer empties the filament list.** No filament you had was ticked there, so with a second printer nearly all of them were gone after Finish, and the filaments of the open project became Generic PLA (the original has this too). The page ticks what you have now.
+- The assistant and the preferences ask for a region, not for a "login region": there is no login. The switch for usage data is gone from the preferences.
 - Prime tower with "No sparse layers" and a raft or gradients: the nozzle printed parts too high and dipped into the tower, up to 0.85 mm. All lines of a tower layer have one height now, the first layer with its brim is always there, and the nozzle goes up to the print before it changes the tool. Such a tower can need a little more plastic.
 - A low tower no longer gets drops of plastic from above: the nozzle stays pulled back until it is down.
 - The nozzle sometimes left an outer wall in gradients and mixes without pulling back: 26 ways up to 23.5 mm in one test, now 4 up to 1.1 mm.
@@ -77,7 +79,7 @@ Tested (nothing of it printed)
 - 125 automatic tests, no failures.
 - All switches off, against 0.4.0: ten gradient projects have the same moves. Seven differ, all because of the points under "New, always on" and "Fixed". Six single-color projects for the Vyper (Benchy, tree support, raft, scarf seam and others) have the same moves.
 - 33 slices, 16 of them with the new switches on, through the checker that compares every move with the plastic printed before it: no dips into the print or the tower. In the tower test 727 travels through plastic became 0. Wall ends in the air on the four Benchies: 21 before, 0 now.
-- Nine projects sliced twice: eight identical, one differs only in its tree supports.
+- Nine projects sliced twice: eight identical, one differs only in its raft and supports.
 
 ## 0.4.0 (solid body inside, off by default)
 

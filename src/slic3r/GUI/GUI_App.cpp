@@ -7850,8 +7850,9 @@ void GUI_App::notify_foreground_change(const bool active)
     }
 }
 
-void GUI_App::user_update_privacy_notify(const bool& res)
+void GUI_App::user_update_privacy_notify(const bool&)
 {
+    const bool res = false; // Trolli Slicer: the answer is always no
     set_privacy_policy(res);
     ::Slic3r::SnapLog::v1::SnapLogClient::instance().set_consent(false); // Trolli Slicer: never sends logs to Snapmaker
 

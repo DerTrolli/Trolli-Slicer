@@ -4102,13 +4102,7 @@ void SSWCP_UserLogin_Instance::process()
 void SSWCP_UserLogin_Instance::sw_GetUserUpdatePrivacy()
 {
     json data;
-    auto isAgree     = wxGetApp().app_config->get("app", PRIVACY_POLICY_FLAGS);
-    bool isUserAgree               = false;
-
-    if (isAgree == "true")
-        isUserAgree = true;
-
-    data[PRIVACY_POLICY_FLAGS] = isUserAgree;
+    data[PRIVACY_POLICY_FLAGS] = false; // Trolli Slicer: the answer is always no, also with an old setting
 
     m_res_data = data;
     send_to_js();
