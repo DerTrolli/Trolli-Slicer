@@ -5356,8 +5356,8 @@ void PrintConfigDef::init_fff_params()
     def->tooltip = L("How thin a line may get where the slope runs out. The model is sliced this far above the bottom of each layer, except "
                      "the first one.");
     def->sidetext = "mm";
-    def->min = 0.01;
-    def->max = 0.2;
+    def->min = 0;
+    def->max = 1; // whole numbers only; Print::validate() has the real limits 0.01 to 0.2
     def->mode = comAdvanced;
     def->set_default_value(new ConfigOptionFloat(0.05));
 
@@ -5386,8 +5386,8 @@ void PrintConfigDef::init_fff_params()
     def->category = L("Strength");
     def->tooltip = L("More plastic in the raised walls presses them into the gaps next to them. In published tests most of the gain came with "
                      "1.05 to 1.10.");
-    def->min = 0.8;
-    def->max = 1.3;
+    def->min = 0;
+    def->max = 2; // whole numbers only; Print::validate() has the real limits 0.8 to 1.3
     def->mode = comAdvanced;
     def->set_default_value(new ConfigOptionFloat(1.));
 
