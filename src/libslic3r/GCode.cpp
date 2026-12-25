@@ -12,6 +12,7 @@
 #include "EdgeGrid.hpp"
 #include "Geometry/ConvexHull.hpp"
 #include "GCode/LocalZLoopPieces.hpp"
+#include "WallBridges.hpp"
 #include "GCode/PrintExtents.hpp"
 #include "GCode/Thumbnails.hpp"
 #include "GCode/WipeTower.hpp"
@@ -4348,9 +4349,11 @@ inline GCode::ObjectByExtruder& object_by_extruder(std::map<unsigned int, std::v
     return objects_by_extruder[object_idx];
 }
 
-static inline void apply_local_z_flow_height_override(ExtrusionPath& path, const double flow_height_override)
+// Trolli Slicer: `whole_layer`: the pass is as high as the layer. A line over open air that is thicker than that ("Thick bridges")
+// stays as it is.
+static inline void apply_local_z_flow_height_override(ExtrusionPath& path, const double flow_height_override, const bool whole_layer)
 {
-    if (flow_height_override <= EPSILON)
+    if (flow_height_override <= EPSILON || (whole_layer && path.role() == erOverhangPerimeter && path.height > flow_height_override + 1e-3))
         return;
     if (path.height > EPSILON) {
         const double ratio = flow_height_override / path.height;
@@ -4416,6 +4419,8 @@ struct GCode::LocalZGradient
 
     bool lower() const { return m_lower; }
     bool has_surface() const { return !m_plan.gradient_regions.empty(); }
+    // A line over open air that is thicker than the layer, in a pass that fills the whole layer: see apply_local_z_flow_height_override().
+    bool keeps_thick_line(double height) const { return !this->has_surface() && height > m_plan.flow_height + 1e-3; }
     // Nothing printed by this pass or below it reaches higher than this: the Z for travels.
     double clearance_z() const { return m_clearance_z; }
 
@@ -4505,7 +4510,7 @@ struct GCode::LocalZGradient
             }
             length += segment;
         }
-        if (nominal_height > EPSILON && length > 0.) {
+        if (nominal_height > EPSILON && length > 0. && !this->keeps_thick_line(nominal_height)) {
             info.max_ratio  = highest / nominal_height;
             info.mean_ratio = weighted / length / nominal_height;
         }
@@ -4620,6 +4625,7 @@ static inline void append_clipped_path(const ExtrusionPath& src_path,
                                        const LocalZMaskBoxes& include_boxes,
                                        const ExPolygons*    exclude_masks,
                                        const double         flow_height_override,
+                                       const bool           whole_layer,
                                        std::vector<ExtrusionPath>& dst)
 {
     // An empty include mask means that nothing is clipped.
@@ -4640,7 +4646,7 @@ static inline void append_clipped_path(const ExtrusionPath& src_path,
         if (!segment.is_valid())
             continue;
         ExtrusionPath clipped(segment, src_path);
-        apply_local_z_flow_height_override(clipped, flow_height_override);
+        apply_local_z_flow_height_override(clipped, flow_height_override, whole_layer);
         dst.emplace_back(std::move(clipped));
     }
 }
@@ -4758,7 +4764,9 @@ static std::unique_ptr<ExtrusionEntityCollection> clip_extrusion_collection_for_
     const ExPolygons*                exclude_masks,
     const double                     flow_height_override,
     const LocalZLoopSeamPlacer*      seam_placer = nullptr,
-    const bool                       ends_inside = true)
+    const bool                       ends_inside = true,
+    const bool                       whole_layer = false,
+    const bool                       bridge      = false)
 {
     if (source.entities.empty())
         return nullptr;
@@ -4778,17 +4786,17 @@ static std::unique_ptr<ExtrusionEntityCollection> clip_extrusion_collection_for_
     for (const ExtrusionEntity* entity : flattened.entities) {
         if (const auto* path = dynamic_cast<const ExtrusionPath*>(entity)) {
             std::vector<ExtrusionPath> clipped_paths;
-            append_clipped_path(*path, include_masks, include_boxes, exclude_masks, flow_height_override, clipped_paths);
+            append_clipped_path(*path, include_masks, include_boxes, exclude_masks, flow_height_override, whole_layer, clipped_paths);
             append_clipped_paths(std::move(clipped_paths), *out);
         } else if (const auto* multipath = dynamic_cast<const ExtrusionMultiPath*>(entity)) {
             std::vector<ExtrusionPath> clipped_paths;
             for (const ExtrusionPath& path : multipath->paths)
-                append_clipped_path(path, include_masks, include_boxes, exclude_masks, flow_height_override, clipped_paths);
+                append_clipped_path(path, include_masks, include_boxes, exclude_masks, flow_height_override, whole_layer, clipped_paths);
             append_clipped_paths(std::move(clipped_paths), *out);
         } else if (const auto* loop = dynamic_cast<const ExtrusionLoop*>(entity)) {
             std::vector<ExtrusionPath> clipped_paths;
             for (const ExtrusionPath& path : loop->paths)
-                append_clipped_path(path, include_masks, include_boxes, exclude_masks, flow_height_override, clipped_paths);
+                append_clipped_path(path, include_masks, include_boxes, exclude_masks, flow_height_override, whole_layer, clipped_paths);
             if (clipped_paths.empty())
                 continue;
             // Trolli Slicer: a loop that no border cuts stays a loop and gets its seam like any other wall. The idea is from
@@ -4796,7 +4804,7 @@ static std::unique_ptr<ExtrusionEntityCollection> clip_extrusion_collection_for_
             if (LocalZLoopPieces::is_complete(loop->length(), clipped_paths)) {
                 ExtrusionLoop complete(*loop);
                 for (ExtrusionPath& path : complete.paths)
-                    apply_local_z_flow_height_override(path, flow_height_override);
+                    apply_local_z_flow_height_override(path, flow_height_override, whole_layer);
                 out->append(std::move(complete));
                 continue;
             }
@@ -4823,7 +4831,7 @@ static std::unique_ptr<ExtrusionEntityCollection> clip_extrusion_collection_for_
 
     if (!cut_walls.empty()) {
         if (ends_inside) {
-            LocalZLoopPieces::end_inside(cut_walls);
+            LocalZLoopPieces::end_inside(cut_walls, bridge ? WallBridges::GRIP : 0., bridge ? WallBridges::MIN_GRIP : 0.);
             LocalZLoopPieces::join_inner_rests(cut_walls);
         }
         ExtrusionEntitiesPtr whole = std::move(out->entities);
@@ -6506,11 +6514,16 @@ LayerResult GCode::process_layer(const Print& print,
                                         : pass_bucket.compensated_masks_by_extruder[pass_extruder_id];
                                     if (pass_masks.empty())
                                         continue;
+                                    const bool pass_whole_layer = pass_bucket.plan->gradient && pass_bucket.plan->gradient_regions.empty() &&
+                                                                  pass_bucket.plan->flow_height > layer.height - EPSILON;
                                     auto clipped_local = clip_extrusion_collection_for_local_z(*extrusions,
                                                                                                &pass_masks,
                                                                                                nullptr,
                                                                                                pass_bucket.plan->flow_height,
-                                                                                               &local_z_loop_seam_placer);
+                                                                                               &local_z_loop_seam_placer,
+                                                                                               true,
+                                                                                               pass_whole_layer,
+                                                                                               pass_bucket.plan->bridge);
                                     if (!clipped_local)
                                         continue;
 
@@ -6519,7 +6532,7 @@ LayerResult GCode::process_layer(const Print& print,
                                     ++local_z_ctx->local_clipped_collections;
                                     if (local_height_stats.count > 0 &&
                                         (std::abs(local_height_stats.min - pass_bucket.plan->flow_height) > 1e-3 ||
-                                         std::abs(local_height_stats.max - pass_bucket.plan->flow_height) > 1e-3)) {
+                                         (!pass_whole_layer && std::abs(local_height_stats.max - pass_bucket.plan->flow_height) > 1e-3))) {
                                         BOOST_LOG_TRIVIAL(warning) << "Local-Z local pass height mismatch"
                                                                    << " print_z=" << print_z
                                                                    << " layer_to_print_idx=" << layer_to_print_idx
@@ -9108,7 +9121,7 @@ void GCode::_extrude(GCodeString &gcode, const ExtrusionPath& path, std::string_
     }
 #endif // ENABLE_GCODE_VIEWER_DATA_CHECKING
 
-    const float path_height = gradient != nullptr ? float(gradient_info.start_flow) : path.height;
+    const float path_height = gradient != nullptr && !gradient->keeps_thick_line(path.height) ? float(gradient_info.start_flow) : path.height;
     if (last_was_wipe_tower || std::abs(m_last_height - path_height) > EPSILON) {
         m_last_height = path_height;
         sprintf(buf, ";%s%g\n", GCodeProcessor::reserved_tag(GCodeProcessor::ETags::Height).c_str(), m_last_height);
@@ -9228,14 +9241,15 @@ void GCode::_extrude(GCodeString &gcode, const ExtrusionPath& path, std::string_
         gradient->subdivide(a, b, gradient_pieces);
         double t = 0.;
         for (const LocalZGradient::Piece& piece : gradient_pieces) {
+            const double height = gradient->keeps_thick_line(path.height) ? path.height : piece.flow_height;
             // the preview draws the line as thick as this tag says
-            if (std::abs(m_last_height - float(piece.flow_height)) > 0.01f) {
-                m_last_height = float(piece.flow_height);
+            if (std::abs(m_last_height - float(height)) > 0.01f) {
+                m_last_height = float(height);
                 char tag[64];
                 sprintf(tag, ";%s%g\n", GCodeProcessor::reserved_tag(GCodeProcessor::ETags::Height).c_str(), m_last_height);
                 gcode += tag;
             }
-            const double piece_dE = path.height > EPSILON ? dE * (piece.t - t) * piece.flow_height / path.height : dE * (piece.t - t);
+            const double piece_dE = path.height > EPSILON ? dE * (piece.t - t) * height / path.height : dE * (piece.t - t);
             const Vec2d  dest     = &piece == &gradient_pieces.back() ? to : Vec2d(from + (to - from) * piece.t);
             const bool   dry      = path.is_force_no_extrusion() || std::abs(piece_dE) <= std::numeric_limits<double>::epsilon();
             if (std::abs(m_writer.get_position().z() - piece.z) < 0.0005)

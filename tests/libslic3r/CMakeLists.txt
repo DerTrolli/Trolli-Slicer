@@ -35,6 +35,7 @@ add_executable(${_TEST_NAME}_tests
 	test_file_uri.cpp
 	test_vendor_profiles.cpp
 	test_local_z_order_optimizer.cpp
+	test_wall_bridges.cpp
 	test_placeholder_parser.cpp
 	test_polygon.cpp
 	test_multipoint_length.cpp
