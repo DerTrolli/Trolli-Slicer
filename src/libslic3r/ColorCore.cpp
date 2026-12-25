@@ -148,6 +148,10 @@ double hiding_depth(const PrintObject &object)
     return depth > 0. ? std::clamp(depth, 0.2, 1.2) : 0.6;
 }
 
+// opening_ex() grows back with mitred corners: from next to nothing it makes a patch that reaches up to three times `delta` out of
+// the area, through the walls. An opening never adds anything.
+ExPolygons opening_inside(const ExPolygons &area, float delta) { return intersection_ex(opening_ex(area, delta), area); }
+
 // The part of `area` that has enough layers of the object above and below it: `layers`, or 0 for as many as `depth` needs.
 // The lines that hang over the layer below have to lie on something at their ends, that strip (`line` wide lines) is left out too.
 ExPolygons deep_enough(const PrintObject &object, size_t layer_id, ExPolygons area, int layers, double depth, float line)
@@ -244,7 +248,7 @@ void carve(PrintObject &object, const std::function<void()> &throw_on_cancel)
             // No line of color fits between the walls and the body: the body takes that place.
             body = diff_ex(inside, opening_ex(diff_ex(inside, body), 0.5f * line));
             // at least two of its own walls side by side, and no crumbs
-            body = opening_ex(body, core_line);
+            body = opening_inside(body, core_line);
             body.erase(std::remove_if(body.begin(), body.end(), [](const ExPolygon &piece) { return piece.area() < sqr(scale_(1.5)); }), body.end());
             if (body.empty())
                 continue;
@@ -274,14 +278,14 @@ static void make_solid(LayerRegion &region, const ExPolygons &solid, float line)
         ExPolygons part;
         if (surface.surface_type == stInternal)
             // not the narrow steps of a slope, those lie on the walls
-            part = opening_ex(intersection_ex(surface.expolygon, solid), 0.25f * line);
+            part = opening_inside(intersection_ex(surface.expolygon, solid), 0.25f * line);
         if (part.empty()) {
             out.emplace_back(std::move(surface));
             continue;
         }
         // the lines need something to hold on to
         part = intersection_ex(offset_ex(part, line), surface.expolygon);
-        surfaces_append(out, opening_ex(diff_ex(surface.expolygon, part), 0.25f * line), surface);
+        surfaces_append(out, opening_inside(diff_ex(surface.expolygon, part), 0.25f * line), surface);
         Surface closed      = surface;
         closed.surface_type = stInternalSolid;
         surfaces_append(out, std::move(part), closed);
@@ -293,7 +297,6 @@ void close(PrintObject &object, const std::function<void()> &throw_on_cancel)
 {
     if (!any_core(object))
         return;
-    const double depth = hiding_depth(object);
 
     std::vector<ExPolygons> bodies(object.layer_count());
     tbb::parallel_for(tbb::blocked_range<size_t>(0, bodies.size()), [&object, &bodies](const tbb::blocked_range<size_t> &range) {
@@ -306,7 +309,7 @@ void close(PrintObject &object, const std::function<void()> &throw_on_cancel)
         }
     });
 
-    tbb::parallel_for(tbb::blocked_range<size_t>(0, bodies.size()), [&object, &bodies, &throw_on_cancel, depth](const tbb::blocked_range<size_t> &range) {
+    tbb::parallel_for(tbb::blocked_range<size_t>(0, bodies.size()), [&object, &bodies, &throw_on_cancel](const tbb::blocked_range<size_t> &range) {
         for (size_t layer_id = range.begin(); layer_id < range.end(); ++layer_id) {
             throw_on_cancel();
             Layer &layer = *object.get_layer(int(layer_id));
@@ -316,16 +319,17 @@ void close(PrintObject &object, const std::function<void()> &throw_on_cancel)
                 if ((!body && !config.color_core.value) || region->fill_surfaces.empty())
                     continue;
                 const ExPolygons fill = to_expolygons(region->fill_surfaces.surfaces);
-                ExPolygons       deep = fill;
-                if (body)
+                // Around a body everything is solid. Where no body fits in (narrow strips, the end of a modifier), sparse infill would be
+                // seen through the walls.
+                ExPolygons       deep;
+                if (body) {
+                    deep = fill;
                     for (int k = 1; k <= config.color_core_shell_layers.value && !deep.empty(); ++k) {
                         deep = layer_id + k < bodies.size() ? intersection_ex(deep, bodies[layer_id + k]) : ExPolygons();
                         deep = int(layer_id) >= k ? intersection_ex(deep, bodies[layer_id - k]) : ExPolygons();
                     }
-                else
-                    deep = deep_enough(object, layer_id, std::move(deep), std::max(0, config.color_core_layers.value), depth,
-                                       float(region->flow(frPerimeter).scaled_width()));
-                make_solid(*region, diff_ex(fill, deep), float(region->flow(frSolidInfill).scaled_spacing()));
+                }
+                make_solid(*region, deep.empty() ? fill : diff_ex(fill, deep), float(region->flow(frSolidInfill).scaled_spacing()));
             }
         }
     });
