@@ -25,7 +25,7 @@ using PaintSet = std::array<TriangleSelector::TriangleSplittingData, 4>;
 struct PaintTransferOptions
 {
     // Lengths in the units of the vertices given.
-    double                min_edge     = 0.025; // edges of the paint are followed down to triangles of this size; the brush stops at 0.05
+    double                min_edge     = 0.025; // edges of the paint are followed down to triangles of this size, twice that in very detailed triangles; the brush stops at 0.05
     double                max_distance = 0.3;   // only without parents: how far the new surface may be from the old one
     double                max_angle    = 45.;   // degrees, only without parents: keeps the two sides of a thin wall apart
     bool                  fill_gaps    = false; // only without parents: the new surface is all old surface, so nothing of it is left open

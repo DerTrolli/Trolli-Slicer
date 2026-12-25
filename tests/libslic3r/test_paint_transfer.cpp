@@ -506,6 +506,32 @@ TEST_CASE("Paint transfer: 1.5 million triangles", "[PaintTransfer]")
     CHECK(same_areas("other mesh", areas(sphere, data), areas(other, on_other), 0.01));
 }
 
+// a sign: two triangles on each side with everything painted on them, so all the work is in a few triangles
+TEST_CASE("Paint transfer: cut through large triangles", "[PaintTransfer]")
+{
+    const TriangleMesh plate = make_cube(120., 120., 5.);
+    std::vector<Band>  stripes;
+    for (double at = 4.; at < 400.; at += 4.)
+        stripes.push_back({at, int(stripes.size() % 3) + 2});
+    stripes.push_back({1e9, 0});
+    const Data        data  = paint_bands(plate, Vec3d(0.6, 0.8, 0.), stripes);
+    const Transform3d trafo = plane(Vec3d(1., 0.3, 0.).normalized(), Vec3d(60., 60., 2.5));
+    const PaintSource source(moved(plate.its, trafo), only_colors(data));
+    const Halves      parts = cut(source.mesh());
+
+    const auto start = std::chrono::steady_clock::now();
+    const Data upper = transfer_paint(source, parts.upper.its, &parts.upper_sources)[COLORS];
+    const Data lower = transfer_paint(source, parts.lower.its, &parts.lower_sources)[COLORS];
+    std::printf("      %zu bits, %zu after the cut, %.2f s\n", data.bitstream.size(), upper.bitstream.size() + lower.bitstream.size(),
+                std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count());
+    CHECK(double(upper.bitstream.size() + lower.bitstream.size()) < 1.6 * double(data.bitstream.size()));
+    CHECK(same_areas("plate", areas(plate, data), sum(areas(parts.upper, upper), areas(parts.lower, lower)), 0.002));
+    CHECK(same_areas("upper half", areas_above(plate, data, trafo), areas(parts.upper, upper), 0.002));
+    CHECK(reads_back(parts.upper, upper));
+    tbb::global_control control(tbb::global_control::max_allowed_parallelism, 1);
+    CHECK(upper == transfer_paint(source, parts.upper.its, &parts.upper_sources)[COLORS]);
+}
+
 TEST_CASE("Paint transfer: damaged data does not crash", "[PaintTransfer]")
 {
     const TriangleMesh cube = make_cube(20., 20., 20.);

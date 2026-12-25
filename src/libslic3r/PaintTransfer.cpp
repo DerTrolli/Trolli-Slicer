@@ -5,7 +5,9 @@
 #include <cassert>
 #include <cmath>
 #include <limits>
+#include <optional>
 
+#include <boost/container/small_vector.hpp>
 #include <tbb/blocked_range.h>
 #include <tbb/parallel_for.h>
 
@@ -96,7 +98,7 @@ struct Leaf2
     bool  same_surface; // it lies in the new triangle, not above or below it
 };
 
-using StateAreas = std::vector<std::pair<int, double>>;
+using StateAreas = boost::container::small_vector<std::pair<int, double>, 8>;
 
 void add_area(StateAreas &areas, int state, double area)
 {
@@ -162,91 +164,170 @@ double distance_outside(const Leaf2 &leaf, const Vec2d &point)
     return out;
 }
 
-// Writes the tree of one new triangle.
-struct TreeWriter
+// true if the leaf lies outside of one side of a counter-clockwise triangle
+bool beside(const Vec2d (&t)[3], const Leaf2 &leaf)
 {
-    double             min_edge;
-    double             gap; // places without an old surface are filled from next to them up to this size, larger ones stay unpainted
-    int                max_nodes;
-    std::vector<bool> &bits;
-    int                nodes = 0;
-    bool               too_many = false;
-    double             painted_area = 0.;
-    bool               any_state = false; // something else than "not painted" was written
+    for (int e = 0; e < 3; ++e) {
+        const Vec2d d = t[(e + 1) % 3] - t[e];
+        if (cross2(d, leaf.p[0] - t[e]) <= 0 && cross2(d, leaf.p[1] - t[e]) <= 0 && cross2(d, leaf.p[2] - t[e]) <= 0)
+            return true;
+    }
+    return false;
+}
+
+// Writes the tree of one new triangle. Where many old leaves meet, the children are written by several threads. That depends
+// on the number of leaves only, so the result is the same for any number of threads.
+class TreeWriter
+{
+public:
+    // gap: places without an old surface are filled from next to them up to this size, larger ones stay unpainted
+    TreeWriter(double min_edge, double gap, int max_nodes, std::atomic<int> &all_nodes, std::vector<bool> &bits)
+        : m_min_edge(min_edge), m_gap(gap), m_max_nodes(max_nodes), m_all_nodes(all_nodes), m_bits(bits)
+    {}
+
+    double                          painted_area = 0.;
+    bool                            any_state    = false; // something else than "not painted" was written
     std::array<bool, MAX_STATE + 1> used{};
 
-    void leaf(int state, double area)
+    // Returns the state if the whole triangle has only one, or SPLIT. If all_nodes is more than max_nodes afterwards, the tree
+    // is not complete.
+    int write(const Vec2d (&t)[3], std::vector<const Leaf2 *> &&candidates)
     {
-        write_leaf(bits, state);
+        m_leaves = std::move(candidates);
+        const int state = this->run(t, 0, m_leaves.size());
+        m_all_nodes += m_nodes;
+        m_nodes  = 0;
+        m_leaves = {};
+        return state;
+    }
+
+private:
+    static constexpr int    SPLIT  = -1;
+    static constexpr size_t SHARED = 4096; // with more leaves than this the children are written by several threads
+
+    int leaf(int state, double area)
+    {
+        write_leaf(m_bits, state);
         used[state] = true;
         if (state != 0) {
             painted_area += area;
             any_state = true;
         }
+        return state;
     }
 
-    void run(const Vec2d (&t)[3], const std::vector<const Leaf2 *> &candidates)
+    // The candidates are m_leaves[first] to m_leaves[last - 1]. Returns the same as write().
+    int run(const Vec2d (&t)[3], const size_t first, const size_t last)
     {
-        if (too_many || ++nodes > max_nodes) {
-            too_many = true;
-            return;
+        if (++m_nodes == 1024) {
+            m_all_nodes += m_nodes;
+            m_nodes = 0;
         }
+        if (m_all_nodes.load(std::memory_order_relaxed) > m_max_nodes)
+            return SPLIT;
         const Vec2d  lo = t[0].cwiseMin(t[1]).cwiseMin(t[2]), hi = t[0].cwiseMax(t[1]).cwiseMax(t[2]);
         const double sides[3] = {(t[2] - t[1]).norm(), (t[0] - t[2]).norm(), (t[1] - t[0]).norm()}; // side i lies opposite of corner i
         const double area     = 0.5 * cross2(t[1] - t[0], t[2] - t[0]);
 
-        std::vector<const Leaf2 *> touching;
-        StateAreas                 areas;
-        double                     sum = 0;
-        for (const Leaf2 *leaf : candidates) {
-            if ((leaf->lo.array() > hi.array()).any() || (leaf->hi.array() < lo.array()).any())
-                continue;
-            if (const double a = common_area(t, *leaf); a > 0) {
-                touching.push_back(leaf);
-                sum += a;
-                add_area(areas, leaf->state, a);
-            }
-        }
-        if (std::max({sides[0], sides[1], sides[2]}) > gap && area - sum > SLIVER * (sides[0] + sides[1] + sides[2]) + 1e-3 * area)
-            add_area(areas, 0, area - sum);
-
-        if (areas.empty()) {
-            // too thin to measure, or a gap: what is painted next to its centre
-            const Vec2d  centre = (t[0] + t[1] + t[2]) / 3.;
-            const Leaf2 *best   = nullptr;
-            double       best_distance = gap;
-            for (const Leaf2 *leaf : candidates)
-                if (const double d = distance_outside(*leaf, centre); d < best_distance) {
-                    best_distance = d;
-                    best          = leaf;
-                }
-            this->leaf(best ? best->state : 0, area);
-            return;
-        }
-        if (areas.size() == 1) {
-            this->leaf(areas.front().first, area);
-            return;
-        }
-
         // same rule as TriangleSelector::split_triangle()
         int num_split = 0, split = -1, keep = -1;
         for (int i = 0; i < 3; ++i)
-            if (sides[i] > min_edge) {
+            if (sides[i] > m_min_edge) {
                 if (num_split++ == 0)
                     split = i;
             } else
                 keep = i;
-        if (num_split == 0) {
-            this->leaf(std::max_element(areas.begin(), areas.end(), [](auto &x, auto &y) { return x.second < y.second; })->first, area);
-            return;
+
+        // The leaves in this triangle go behind the others, for the children. Once two states are found it has to be split
+        // anyway, so the rest is not measured any more.
+        StateAreas areas;
+        double     sum = 0;
+        for (size_t i = first; i < last; ++i) {
+            const Leaf2 *leaf = m_leaves[i];
+            if (leaf->lo.x() > hi.x() || leaf->lo.y() > hi.y() || leaf->hi.x() < lo.x() || leaf->hi.y() < lo.y() || beside(t, *leaf))
+                continue;
+            if (num_split == 0 || areas.size() < 2) {
+                const double a = common_area(t, *leaf);
+                if (a <= 0)
+                    continue;
+                sum += a;
+                add_area(areas, leaf->state, a);
+            }
+            m_leaves.push_back(leaf);
         }
-        const int special = num_split == 1 ? split : num_split == 2 ? keep : 0;
-        write_nibble(bits, num_split | (special << 2));
-        Vec2d     children[4][3];
-        const int count = split_children(t, num_split, special, children);
-        for (int i = count - 1; i >= 0; --i) // stored in reverse order
-            this->run(children[i], touching);
+        const size_t end = m_leaves.size();
+        if ((num_split == 0 || areas.size() < 2) && std::max({sides[0], sides[1], sides[2]}) > m_gap &&
+            area - sum > SLIVER * (sides[0] + sides[1] + sides[2]) + 1e-3 * area)
+            add_area(areas, 0, area - sum);
+
+        int state = SPLIT;
+        if (areas.empty()) {
+            // too thin to measure, or a gap: what is painted next to its centre
+            const Vec2d  centre = (t[0] + t[1] + t[2]) / 3.;
+            const Leaf2 *best   = nullptr;
+            double       best_distance = m_gap;
+            for (size_t i = first; i < last; ++i)
+                if (const double d = distance_outside(*m_leaves[i], centre); d < best_distance) {
+                    best_distance = d;
+                    best          = m_leaves[i];
+                }
+            state = this->leaf(best ? best->state : 0, area);
+        } else if (areas.size() == 1)
+            state = this->leaf(areas.front().first, area);
+        else if (num_split == 0)
+            state = this->leaf(std::max_element(areas.begin(), areas.end(), [](auto &x, auto &y) { return x.second < y.second; })->first, area);
+        else {
+            const size_t first_bit = m_bits.size();
+            const int    special   = num_split == 1 ? split : num_split == 2 ? keep : 0;
+            write_nibble(m_bits, num_split | (special << 2));
+            Vec2d     children[4][3];
+            int       states[4];
+            const int count = split_children(t, num_split, special, children);
+            if (end - last > SHARED)
+                this->run_shared(children, count, last, states);
+            else
+                for (int i = count - 1; i >= 0; --i) // stored in reverse order
+                    states[i] = this->run(children[i], last, end);
+            if (states[0] != SPLIT && std::all_of(states + 1, states + count, [&states](int other) { return other == states[0]; })) {
+                // the other states were too small to be kept
+                m_bits.resize(first_bit);
+                write_leaf(m_bits, state = states[0]);
+            }
+        }
+        m_leaves.resize(last);
+        return state;
     }
+
+    // Every child gets its own writer, they are joined in the order they are stored in.
+    void run_shared(const Vec2d (&children)[4][3], int count, size_t first, int (&states)[4])
+    {
+        struct Child
+        {
+            std::vector<bool>         bits;
+            std::optional<TreeWriter> writer;
+        };
+        std::array<Child, 4> parts;
+        tbb::parallel_for(0, count, [&](int i) {
+            TreeWriter &writer = parts[i].writer.emplace(m_min_edge, m_gap, m_max_nodes, m_all_nodes, parts[i].bits);
+            states[i] = writer.write(children[i], std::vector<const Leaf2 *>(m_leaves.begin() + first, m_leaves.end()));
+        });
+        for (int i = count - 1; i >= 0; --i) {
+            const TreeWriter &writer = *parts[i].writer;
+            m_bits.insert(m_bits.end(), parts[i].bits.begin(), parts[i].bits.end());
+            painted_area += writer.painted_area;
+            any_state |= writer.any_state;
+            for (size_t k = 0; k < used.size(); ++k)
+                used[k] |= writer.used[k];
+        }
+    }
+
+    const double               m_min_edge;
+    const double               m_gap;
+    const int                  m_max_nodes;
+    std::atomic<int>          &m_all_nodes; // of all writers of this triangle, counted in steps
+    int                        m_nodes = 0; // not in there yet
+    std::vector<bool>         &m_bits;
+    std::vector<const Leaf2 *> m_leaves;    // a stack: behind the candidates of a triangle those of its child
 };
 
 using FaceTree = AABBTreeIndirect::Tree3f;
@@ -480,17 +561,24 @@ size_t KindTransfer::transfer_face(int face, double min_edge, Chunk &chunk, Scra
         if (l.same_surface || !only_same)
             s.candidates.push_back(&l);
 
+    // Very detailed triangles, as painted letters on a sign: the size the brush leaves is enough, for half the time and data.
+    constexpr size_t MANY_LEAVES = 100000;
+    if (s.candidates.size() > MANY_LEAVES)
+        min_edge *= 2.;
+
     const double gap   = m_parents || m_options.fill_gaps ? std::numeric_limits<double>::max() : m_options.max_distance;
     size_t       nodes = 0;
     for (;; min_edge *= 2.) {
         s.bits.clear();
-        TreeWriter writer{min_edge, gap, m_options.max_nodes_per_face, s.bits};
-        writer.run(corners, s.candidates);
-        nodes += writer.nodes;
-        if (writer.too_many) {
+        std::atomic<int> all_nodes{0};
+        TreeWriter       writer(min_edge, gap, m_options.max_nodes_per_face, all_nodes, s.bits);
+        writer.write(corners, std::vector<const Leaf2 *>(s.candidates));
+        if (all_nodes > m_options.max_nodes_per_face) {
+            nodes += m_options.max_nodes_per_face; // how far each thread got does not count
             chunk.truncated = true;
             continue;
         }
+        nodes += all_nodes;
         // an unpainted triangle has no entry
         if (writer.any_state) {
             chunk.faces.emplace_back(face, int(chunk.bits.size()));
@@ -506,7 +594,7 @@ size_t KindTransfer::transfer_face(int face, double min_edge, Chunk &chunk, Scra
 bool KindTransfer::run(double min_edge, TriangleSelector::TriangleSplittingData &out, double &painted_area, bool &truncated) const
 {
     // Fixed pieces of work, joined in their order: the result does not depend on the number of threads.
-    constexpr size_t FACES     = 4096;
+    constexpr size_t FACES     = 256;
     constexpr size_t MAX_NODES = 40000000;
     constexpr size_t MAX_BITS  = 1500000000; // the first bit of a triangle is stored as int
 
