@@ -3464,8 +3464,10 @@ std::pair<PresetsConfigSubstitutions, size_t> PresetBundle::load_vendor_configs_
     // https://raw.githubusercontent.com/prusa3d/PrusaSlicer/version_2.9.4/src/libslic3r/PrintConfig.cpp, AGPL-3.0). The percent
     // is carried along the parents and used at the end, because a child can change the support speed.
     std::map<std::string, double> interface_percent;
+    // Trolli Slicer: printers that were left out because a file they include is missing
+    std::set<std::string> left_out;
 
-    auto parse_subfile = [this, path, vendor_name, presets_loaded, current_vendor_profile, base_bundle, &interface_percent](
+    auto parse_subfile = [this, path, vendor_name, presets_loaded, current_vendor_profile, base_bundle, &interface_percent, &left_out](
         ConfigSubstitutionContext& substitution_context,
         PresetsConfigSubstitutions& substitutions,
         LoadConfigBundleAttributes& flags,
@@ -3556,6 +3558,10 @@ std::pair<PresetsConfigSubstitutions, size_t> PresetBundle::load_vendor_configs_
                 else {
                     ++m_errors;
                     BOOST_LOG_TRIVIAL(error) << __FUNCTION__ << ": can not find inherits " << inherits << " for " << preset_name;
+                    if (presets_collection->type() == Preset::TYPE_PRINTER && left_out.count(inherits) != 0) {
+                        left_out.insert(preset_name);
+                        return reason;
+                    }
                     // throw ConfigurationError(format("can not find inherits %1% for %2%", inherits, preset_name));
                     reason = "Can not find inherits: " + inherits;
                     return reason;
@@ -3568,17 +3574,52 @@ std::pair<PresetsConfigSubstitutions, size_t> PresetBundle::load_vendor_configs_
                     default_config = &presets_collection->default_preset().config;
             }
             config = *default_config;
+            // Trolli Slicer: "include" puts what other presets state over the parent, in the order listed; the own keys go on top.
+            // Ported from OrcaSlicer 2.5.4 (AGPL-3.0), PresetBundle::resolve_vendor_preset() in
+            // https://raw.githubusercontent.com/OrcaSlicer/OrcaSlicer/v2.5.4/src/libslic3r/PresetBundle.cpp
+            // Different here: a printer with a missing include is left out, it would run with a start G-code of another printer.
+            std::vector<std::string> includes;
+            if (auto it = key_values.find(BBL_JSON_KEY_INCLUDES); it != key_values.end()) {
+                json names = json::parse(it->second); // an array of names, or one bare name
+                if (!names.is_array())
+                    names = json::array({std::move(names)});
+                for (const auto &name : names)
+                    includes.emplace_back(name.is_string() ? name.get<std::string>() : name.dump());
+            }
+            double percent = 0.; // see interface_percent
+            if (auto parent = interface_percent.find(inherits); parent != interface_percent.end())
+                percent = parent->second;
+            for (const std::string &name : includes) {
+                const DynamicPrintConfig *found = nullptr;
+                if (auto it = config_maps.find(name); it != config_maps.end())
+                    found = &it->second;
+                else if (base_bundle != nullptr && presets_collection->type() == Preset::TYPE_FILAMENT)
+                    if (auto base_it = base_bundle->m_config_maps.find(name); base_it != base_bundle->m_config_maps.end())
+                        found = &base_it->second;
+                if (found == nullptr) {
+                    ++m_errors;
+                    BOOST_LOG_TRIVIAL(error) << __FUNCTION__ << ": can not find include " << name << " for " << preset_name;
+                    if (presets_collection->type() != Preset::TYPE_PRINTER)
+                        continue;
+                    left_out.insert(preset_name);
+                    return reason;
+                }
+                const t_config_option_keys stated = found->diff(presets_collection->default_preset_for(*found).config);
+                config.apply_only(*found, stated);
+                if (auto it = interface_percent.find(name); it != interface_percent.end())
+                    percent = it->second;
+                else if (std::find(stated.begin(), stated.end(), "support_interface_speed") != stated.end())
+                    percent = 0.;
+            }
             config.apply(config_src);
             if (presets_collection->type() == Preset::TYPE_PRINT) {
-                double percent = 0.;
                 size_t digits  = 0;
                 if (auto own = key_values.find(TROLLI_JSON_KEY_INTERFACE_PERCENT); own != key_values.end()) {
                     percent = string_to_double_decimal_point(own->second, &digits);
                     if (digits == 0)
                         percent = 0.;
-                } else if (!config_src.has("support_interface_speed"))
-                    if (auto parent = interface_percent.find(inherits); parent != interface_percent.end())
-                        percent = parent->second;
+                } else if (config_src.has("support_interface_speed"))
+                    percent = 0.;
                 if (percent > 0.)
                     interface_percent[preset_name] = percent;
             }

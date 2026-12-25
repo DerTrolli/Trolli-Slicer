@@ -1,4 +1,4 @@
-// Trolli Slicer: loading the presets of a maker (support interface speed in percent).
+// Trolli Slicer: loading the presets of a maker (support interface speed in percent, include).
 #include <catch2/catch_test_macros.hpp>
 
 #include <string>
@@ -60,6 +60,12 @@ struct Maker
         const Preset *preset = bundle.prints.find_preset(name, false);
         return preset == nullptr ? -1. : preset->config.option<ConfigOptionFloats>("support_interface_speed")->values.front();
     }
+
+    std::string gcode(const std::string &name, const std::string &key)
+    {
+        const Preset *preset = bundle.printers.find_preset(name, false);
+        return preset == nullptr ? "no such printer" : preset->config.opt_string(key);
+    }
 };
 
 } // namespace
@@ -91,4 +97,60 @@ TEST_CASE("Support interface speed in percent of the support speed", "[VendorPro
     CHECK(maker.interface_speed("no percent") == 80.);
     CHECK(maker.interface_speed("not a number") == 80.);
     CHECK_FALSE(maker.bundle.has_errors());
+}
+
+TEST_CASE("Presets that include others", "[VendorProfiles]")
+{
+    const std::string model = R"("printer_model":"Model","printer_variant":"0.4")";
+    Maker maker;
+    maker.machines = {
+        {"root", R"("machine_start_gcode":"start root","machine_end_gcode":"end root","layer_change_gcode":"layer root")", false},
+        {"start", R"("machine_start_gcode":"start template")", false},
+        {"start and end", R"("machine_start_gcode":"start second","machine_end_gcode":"end second")", false},
+        {"one", R"("inherits":"root","include":["start"],)" + model, true},
+        {"bare name", R"("inherits":"root","include":"start",)" + model, true},
+        {"two", R"("inherits":"root","include":["start and end","start"],)" + model, true},
+        {"own on top", R"("inherits":"root","include":["start and end"],"machine_start_gcode":"start own",)" + model, true},
+        {"child", R"("inherits":"one","machine_end_gcode":"end child")", true},
+        {"none", R"("inherits":"root",)" + model, true},
+    };
+    maker.processes = {
+        {"process root", R"("support_speed":"100","support_interface_speed":"80")", false},
+        {"percent", R"("support_interface_speed":"50%")", false},
+        {"included percent", R"("inherits":"process root","include":["percent"])", true},
+        {"missing", R"("inherits":"process root","include":["nowhere"])", true},
+    };
+    maker.load();
+    CHECK(maker.gcode("one", "machine_start_gcode") == "start template");
+    CHECK(maker.gcode("one", "machine_end_gcode") == "end root");
+    CHECK(maker.gcode("one", "layer_change_gcode") == "layer root");
+    CHECK(maker.gcode("bare name", "machine_start_gcode") == "start template");
+    CHECK(maker.gcode("two", "machine_start_gcode") == "start template");
+    CHECK(maker.gcode("two", "machine_end_gcode") == "end second");
+    CHECK(maker.gcode("own on top", "machine_start_gcode") == "start own");
+    CHECK(maker.gcode("own on top", "machine_end_gcode") == "end second");
+    CHECK(maker.gcode("child", "machine_start_gcode") == "start template");
+    CHECK(maker.gcode("child", "machine_end_gcode") == "end child");
+    CHECK(maker.gcode("none", "machine_start_gcode") == "start root");
+    CHECK(maker.interface_speed("included percent") == 50.);
+    // process and filament presets still load without the missing file, but it is reported
+    CHECK(maker.interface_speed("missing") == 80.);
+    CHECK(maker.bundle.has_errors());
+}
+
+TEST_CASE("A printer whose include is missing is left out", "[VendorProfiles]")
+{
+    const std::string model = R"("printer_model":"Model","printer_variant":"0.4")";
+    Maker maker;
+    maker.machines = {
+        {"root", R"("machine_start_gcode":"start root")", false},
+        {"broken", R"("inherits":"root","include":["nowhere"],)" + model, true},
+        {"child of broken", R"("inherits":"broken","machine_end_gcode":"end")", true},
+        {"good", R"("inherits":"root",)" + model, true},
+    };
+    maker.load(); // must not stop the other printers of this maker
+    CHECK(maker.gcode("broken", "machine_start_gcode") == "no such printer");
+    CHECK(maker.gcode("child of broken", "machine_start_gcode") == "no such printer");
+    CHECK(maker.gcode("good", "machine_start_gcode") == "start root");
+    CHECK(maker.bundle.has_errors());
 }
