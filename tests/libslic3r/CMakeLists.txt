@@ -6,6 +6,7 @@ add_executable(${_TEST_NAME}_tests
 	test_assembly_transform.cpp
 	test_aabbindirect.cpp
 	test_aabb_first_hit.cpp
+	test_local_z_infill_filament.cpp
 	test_clipper_offset.cpp
 	test_clipper_utils.cpp
 	test_config.cpp
@@ -29,7 +30,6 @@ add_executable(${_TEST_NAME}_tests
 	test_gradient_field.cpp
 	test_file_uri.cpp
 	test_local_z_order_optimizer.cpp
-	test_local_z_infill_filament.cpp
 	test_placeholder_parser.cpp
 	test_polygon.cpp
 	test_multipoint_length.cpp
