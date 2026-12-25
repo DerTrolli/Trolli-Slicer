@@ -102,7 +102,7 @@ The original can already mix filaments and print a simple gradient. That part co
 
 ### Robustness
 
-- **Fixed in 0.5.0: the same project gives the same G-code every time.** Before, two slices could differ, in the original too.
+- **Fixed in 0.5.0: the same project gives the same G-code every time.** Before, two slices could differ, in the original too. Only tree supports and fuzzy skin can still come out slightly different.
 - **Fixed: a raft under an object in a mixed colour** crashed the slicer.
 - **Fixed: cancelling a single object** at the printer also stops the walls of its gradients.
 - **Fixed: opening a file while the slicer is open** hands it to the open window instead of crashing.

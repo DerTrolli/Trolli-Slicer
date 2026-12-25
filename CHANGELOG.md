@@ -23,7 +23,7 @@ Everything marked "switch" is off by default and not printed yet. With all switc
 
 New, always on
 - **Bridges in one color.** Where a wall with a gradient crosses open air, for example the beam over the front window of the Benchy, it prints in one filament and in one full layer from one side to the other. Before, two colors could meet in the middle of the air, or the wall was printed as two very thin lines, and neither can hold. The line normally has about 1.5 mm or more of solid ground on each side. The color is the one the gradient has most of at that place; it can be seen as one thin stripe, one layer high. Also for curved walls between two posts and for "Extra perimeters on overhangs". The sides of a lying cylinder are no bridges and keep their gradient. Borders between colors painted by hand stay where they are.
-- **The same model gives the same G-code every time.** Before, two slices of the same project could differ (the original has this too).
+- **The same model gives the same G-code every time.** Before, two slices of the same project could differ (the original has this too). Exceptions: the branches of tree supports can still be a little different each time, and fuzzy skin is random on purpose.
 - Slicing is about 10 % faster on the plate with the four Benchies.
 
 New: painting stays
@@ -72,6 +72,12 @@ Other printers (nothing changes for the U1, nothing tried on a real printer)
 - New color mixes are locked where filament is changed by hand and in copy and mirror mode.
 - Flashforge AD5M and AD5X, Dremel 3D45 and Folgertech wait for the hot nozzle before the priming line. Dremel 3D40 and 3D45, Anycubic Kobra 2, Max and Plus can be sliced again. 25 presets of Anycubic, Artillery and FLSun print the first layer at 20 instead of 45 mm/s. The speed of the support interface in percent is understood now (267 presets, all slower or equal).
 - Tools: `trolli/tools/profilecheck` compares presets and watches the public profiles of other projects, only when started by hand.
+
+Tested (nothing of it printed)
+- 125 automatic tests, no failures.
+- All switches off, against 0.4.0: ten gradient projects have the same moves. Seven differ, all because of the points under "New, always on" and "Fixed". Six single-color projects for the Vyper (Benchy, tree support, raft, scarf seam and others) have the same moves.
+- 33 slices, 16 of them with the new switches on, through the checker that compares every move with the plastic printed before it: no dips into the print or the tower. In the tower test 727 travels through plastic became 0. Wall ends in the air on the four Benchies: 21 before, 0 now.
+- Nine projects sliced twice: eight identical, one differs only in its tree supports.
 
 ## 0.4.0 (solid body inside, off by default)
 
