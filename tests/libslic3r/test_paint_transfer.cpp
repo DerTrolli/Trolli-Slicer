@@ -976,3 +976,31 @@ TEST_CASE("Another file for a part keeps paint", "[PaintTransfer]")
     ModelVolume *plain = object->add_volume(make_cube(20., 20., 20.), false);
     CHECK(carry_paint_over(*plain, *new_part) == 1.);
 }
+
+// The model got taller or shorter from the same origin: what is painted stays at its height.
+TEST_CASE("Another file for a part keeps paint: other height", "[PaintTransfer]")
+{
+    for (double height : {30., 10.}) {
+        Model        model;
+        ModelObject *object   = add_object(model);
+        ModelVolume *old_part = object->add_volume(make_cube(20., 20., 20.), false);
+        set_paint(*old_part, only_colors(paint_bands(old_part->mesh(), Vec3d::UnitZ(), {{12., 0}, {18., 3}, {1e9, 0}})));
+        old_part->center_geometry_after_creation();
+        ModelVolume *new_part = object->add_volume(make_cube(20., 20., height), false);
+        new_part->center_geometry_after_creation();
+        const double found = carry_paint_over(*old_part, *new_part);
+        auto         painted = facets(new_part->mesh(), new_part->mmu_segmentation_facets.get_data());
+        std::printf("      height 20 -> %.0f: %.4f of the painted area\n", height, found);
+        if (height > 20.) {
+            CHECK(found >= 0.98);
+            REQUIRE(painted.count(3) == 1);
+            its_transform(painted[3], new_part->get_matrix());
+            const BoundingBoxf3 box = TriangleMesh(painted[3]).bounding_box();
+            CHECK(std::abs(box.min.z() - 12.) < 0.05);
+            CHECK(std::abs(box.max.z() - 18.) < 0.05);
+        } else {
+            CHECK(found < 0.01);
+            CHECK(painted.empty());
+        }
+    }
+}

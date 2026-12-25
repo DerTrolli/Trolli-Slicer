@@ -918,17 +918,17 @@ double carry_paint_over(const ModelVolume &from, ModelVolume &to)
     PaintSet                   paint;
     double                     found = try_transfer(source, to.mesh().its, options, paint);
     if (found < 0.98) {
-        // A file that was exported at another place, or with other units: the matrices say nothing about the shift.
-        auto centre = [](const indexed_triangle_set &its) -> Vec3f {
-            Vec3f lo = its.vertices.front(), hi = lo;
-            for (const stl_vertex &v : its.vertices) {
-                lo = lo.cwiseMin(v);
-                hi = hi.cwiseMax(v);
-            }
-            return 0.5f * (lo + hi);
+        // A file that was exported at another place, or with other units: the matrices say nothing about the shift. Only for a
+        // model of the same size: if it got shorter or longer, the centre moved and the paint would move with it.
+        auto box = [](const indexed_triangle_set &its) {
+            Eigen::AlignedBox<float, 3> out;
+            for (const stl_vertex &v : its.vertices)
+                out.extend(v);
+            return out;
         };
-        const Vec3f shift = centre(to.mesh().its) - centre(source.mesh());
-        if (shift.norm() > float(EPSILON)) {
+        const Eigen::AlignedBox<float, 3> before = box(source.mesh()), after = box(to.mesh().its);
+        const Vec3f                       shift  = after.center() - before.center();
+        if (shift.norm() > float(EPSILON) && (after.sizes() - before.sizes()).cwiseAbs().maxCoeff() <= float(options.max_distance)) {
             source.translate(shift);
             PaintSet second;
             if (const double share = try_transfer(source, to.mesh().its, options, second); share > found) {

@@ -102,7 +102,7 @@ void append_paint(TriangleSelector::TriangleSplittingData &to, const TriangleSel
 void append_paint(PaintSet &to, const ModelVolume &from, int first_face);
 
 // For a part that takes the place of another one, with a mesh of its own. The surfaces are compared at the place the
-// matrices of both parts say; if they do not fit there, once more with the centres of both meshes put together. Kinds of
+// matrices of both parts say; if they do not fit there and have the same size, once more with the centres of both meshes put together. Kinds of
 // paint that `to` already has stay as they are. Returns the share of the painted area that arrived, 1 if there was none.
 double carry_paint_over(const ModelVolume &from, ModelVolume &to);
 
