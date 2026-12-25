@@ -2727,6 +2727,11 @@ void GCode::_do_export(Print& print, GCodeOutputStream& file, ThumbnailsGenerato
     DoExport::init_gcode_processor(print.config(), m_processor, m_silent_time_estimator_enabled);
     const bool is_bbl_printers = print.is_BBL_printer();
     m_calib_config.clear();
+    // Trolli Slicer: these tests show what a missing retraction does
+    if (print.calib_mode() == CalibMode::Calib_PA_Line || print.calib_mode() == CalibMode::Calib_PA_Pattern ||
+        print.calib_mode() == CalibMode::Calib_PA_Tower || print.calib_mode() == CalibMode::Calib_Retraction_tower)
+        m_calib_config.set_key_value("retract_after_outer_wall", new ConfigOptionBool(false));
+    m_retract_after_last_path = false;
     // resets analyzer's tracking data
     m_last_height  = 0.f;
     m_last_layer_z = 0.f;
@@ -7365,6 +7370,8 @@ LayerResult GCode::process_layer(const Print& print,
         if (!gcode_toolchange.empty()) {
             // Disable vase mode for layers that has toolchange
             result.spiral_vase_enable = false;
+            // The nozzle comes from the tower now, not from a wall
+            m_retract_after_last_path = false;
         }
         gcode += std::move(gcode_toolchange);
 
@@ -8303,6 +8310,30 @@ void GCode::apply_region_config(const PrintRegionConfig& region_config)
     }
 }
 
+// Trolli Slicer: does the nozzle leave this wall from a visible outer wall?
+// From OrcaSlicer PR 16982 (is_outer_wall), https://github.com/OrcaSlicer/OrcaSlicer/pull/16982, AGPL-3.0.
+static bool ends_on_outer_wall(const ExtrusionEntity& wall)
+{
+    if (wall.inset_idx == k_pointillism_path_inset_marker)
+        return false; // hundreds of short pieces, each of them would retract
+    const ExtrusionPaths* paths = nullptr;
+    if (const auto* loop = dynamic_cast<const ExtrusionLoop*>(&wall))
+        paths = &loop->paths;
+    else if (const auto* multipath = dynamic_cast<const ExtrusionMultiPath*>(&wall))
+        paths = &multipath->paths;
+    if (paths != nullptr) {
+        // LocalZLoopPieces moved this end onto the inner wall, it is hidden already.
+        if (paths->empty() || paths->back().role() == erPerimeter || paths->back().inset_idx > 0)
+            return false;
+    }
+    // Overhanging segments share one role on every wall, so the number of the wall decides where it is set.
+    if (wall.inset_idx >= 0)
+        return wall.inset_idx == 0;
+    if (paths == nullptr)
+        return wall.role() == erExternalPerimeter;
+    return std::any_of(paths->begin(), paths->end(), [](const ExtrusionPath& path) { return path.role() == erExternalPerimeter; });
+}
+
 // Extrude perimeters: Decide where to put seams (hide or align seams).
 void GCode::extrude_perimeters(GCodeString &gcode,
                                const Print&                                         print,
@@ -8320,8 +8351,13 @@ void GCode::extrude_perimeters(GCodeString &gcode,
             if (!should_print)
                 continue;
 
-            for (const ExtrusionEntity* ee : region.perimeters)
+            for (const ExtrusionEntity* ee : region.perimeters) {
+                const size_t size_before = gcode.size();
                 this->extrude_entity(gcode, *ee, "perimeter", -1., region.perimeters);
+                // A loop shorter than the seam gap prints nothing and leaves the flag alone.
+                if (gcode.size() != size_before)
+                    m_retract_after_last_path = m_config.retract_after_outer_wall.value && !m_config.spiral_mode.value && ends_on_outer_wall(*ee);
+            }
         }
 }
 
@@ -8538,7 +8574,8 @@ void GCode::_extrude(GCodeString &gcode, const ExtrusionPath& path, std::string_
             const Vec2d travel = (path.first_point() - m_last_pos).cast<double>();
             const double current_z = m_writer.get_position().z();
             // Below the retraction threshold only: a retraction may wipe first and start the travel somewhere else.
-            bool direct = unscale<double>(travel.norm()) < std::min(2., EXTRUDER_CONFIG(retraction_minimum_travel));
+            bool direct = unscale<double>(travel.norm()) < std::min(2., EXTRUDER_CONFIG(retraction_minimum_travel)) &&
+                          !(m_retract_after_last_path && travel.norm() > SCALED_EPSILON);
             // A flat pass knows nothing about the heights of the tilted one next to it.
             direct = direct && (gradient->has_surface() || travel.norm() < SCALED_EPSILON);
             for (const double t : {0.25, 0.5, 0.75})
@@ -8572,6 +8609,7 @@ void GCode::_extrude(GCodeString &gcode, const ExtrusionPath& path, std::string_
             this->writer().travel_to_z(gcode, m_last_layer_z, "force restore Z after unknown last pos", true);
         }
     }
+    m_retract_after_last_path = false; // the way off the last wall is done
     if (gradient != nullptr)
         m_writer.travel_to_z(gcode, gradient_info.start_z, "gradient height");
     m_gradient_wipe_z = gradient != nullptr && gradient->lower() ? gradient_info.wipe_z : std::numeric_limits<double>::lowest();
@@ -9686,7 +9724,9 @@ GCode::OverhangQueryData& GCode::overhang_query(float start, float end, Overhang
 
 bool GCode::needs_retraction(const Polyline& travel, ExtrusionRole role, LiftType& lift_type)
 {
-    if (travel.length() < scale_(EXTRUDER_CONFIG(retraction_minimum_travel))) {
+    // Trolli Slicer: retract_after_outer_wall, from OrcaSlicer PR 16982
+    const bool force_after_outer_wall = m_retract_after_last_path && travel.length() > SCALED_EPSILON;
+    if (!force_after_outer_wall && travel.length() < scale_(EXTRUDER_CONFIG(retraction_minimum_travel))) {
         // skip retraction if the move is shorter than the configured threshold
         return false;
     }
@@ -9767,7 +9807,7 @@ bool GCode::needs_retraction(const Polyline& travel, ExtrusionRole role, LiftTyp
 
     // BBS: force to retract when leave from external perimeter for a long travel
     // Better way is judging whether the travel move direction is same with last extrusion move.
-    if (is_perimeter(m_last_processor_extrusion_role) && m_last_processor_extrusion_role != erPerimeter) {
+    if (force_after_outer_wall || (is_perimeter(m_last_processor_extrusion_role) && m_last_processor_extrusion_role != erPerimeter)) {
         if (ZHopType(get_value_at(m_config, m_config.z_hop_types, ConfigFlowDomain::Filament, m_writer.extruder()->id())) == ZHopType::zhtAuto) {
             lift_type = is_through_overhang(clipped_travel) ? LiftType::SpiralLift : LiftType::LazyLift;
         } else {
@@ -9903,6 +9943,9 @@ std::string GCode::set_extruder(unsigned int extruder_id, double print_z, bool b
         gcode += m_writer.toolchange(extruder_id);
         return gcode;
     }
+
+    // The old filament retracts for the change, the new one did not print the last wall.
+    m_retract_after_last_path = false;
 
     // BBS. Should be placed before retract.
     m_toolchange_count++;

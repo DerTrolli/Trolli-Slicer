@@ -43,6 +43,7 @@ PrintRegionConfig body_config(const PrintRegionConfig &around)
     body.fuzzy_skin.value             = FuzzySkinType::None;
     body.ironing_type.value           = IroningType::NoIroning;
     body.seam_slope_type.value        = SeamScarfType::None;
+    body.retract_after_outer_wall.value = false;
     return body;
 }
 
