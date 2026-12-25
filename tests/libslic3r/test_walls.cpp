@@ -284,3 +284,55 @@ TEST_CASE("Top surface expansion", "[walls]")
         CHECK(a.neighbour < 0.1); // not over the gap
     }
 }
+
+TEST_CASE("Hidden wall after the seam", "[walls]")
+{
+    // two parts side by side: the seam belongs on the joint, with 10 mm of the joint after it
+    const std::vector<TriangleMesh> parts{make_cube(20., 20., 4.), box(20.f, 0.f, 0.f, 20.f, 20.f, 4.f)};
+    for (const char *generator : {"classic", "arachne"})
+        for (const char *direction : {"ccw", "cw"})
+            for (const char *position : {"aligned", "back"})
+                for (const bool on : {false, true}) {
+                    Sliced sliced;
+                    slice(sliced, parts, walls_config({{"wall_generator", generator}, {"wall_direction", direction}, {"seam_position", position},
+                                                       {"seam_embedded_headroom", on ? "10" : "0"}}));
+                    SeamPlacer seams;
+                    seams.init(sliced.print, [] {});
+                    size_t hidden = 0, loops = 0;
+                    for (const Layer *layer : sliced.print.objects().front()->layers()) {
+                        const BoundingBox box = get_extents(layer->lslices);
+                        const double      joint = 0.5 * unscale<double>(box.min.x() + box.max.x());
+                        const double      low = unscale<double>(box.min.y()), high = unscale<double>(box.max.y());
+                        for (const LayerRegion *region : layer->regions())
+                            for (const ExtrusionEntity *entity : region->perimeters.flatten().entities) {
+                                const auto *wall = dynamic_cast<const ExtrusionLoop *>(entity);
+                                if (wall == nullptr || wall->role() != erExternalPerimeter)
+                                    continue;
+                                ExtrusionLoop loop(*wall);
+                                float         overhang = 0.f;
+                                seams.place_seam(layer, loop, Point(0, 0), overhang);
+                                // how much of the joint prints after the seam?
+                                double      length = 0.;
+                                const Points points = loop.as_polyline().points;
+                                for (size_t i = 0; i + 1 < points.size(); ++i) {
+                                    const Vec2d  a = unscale(points[i]), b = unscale(points[i + 1]);
+                                    const double from = (b - a).norm();
+                                    if (std::abs(a.x() - joint) > 0.5 || std::abs(b.x() - joint) > 0.5)
+                                        break;
+                                    // only what lies more than 0.7 mm behind the outline counts
+                                    const double stop = std::clamp(b.y(), low + 0.7, high - 0.7);
+                                    length += from < EPSILON ? 0. : std::max(0., (stop - a.y()) * (b.y() > a.y() ? 1. : -1.));
+                                    if (stop != b.y())
+                                        break;
+                                }
+                                ++loops;
+                                hidden += length > 8.4; // 10 mm less the tolerances
+                            }
+                    }
+                    CHECK(loops == 40); // two parts, 20 layers
+                    if (on)
+                        CHECK(hidden == loops);
+                    else
+                        CHECK(hidden < loops);
+                }
+}

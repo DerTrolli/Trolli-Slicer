@@ -17,6 +17,7 @@
 #include "libslic3r/Print.hpp"
 #include "libslic3r/BoundingBox.hpp"
 #include "libslic3r/ClipperUtils.hpp"
+#include "libslic3r/ColorCore.hpp"
 #include "libslic3r/Layer.hpp"
 
 #include "libslic3r/Geometry/Curves.hpp"
@@ -450,12 +451,95 @@ Polygons extract_perimeter_polygons(const Layer *layer, std::vector<const LayerR
   return polygons;
 }
 
+// Trolli Slicer: seam_embedded_headroom, ported from Bambu Studio, https://github.com/bambulab/BambuStudio, AGPL-3.0,
+// commits 847cd831d31987c1ed76a1bf9d0a5a95a9ef6871 and 8a5bf13d597f7278cafbf1bb71bdcec12c2e2d4b.
+using PerimeterDistancer = AABBTreeLines::LinesDistancer<Linef>;
+
+// Hidden seam points only exist where more than one region shares the layer, e.g. at multimaterial joins.
+bool layer_needs_embedding(const Layer *layer) {
+  size_t regions_with_perimeter = 0;
+  for (const LayerRegion *region : layer->regions()) {
+    if (region->perimeters.entities.size() > 0) {
+      regions_with_perimeter++;
+    }
+  }
+  return regions_with_perimeter > 1;
+}
+
+// A ring for distance queries without doubled points and without the tips of spikes: the two edges of a spike have opposite signs, so
+// the sign of the distance would be a matter of luck there.
+Points clean_ring_for_distance(const Points &input) {
+  const double tolerance = scale_(0.001);
+  const auto coincident = [tolerance](const Point &a, const Point &b) {
+    return (a - b).cast<double>().squaredNorm() <= tolerance * tolerance;
+  };
+  Points ring = input;
+  while (ring.size() >= 3) {
+    Points kept;
+    kept.reserve(ring.size());
+    for (size_t i = 0; i < ring.size(); ++i) {
+      const Point &before = ring[prev_idx_modulo(i, ring.size())];
+      const Point &after = ring[next_idx_modulo(i, ring.size())];
+      if (!coincident(ring[i], before) && !coincident(before, after)) {
+        kept.push_back(ring[i]);
+      }
+    }
+    if (kept.size() == ring.size()) {
+      return ring;
+    }
+    ring.swap(kept);
+  }
+  return input;
+}
+
+std::unique_ptr<PerimeterDistancer> layer_outline_distancer(const Layer *layer, bool clean) {
+  if (!clean) {
+    return std::make_unique<PerimeterDistancer>(to_unscaled_linesf(layer->lslices));
+  }
+  ExPolygons outline = layer->lslices;
+  for (ExPolygon &island : outline) {
+    island.contour.points = clean_ring_for_distance(island.contour.points);
+    for (Polygon &hole : island.holes) {
+      hole.points = clean_ring_for_distance(hole.points);
+    }
+  }
+  return std::make_unique<PerimeterDistancer>(to_unscaled_linesf(outline));
+}
+
+// Turning angle at a point on the edge that starts at edge_idx, measured like calculate_polygon_angles_at_vertices(): 0 on a straight
+// wall, but points close to a corner get the angle of the corner.
+float calculate_polygon_angle_on_edge(const Polygon &polygon, const std::vector<float> &lengths, size_t edge_idx, float dist_on_edge,
+                                      float min_arm_length) {
+  const size_t n = polygon.size();
+  if (n < 3) {
+    return 0.0f;
+  }
+  size_t idx_prev = edge_idx;
+  float distance_to_prev = dist_on_edge;
+  for (size_t i = 0; distance_to_prev < min_arm_length && i < n; ++i) {
+    idx_prev = Slic3r::prev_idx_modulo(idx_prev, n);
+    distance_to_prev += lengths[idx_prev];
+  }
+  size_t idx_next = Slic3r::next_idx_modulo(edge_idx, n);
+  float distance_to_next = lengths[edge_idx] - dist_on_edge;
+  for (size_t i = 0; distance_to_next < min_arm_length && i < n; ++i) {
+    distance_to_next += lengths[idx_next];
+    idx_next = Slic3r::next_idx_modulo(idx_next, n);
+  }
+  const Vec2d edge_start = unscale(polygon[edge_idx]);
+  const Vec2d edge_end = unscale(polygon[Slic3r::next_idx_modulo(edge_idx, n)]);
+  const Vec2d p1 = edge_start + (edge_end - edge_start).normalized() * double(dist_on_edge);
+  return float(angle(Vec2d(p1 - unscale(polygon[idx_prev])), Vec2d(unscale(polygon[idx_next]) - p1)));
+}
+
 // Insert SeamCandidates created from perimeter polygons in to the result vector.
 // Compute its type (Enfrocer,Blocker), angle, and position
 //each SeamCandidate also contains pointer to shared Perimeter structure representing the polygon
 // if Custom Seam modifiers are present, oversamples the polygon if necessary to better fit user intentions
+// if embedding_distancer is given, hidden edges get more points as well (seam_embedded_headroom)
 void process_perimeter_polygon(const Polygon &orig_polygon, float z_coord, const LayerRegion *region,
-                               const GlobalModelInfo &global_model_info, PrintObjectSeamData::LayerSeams &result) {
+                               const GlobalModelInfo &global_model_info, const PerimeterDistancer *embedding_distancer,
+                               PrintObjectSeamData::LayerSeams &result) {
   if (orig_polygon.size() == 0) {
     return;
   }
@@ -480,10 +564,15 @@ void process_perimeter_polygon(const Polygon &orig_polygon, float z_coord, const
     orig_polygon_points.emplace(unscaled_p.x(), unscaled_p.y(), z_coord);
   }
   Vec3f first = orig_polygon_points.front();
-  std::queue<Vec3f> oversampled_points { };
+  struct OversampledPoint {
+    Vec3f position;
+    float local_ccw_angle;
+  };
+  std::queue<OversampledPoint> oversampled_points { };
   size_t orig_angle_index = 0;
   perimeter.start_index = result.points.size();
   perimeter.flow_width = region != nullptr ? region->flow(FlowRole::frExternalPerimeter).width() : 0.0f;
+  perimeter.print_clockwise = was_clockwise;
   bool some_point_enforced = false;
   while (!orig_polygon_points.empty() || !oversampled_points.empty()) {
     EnforcedBlockedSeamPoint type = EnforcedBlockedSeamPoint::Neutral;
@@ -491,7 +580,8 @@ void process_perimeter_polygon(const Polygon &orig_polygon, float z_coord, const
     float local_ccw_angle = 0;
     bool orig_point = false;
     if (!oversampled_points.empty()) {
-      position = oversampled_points.front();
+      position = oversampled_points.front().position;
+      local_ccw_angle = oversampled_points.front().local_ccw_angle;
       oversampled_points.pop();
     } else {
       position = orig_polygon_points.front();
@@ -518,8 +608,32 @@ void process_perimeter_polygon(const Polygon &orig_polygon, float z_coord, const
         float step_size = SeamPlacer::enforcer_oversampling_distance;
         float step = step_size;
         while (step < distance_to_next) {
-          oversampled_points.push(position + vec_to_next * step);
+          oversampled_points.push( { position + vec_to_next * step, 0.0f });
           step += step_size;
+        }
+      } else if (embedding_distancer != nullptr) {
+        const auto is_embedded_at = [&](const Vec3f &p) {
+          return embedding_distancer->distance_from_lines<true>(p.head<2>().cast<double>()) + 0.65f * perimeter.flow_width
+                 < SeamPlacer::embedded_distance_threshold;
+        };
+        const Vec3f vec_to_next = (pos_of_next - position).normalized();
+        const float step_size = SeamPlacer::embedded_oversampling_distance;
+        std::vector<float> steps;
+        for (float step = step_size; step < distance_to_next - 0.5f * step_size; step += step_size) {
+          steps.push_back(step);
+        }
+        // Keep the hidden points and their direct neighbours, which tell where the hidden part ends.
+        std::vector<char> embedded(steps.size() + 2);
+        embedded.front() = is_embedded_at(position);
+        embedded.back() = is_embedded_at(pos_of_next);
+        for (size_t i = 0; i < steps.size(); ++i) {
+          embedded[i + 1] = is_embedded_at(position + vec_to_next * steps[i]);
+        }
+        for (size_t i = 0; i < steps.size(); ++i) {
+          if (embedded[i] || embedded[i + 1] || embedded[i + 2]) {
+            const float sample_angle = calculate_polygon_angle_on_edge(polygon, lengths, orig_angle_index - 1, steps[i], angle_arm_len);
+            oversampled_points.push( { position + vec_to_next * steps[i], was_clockwise ? -sample_angle : sample_angle });
+          }
         }
       }
     }
@@ -851,6 +965,12 @@ struct SeamComparator {
       return false;
     }
 
+    // Trolli Slicer: among hidden points, prefer more hidden wall after the seam
+    if (const int qa = int(a.embedded_headroom / SeamPlacer::embedded_headroom_quantum),
+        qb = int(b.embedded_headroom / SeamPlacer::embedded_headroom_quantum); qa != qb) {
+      return qa > qb;
+    }
+
     if (setup == SeamPosition::spRear && a.position.y() != b.position.y()) {
       return a.position.y() > b.position.y();
     }
@@ -906,6 +1026,11 @@ struct SeamComparator {
       return true;
     }
     if (b.embedded_distance < -0.5f && a.embedded_distance > -0.5f) {
+      return false;
+    }
+
+    // Trolli Slicer: do not give away hidden wall after the seam
+    if (b.embedded_headroom - a.embedded_headroom > SeamPlacer::embedded_headroom_tolerance) {
       return false;
     }
 
@@ -1083,6 +1208,73 @@ void pick_random_seam_point(const std::vector<SeamCandidate> &perimeter_points, 
   perimeter.finalized = true;
 }
 
+// Trolli Slicer: for every point of the perimeter, the length of hidden wall that prints after it, up to max_headroom.
+// Needs embedded_distance of the whole loop. From Bambu Studio, see layer_needs_embedding().
+void compute_embedded_headroom(std::vector<SeamCandidate> &points, size_t start_index, float max_headroom) {
+  const size_t end_index = points[start_index].perimeter.end_index;
+  const size_t count = end_index - start_index;
+  if (count < 2) {
+    return;
+  }
+
+  // The loop prints in the direction in which it is stored, wall_direction and overhang_reverse are in it already.
+  const bool print_clockwise = points[start_index].perimeter.print_clockwise;
+  const auto embedded = [](const SeamCandidate &p) {
+    return p.embedded_distance < SeamPlacer::embedded_distance_threshold;
+  };
+  const auto forward = [&](size_t idx) {
+    return idx + 1 == end_index ? start_index : idx + 1;
+  };
+  const auto backward = [&](size_t idx) {
+    return idx == start_index ? end_index - 1 : idx - 1;
+  };
+  // the point that prints right after / right before the given one
+  const auto next = [&](size_t idx) {
+    return print_clockwise ? backward(idx) : forward(idx);
+  };
+  const auto prev = [&](size_t idx) {
+    return print_clockwise ? forward(idx) : backward(idx);
+  };
+
+  // Go backwards from a visible point, it ends every hidden stretch.
+  size_t exposed = start_index;
+  while (exposed < end_index && embedded(points[exposed])) {
+    ++exposed;
+  }
+  if (exposed == end_index) {
+    // All of the loop is hidden, every position is equally good.
+    float loop_length = 0.0f;
+    for (size_t idx = start_index; idx < end_index; ++idx) {
+      loop_length += (points[next(idx)].position - points[idx].position).head<2>().norm();
+    }
+    for (size_t idx = start_index; idx < end_index; ++idx) {
+      points[idx].embedded_headroom = std::min(loop_length, max_headroom);
+    }
+    return;
+  }
+
+  points[exposed].embedded_headroom = 0.0f;
+  for (size_t idx = prev(exposed), i = 1; i < count; idx = prev(idx), ++i) {
+    SeamCandidate &current = points[idx];
+    const SeamCandidate &after = points[next(idx)];
+    if (!embedded(current)) {
+      current.embedded_headroom = 0.0f;
+      continue;
+    }
+    const float edge_length = (after.position - current.position).head<2>().norm();
+    float headroom;
+    if (embedded(after)) {
+      headroom = after.embedded_headroom + edge_length;
+    } else {
+      // The wall comes out somewhere on this edge, the depths of its ends tell about where.
+      const float depth_change = after.embedded_distance - current.embedded_distance;
+      const float t = depth_change > EPSILON ? (SeamPlacer::embedded_distance_threshold - current.embedded_distance) / depth_change : 0.0f;
+      headroom = std::clamp(t, 0.0f, 1.0f) * edge_length;
+    }
+    current.embedded_headroom = std::min(headroom, max_headroom);
+  }
+}
+
 } // namespace SeamPlacerImpl
 
 // Parallel process and extract each perimeter polygon of the given print object.
@@ -1103,9 +1295,15 @@ void SeamPlacer::gather_seam_candidates(const PrintObject *po, const SeamPlacerI
                         std::vector<const LayerRegion*> regions;
                         //NOTE corresponding region ptr may be null, if the layer has zero perimeters
                         Polygons polygons = extract_perimeter_polygons(layer, regions);
+                        std::unique_ptr<PerimeterDistancer> embedding_distancer;
+                        if (po->config().seam_embedded_headroom.value > 0. && layer_needs_embedding(layer)) {
+                          embedding_distancer = layer_outline_distancer(layer, true);
+                        }
                         for (size_t poly_index = 0; poly_index < polygons.size(); ++poly_index) {
-                          process_perimeter_polygon(polygons[poly_index], unscaled_z,
-                                                    regions[poly_index], global_model_info, layer_seams);
+                          // The walls of a closed body are hidden all around, more points would only cost time.
+                          const bool body = regions[poly_index] != nullptr && ColorCore::is_body(regions[poly_index]->region().config());
+                          process_perimeter_polygon(polygons[poly_index], unscaled_z, regions[poly_index], global_model_info,
+                                                    body ? nullptr : embedding_distancer.get(), layer_seams);
                         }
                         auto functor = SeamCandidateCoordinateFunctor { layer_seams.points };
                         seam_data.layers[layer_idx].points_tree =
@@ -1134,26 +1332,20 @@ void SeamPlacer::calculate_candidates_visibility(const PrintObject *po,
 
 void SeamPlacer::calculate_overhangs_and_layer_embedding(const PrintObject *po) {
   using namespace SeamPlacerImpl;
-  using PerimeterDistancer = AABBTreeLines::LinesDistancer<Linef>;
 
   std::vector<PrintObjectSeamData::LayerSeams> &layers = m_seam_per_object[po].layers;
+  const float max_headroom = float(po->config().seam_embedded_headroom.value);
   tbb::parallel_for(tbb::blocked_range<size_t>(0, layers.size()),
-                    [po, &layers](tbb::blocked_range<size_t> r) {
+                    [po, &layers, max_headroom](tbb::blocked_range<size_t> r) {
                       std::unique_ptr<PerimeterDistancer> prev_layer_distancer;
                       if (r.begin() > 0) { // previous layer exists
-                        prev_layer_distancer = std::make_unique<PerimeterDistancer>(to_unscaled_linesf(po->layers()[r.begin() - 1]->lslices));
+                        prev_layer_distancer = layer_outline_distancer(po->layers()[r.begin() - 1], max_headroom > 0.f);
                       }
 
                       for (size_t layer_idx = r.begin(); layer_idx < r.end(); ++layer_idx) {
-                        size_t regions_with_perimeter = 0;
-                        for (const LayerRegion *region : po->layers()[layer_idx]->regions()) {
-                          if (region->perimeters.entities.size() > 0) {
-                            regions_with_perimeter++;
-                          }
-                        };
-                        bool should_compute_layer_embedding = regions_with_perimeter > 1;
-                        std::unique_ptr<PerimeterDistancer> current_layer_distancer        = std::make_unique<PerimeterDistancer>(
-                            to_unscaled_linesf(po->layers()[layer_idx]->lslices));
+                        bool should_compute_layer_embedding = layer_needs_embedding(po->layers()[layer_idx]);
+                        std::unique_ptr<PerimeterDistancer> current_layer_distancer =
+                            layer_outline_distancer(po->layers()[layer_idx], max_headroom > 0.f);
 
                         auto& layer_seams = layers[layer_idx];
                         for (SeamCandidate &perimeter_point : layer_seams.points) {
@@ -1172,6 +1364,13 @@ void SeamPlacer::calculate_overhangs_and_layer_embedding(const PrintObject *po) 
                           if (should_compute_layer_embedding) { // search for embedded perimeter points (points hidden inside the print ,e.g. multimaterial join, best position for seam)
                             perimeter_point.embedded_distance = current_layer_distancer->distance_from_lines<true>(point.cast<double>())
                                                                 + 0.65f * perimeter_point.perimeter.flow_width;
+                          }
+                        }
+
+                        if (should_compute_layer_embedding && max_headroom > 0.f) { // needs embedded_distance of the whole loop
+                          for (size_t current = 0; current < layer_seams.points.size();
+                               current = layer_seams.points[current].perimeter.end_index) {
+                            compute_embedded_headroom(layer_seams.points, current, max_headroom);
                           }
                         }
 
@@ -1455,6 +1654,10 @@ void SeamPlacer::align_seam_points(const PrintObject *po, const SeamPlacerImpl::
                                               / SeamPlacer::sharp_angle_snapping_threshold, 3.0f));
         if (layers[pair.first].points[pair.second].type == EnforcedBlockedSeamPoint::Enforced){
           t = std::max(0.4f, t);
+        }
+        // Trolli Slicer: a hidden seam gains nothing from a straight line, but moving it could use up the hidden wall after it.
+        if (layers[pair.first].points[pair.second].embedded_headroom > 0.0f) {
+          t = 1.0f;
         }
 
         Vec3f current_pos = layers[pair.first].points[pair.second].position;
