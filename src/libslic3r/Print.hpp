@@ -102,6 +102,7 @@ struct SubLayerPlan
     std::vector<ExPolygons> neighbours_by_extruder;
     std::vector<LocalZGradientRegion> gradient_regions; // empty unless the pass height varies
     bool                              gradient_lower { false }; // then: the pass that prints first, up to the changing height
+    bool                              bridge { false };         // Trolli Slicer: walls over open air with their grips, see WallBridges
 };
 
 enum SupportNecessaryType {

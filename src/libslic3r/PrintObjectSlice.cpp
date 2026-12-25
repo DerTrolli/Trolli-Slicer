@@ -23,6 +23,7 @@
 #include "ColorCore.hpp"
 #include "Print.hpp"
 #include "SVG.hpp"
+#include "WallBridges.hpp"
 //BBS
 #include "ShortestPath.hpp"
 #include "libslic3r/Feature/Interlocking/InterlockingGenerator.hpp"
@@ -4224,6 +4225,77 @@ static std::pair<double, double> gradient_range_of(const ExPolygons &area, doubl
     return {lo, hi};
 }
 
+// How much of every filament a wall bridge would get from its gradient: by the shares, not as this one layer rounds them.
+// Returns true if this layer prints at full height there anyway, `shares` has only what it prints then. `thick`: the lines over
+// open air are thicker than the layer, a pass with a changing height does not know about that.
+static bool add_bridge_shares(const MixedGradient::GradientCourse &course, double slice_z, double height, const MixedGradient::PassLimits &limits,
+                              double threshold, bool thick, const ExPolygons &part, std::map<unsigned int, double> &shares)
+{
+    const double size = unscale<double>(unscale<double>(area(part)));
+    if (course.upright()) {
+        const MixedGradient::Cut cut = MixedGradient::cut_at(course, course.s_at(0., 0., slice_z), height, limits, threshold);
+        if (!cut.whole)
+            shares[cut.lower] += size * cut.lower_share;
+        shares[cut.upper] += size * (cut.whole ? 1. : 1. - cut.lower_share);
+        return cut.whole;
+    }
+    const double per_mm = double(course.segments()) / course.length_mm;
+    const auto [lo, hi] = gradient_range_of(part, course.dir[0] * per_mm, course.dir[1] * per_mm, course.s_at(0., 0., slice_z));
+    const std::vector<MixedGradient::Strip> strips = MixedGradient::cut_layer(course, lo, hi, height, limits, threshold);
+    if (!strips.empty() && !(limits.split && thick) && std::all_of(strips.begin(), strips.end(), [&](const MixedGradient::Strip &strip) {
+            return strip.cut.whole && strip.cut.upper == strips.front().cut.upper && !(limits.split && MixedGradient::pure_strip_is_lower(course, strip));
+        })) {
+        shares[strips.front().cut.upper] += size;
+        return true;
+    }
+    // about 200 places
+    const BoundingBox box  = get_extents(part);
+    const double      step = std::max(scale_(0.1), std::sqrt(area(part) / 200.));
+    Points            places;
+    for (double y = double(box.min.y()) + 0.5 * step; y < double(box.max.y()); y += step)
+        for (double x = double(box.min.x()) + 0.5 * step; x < double(box.max.x()); x += step)
+            if (const Point place{coord_t(x), coord_t(y)}; std::any_of(part.begin(), part.end(), [&place](const ExPolygon &e) { return e.contains(place); }))
+                places.emplace_back(place);
+    if (places.empty())
+        places.emplace_back(part.front().contour.points.front());
+    for (const Point &place : places) {
+        const double s     = course.s_at(unscale<double>(place.x()), unscale<double>(place.y()), slice_z);
+        const long   k     = course.segment_at(s);
+        const double share = course.share_to(s, k);
+        shares[course.from(k)] += size / double(places.size()) * (1. - share);
+        shares[course.to(k)] += size / double(places.size()) * share;
+    }
+    return false;
+}
+
+// The walls that bridge open air, for each layer that has gradients: see WallBridges.
+template<typename ThrowOnCancel>
+static std::vector<ExPolygons> find_wall_bridges(const PrintObject &print_object, const std::vector<std::vector<ExPolygons>> &masks, ThrowOnCancel throw_on_cancel)
+{
+    std::vector<ExPolygons> out(print_object.layer_count());
+    tbb::parallel_for(tbb::blocked_range<size_t>(1, std::max<size_t>(out.size(), 1)), [&](const tbb::blocked_range<size_t> &range) {
+        for (size_t layer_id = range.begin(); layer_id < range.end(); ++layer_id) {
+            throw_on_cancel();
+            if (std::all_of(masks.begin(), masks.end(), [layer_id](const std::vector<ExPolygons> &areas) { return areas[layer_id].empty(); }))
+                continue;
+            const Layer       &layer = *print_object.get_layer(int(layer_id));
+            WallBridges::Walls walls;
+            for (const LayerRegion *region : layer.regions()) {
+                const PrintRegionConfig &config = region->region().config();
+                if (region->slices.empty() || config.wall_loops.value < 1)
+                    continue;
+                walls.outer_width = std::max(walls.outer_width, double(region->flow(frExternalPerimeter).width()));
+                walls.spacing     = std::max(walls.spacing, double(region->flow(frPerimeter).spacing()));
+                walls.count       = std::max(walls.count, config.wall_loops.value + (config.alternate_extra_wall.value ? 1 : 0));
+            }
+            // all parts and colours of the object, without the hairline gaps between them
+            const float gap = float(scale_(0.01));
+            out[layer_id] = WallBridges::find(layer.merged(gap), print_object.get_layer(int(layer_id) - 1)->merged(gap), walls);
+        }
+    });
+    return out;
+}
+
 // Adds the passes of the gradients to the plan of the object. `masks[i]` are the areas of courses[i] in each layer.
 template<typename ThrowOnCancel>
 static void add_gradient_passes(PrintObject                                       &print_object,
@@ -4257,7 +4329,11 @@ static void add_gradient_passes(PrintObject                                     
             const bool alone = std::count(filament_ids.begin(), filament_ids.end(), filament_ids[i]) == 1;
             printed_courses[filament_ids[i]].push_back({courses[i], alone ? std::vector<ExPolygons>() : masks[i]});
         }
-    size_t                         split_layers = 0, whole_layers = 0, tilted_layers = 0;
+    size_t                         split_layers = 0, whole_layers = 0, tilted_layers = 0, bridge_layers = 0;
+    const std::vector<ExPolygons>  wall_bridges = find_wall_bridges(print_object, masks, throw_on_cancel);
+    const auto                     printable    = [num_physical](const MixedGradient::GradientCourse &course) {
+        return std::none_of(course.stops.begin(), course.stops.end(), [num_physical](unsigned int id) { return id == 0 || id > num_physical; });
+    };
     intervals.reserve(print_object.layer_count());
 
     for (size_t layer_id = 0; layer_id < print_object.layer_count(); ++layer_id) {
@@ -4293,15 +4369,16 @@ static void add_gradient_passes(PrintObject                                     
 
         const size_t first_gradient_plan = layer_plans.size();
         // One pass for all gradients that print at the same height.
-        auto add_pass = [&](double from, double to, unsigned int filament, const ExPolygons &area) {
-            auto it = std::find_if(layer_plans.begin() + first_gradient_plan, layer_plans.end(), [from, to](const SubLayerPlan &plan) {
-                return plan.gradient_regions.empty() && std::abs(plan.z_lo - from) < EPSILON && std::abs(plan.z_hi - to) < EPSILON;
+        auto add_pass = [&](double from, double to, unsigned int filament, const ExPolygons &area, bool bridge = false) {
+            auto it = std::find_if(layer_plans.begin() + first_gradient_plan, layer_plans.end(), [from, to, bridge](const SubLayerPlan &plan) {
+                return plan.gradient_regions.empty() && plan.bridge == bridge && std::abs(plan.z_lo - from) < EPSILON && std::abs(plan.z_hi - to) < EPSILON;
             });
             if (it == layer_plans.end()) {
                 SubLayerPlan plan;
                 plan.layer_id       = layer_id;
                 plan.split_interval = true;
                 plan.gradient       = true;
+                plan.bridge         = bridge;
                 plan.z_lo           = from;
                 plan.z_hi           = to;
                 plan.print_z        = to;
@@ -4384,6 +4461,62 @@ static void add_gradient_passes(PrintObject                                     
         };
 
         const MixedGradient::PassLimits limits(layer.height, min_pass, max_pass);
+        // Where the pass height would change too fast for the nozzle to follow, whole layers do the mixing.
+        const auto limits_for = [&](const MixedGradient::GradientCourse &course) {
+            MixedGradient::PassLimits out = limits;
+            if (!course.upright() &&
+                MixedGradient::PassSurface(course, layer.slice_z, z_lo, layer.height, limits).steepness() > MixedGradient::MAX_PASS_SLOPE)
+                out.split = false;
+            return out;
+        };
+
+        // A wall over open air must not change its filament there, and a thin pass does not hold either. It prints in one filament
+        // at full height, together with its grips on solid ground. The other passes leave this place out.
+        std::vector<ExPolygons> bridged(courses.size());
+        if (!wall_bridges[layer_id].empty() && layer.height > EPSILON) {
+            bool any = false;
+            for (const ExPolygon &bridge : wall_bridges[layer_id])
+                for (size_t first = 0; first < courses.size(); ++first) {
+                    // all lines of one gradient together, there is no border between them that somebody has painted
+                    if (std::find(filament_ids.begin(), filament_ids.begin() + first, filament_ids[first]) != filament_ids.begin() + first)
+                        continue;
+                    std::vector<std::pair<size_t, ExPolygons>> parts;
+                    std::map<unsigned int, double>             shares; // printed, by filament
+                    bool                                       whole = true;
+                    for (size_t i = first; i < courses.size(); ++i) {
+                        if (filament_ids[i] != filament_ids[first] || masks[i][layer_id].empty() || !printable(courses[i]))
+                            continue;
+                        ExPolygons part = opening_ex(intersection_ex(ExPolygons{bridge}, masks[i][layer_id]), float(scale_(0.05)));
+                        if (part.empty())
+                            continue;
+                        // crumbs beside it would print as dots of another filament
+                        for (ExPolygon &rest : diff_ex(masks[i][layer_id], part))
+                            if (std::abs(rest.area()) < scale_(1.) * scale_(0.5) && get_extents(rest).overlap(get_extents(part)))
+                                part.emplace_back(std::move(rest));
+                        part = union_safety_offset_ex(part);
+                        if (!bridged[i].empty()) // no crumb twice
+                            part = diff_ex(part, bridged[i]);
+                        whole = add_bridge_shares(courses[i], layer.slice_z, layer.height, limits_for(courses[i]),
+                                                  MixedGradient::layer_threshold(layer_id), print_object.config().thick_bridges.value, part, shares) && whole;
+                        parts.emplace_back(i, std::move(part));
+                    }
+                    // nothing to do if it prints like that anyway
+                    if (parts.empty() || (whole && shares.size() == 1))
+                        continue;
+                    const unsigned int filament = std::max_element(shares.begin(), shares.end(), [](const auto &a, const auto &b) { return a.second < b.second; })->first;
+                    for (auto &[i, part] : parts) {
+                        add_pass(z_lo, layer.print_z, filament, part, true);
+                        append(bridged[i], std::move(part));
+                    }
+                    any = true;
+                }
+            bridge_layers += any ? 1 : 0;
+        }
+        // what is left for the passes of a gradient
+        const auto without_bridges = [&](size_t i) {
+            return bridged[i].empty() ? masks[i][layer_id] : opening_ex(diff_ex(masks[i][layer_id], bridged[i]), float(scale_(0.05)));
+        };
+
         for (size_t i = 0; i < courses.size(); ++i) {
             const MixedGradient::GradientCourse &course = courses[i];
             if (!course.upright()) {
@@ -4405,11 +4538,8 @@ static void add_gradient_passes(PrintObject                                     
                             add_tilted(course, MixedGradient::PassLimits(), {piece});
                     continue;
                 }
-                // Where the pass height would change too fast for the nozzle to follow, whole layers do the mixing.
-                MixedGradient::PassLimits tilted_limits = limits;
-                if (MixedGradient::PassSurface(course, layer.slice_z, z_lo, layer.height, limits).steepness() > MixedGradient::MAX_PASS_SLOPE)
-                    tilted_limits.split = false;
-                for (const ExPolygon &piece : area)
+                const MixedGradient::PassLimits tilted_limits = limits_for(course);
+                for (const ExPolygon &piece : without_bridges(i))
                     add_tilted(course, tilted_limits, {piece});
                 ++tilted_layers;
                 continue;
@@ -4424,7 +4554,7 @@ static void add_gradient_passes(PrintObject                                     
 
             // The first layer stays in one piece, as for every other mix: a pass of 0.04 mm would not stick to the bed.
             // It prints on the normal way, in the filament above.
-            const ExPolygons &area = masks[i][layer_id];
+            const ExPolygons area = without_bridges(i);
             if (layer_id == 0 || area.empty() || layer.height <= EPSILON)
                 continue;
             if (cut.whole) {
@@ -4474,7 +4604,7 @@ static void add_gradient_passes(PrintObject                                     
                     append(all_areas, masks[i][layer_id]);
                     num_areas += courses[i].upright() ? 1 : 2;
                 }
-            if (num_areas > 1) {
+            if (num_areas > 1 || std::any_of(bridged.begin(), bridged.end(), [](const ExPolygons &area) { return !area.empty(); })) {
                 all_areas = union_ex(all_areas);
                 for (size_t i = first_gradient_plan; i < layer_plans.size(); ++i) {
                     SubLayerPlan &plan = layer_plans[i];
@@ -4518,7 +4648,8 @@ static void add_gradient_passes(PrintObject                                     
                             << " gradients=" << courses.size()
                             << " split_layers=" << split_layers
                             << " tilted_layers=" << tilted_layers
-                            << " whole_layers=" << whole_layers;
+                            << " whole_layers=" << whole_layers
+                            << " bridge_layers=" << bridge_layers;
 }
 
 // Which part of the areas of one gradient belongs to which of its painted lines. The areas of paint reach far into the object

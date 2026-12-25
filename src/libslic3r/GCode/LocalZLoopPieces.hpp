@@ -224,7 +224,9 @@ inline Point point_at(const ExtrusionPaths &run, double distance)
     return run.back().last_point();
 }
 
-inline void end_inside(std::vector<Run> &runs)
+// `grip`, `min_grip` (mm): the runs are bridges over open air with that much wall on solid ground at both ends, and this much of it
+// has to stay. 0: no bridges.
+inline void end_inside(std::vector<Run> &runs, double grip = 0., double min_grip = 0.)
 {
     struct End
     {
@@ -323,6 +325,22 @@ inline void end_inside(std::vector<Run> &runs)
             hook = left / double(users.size());
         for (End *end : users)
             end->hook = hook;
+        if (grip <= 0.)
+            continue;
+        // Nothing may begin or end over the air: what is left of the inner wall and the outer wall both start where the hook ends.
+        for (End *end : users) {
+            const ExtrusionPaths &run    = runs[j].paths;
+            double                ground = 0.; // from this end on
+            for (size_t k = 0; k < run.size(); ++k) {
+                const ExtrusionPath &path = end->back ? run[run.size() - 1 - k] : run[k];
+                if (path.role() == erOverhangPerimeter)
+                    break;
+                ground += path.length();
+            }
+            end->hook = std::min(end->hook, std::min(ground, scale_(grip)) - scale_(min_grip) - end->cut_away);
+            if (end->hook < scale_(INSIDE_SHORTEST))
+                *end = End();
+        }
     }
 
     for (size_t i = 0; i < runs.size(); ++i)
