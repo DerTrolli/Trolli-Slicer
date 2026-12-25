@@ -2860,15 +2860,20 @@ WipeTower::ToolChangeResult WipeTower2::finish_layer_new(bool extrude_perimeter,
     std::vector<WipeTower::box_coordinates> fill_boxes;
     if (multi_block_fill) {
         for (const WipeTowerBlock& block : m_wipe_tower_blocks) {
-            float block_fill_height = block.depth - 2 * m_perimeter_width;
-            if (m_cur_layer_id >= 0 && size_t(m_cur_layer_id) < block.layer_depths.size())
-                block_fill_height = block.layer_depths[m_cur_layer_id] - 2 * m_perimeter_width;
-            if (block_fill_height <= WT_EPSILON)
+            // Trolli Slicer: start behind the purge lines of this layer and leave out groups that are full, or the fill prints
+            // over the purge lines. From Snapmaker Orca, AGPL-3.0: https://github.com/Snapmaker/OrcaSlicer/commit/852dc60e6
+            const bool  has_layer_depth   = m_cur_layer_id >= 0 && size_t(m_cur_layer_id) < block.layer_depths.size();
+            const float block_layer_depth = has_layer_depth ? block.layer_depths[m_cur_layer_id] : block.depth;
+            if (block_layer_depth - 2 * m_perimeter_width <= WT_EPSILON)
                 continue;
+            const float fill_end = block.start_depth + block_layer_depth - m_perimeter_width;
+            if (block.cur_depth + EPSILON >= fill_end)
+                continue;
+            const float fill_start_y = std::max(block.cur_depth, block.start_depth + m_perimeter_width);
             fill_boxes.emplace_back(
-                Vec2f(m_perimeter_width, block.start_depth + m_perimeter_width),
+                Vec2f(m_perimeter_width, fill_start_y),
                 m_wipe_tower_width - 2 * m_perimeter_width,
-                block_fill_height);
+                fill_end - fill_start_y);
         }
     }
     if (fill_boxes.empty()) {
