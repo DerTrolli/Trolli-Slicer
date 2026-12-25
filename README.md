@@ -42,6 +42,7 @@ The original can already mix filaments and print a simple gradient. That part co
 - **New in 0.5.0: "Surface texture (experimental)"**, off by default. A pattern or a picture becomes a real relief on the surface, everywhere or only on one painted colour. (In the style of CNC Kitchen's texture tool.)
 - **New: gradients are visible before slicing**, on the model in the 3D view and while painting.
 - **Changed: larger mixing window.** It can be resized, remembers its size, shows a scale in mm, and lets you drag filaments into order.
+- **Fixed in 0.5.0:** projects with fewer than four filaments got wrong colour mixes when they were opened with the U1.
 - **Fixed:** an identical copy of an object with a gradient printed stripes; a gradient could print with the wrong tool.
 
 ### Print quality
@@ -52,6 +53,7 @@ The original can already mix filaments and print a simple gradient. That part co
 - **Fixed: the nozzle no longer dips into the fresh prime tower** on its way to a thin gradient pass. In the test print file with six cubes: 182 dips with the original, 0 with 0.3.9.
 - **Fixed in 0.4.0: internal bridges** get the anchor area they were meant to have. (OrcaSlicer 16056)
 - **New switches in 0.5.0, all off by default:** retract after outer wall (OrcaSlicer), hidden wall after the seam (Bambu Studio), top surface expansion under raised text (OrcaSlicer), slower short support lines (OrcaSlicer), pull back when crossing the tower (idea: OrcaSlicer 18464).
+- **New in 0.5.0: "Smoother slopes (experimental)"**, off by default. On flat slopes, domes and rounded tops the nozzle follows the model within a layer, so the steps get smaller. Not together with colour mixing on one plate. Not printed yet. (Ported from OrcaSlicer.)
 - **Fixed in 0.5.0: "No sparse layers" on the prime tower with a raft or gradients.** The nozzle printed parts too high and dipped into the tower, up to 0.85 mm.
 - **Fixed in 0.5.0: leaving an outer wall without pulling back** in gradients and mixes, 26 times in one test, now 4 very short ones.
 - **Fixed: the skirt** could be missing when a layer began with another filament than planned.

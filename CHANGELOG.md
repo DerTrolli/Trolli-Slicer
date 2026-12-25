@@ -35,12 +35,19 @@ New: painting stays
 
 New: Windows
 - The first Windows version: a folder in a ZIP file, no installer. "Trolli Slicer.exe" starts it, the settings are in the folder "data_dir" beside it, and nothing is changed in an installed Snapmaker Orca. It is built on GitHub's Windows machines, which also slice two test projects and compare them with Linux. Without Snapmaker's crash reports and without its connection program.
-- Addresses like file:///C:/... are understood. The setup assistant says Trolli Slicer.
+- Addresses like file:///C:/... are understood. The setup assistant says Trolli Slicer and no longer asks about usage data for Snapmaker, the answer is always no.
 
 New switches: gradients
 - **Plan top and bottom layers of gradients together** (Strength; try 4), with "Length of the color transitions" (4 mm) and "No retraction on gradient faces up to" (7 mm, alone 5 mm). The visible layer and the layers behind it are planned as a stack of see-through sheets. In the calculated pictures the random stripes and the crisscross on top of the six cubes become clean bands, and the upright cube gets one even purple. Retractions on the tops: 21 instead of 432. Slow gradients show a few broad bands. The filaments need a transmission distance (TD).
 - **Fewer tool changes in gradients.** With three filaments most layers need three instead of four changes. Six cubes: 408 instead of 541 changes, 4 h 48 min instead of 5 h 18 min, 5 g less. Four Benchies: 723 instead of 926 changes, 9 h 3 min instead of 9 h 40 min, 4 g less. There can be a small mark where the filament with the middle number is pure. It saves nothing with two filaments, and with a fixed mix on the same plate it can take slightly longer.
 - **Solid layers in the color of the face.** For a top or bottom in another color than the sides, like yellow over magenta. The face keeps its color for as many layers as you set, right up to the side walls. By calculation 8 layers make magenta under yellow faint, 12 hide it. Objects in one filament do not change.
+
+New switch: smoother slopes (experimental, never printed)
+- **Smoother slopes** (Quality): on flat slopes, domes and rounded tops the nozzle goes up and down a little within a layer and follows the model, so the steps get smaller. Walls, top surfaces, gap infill, ironing and the floor of pockets. Ported from OrcaSlicer, with checks of our own that no line runs into plastic that is already there. On the test wedges the nozzle is within 0.03 mm of the true slope.
+- The outer walls on flat slopes get thinner, that is how the method works. "Lower the walls on slopes over" is 0 (off) here; OrcaSlicer uses 35 degrees, which left some walls with less than half of their plastic.
+- Flat undersides, such as bridges and the tops of holes, can move up by one layer. Walls with fuzzy skin do not follow the model. The wall order Outer/Inner fits best, "Print infill first" less well.
+- It does not work with color mixing or gradients on the same plate, nor in spiral vase mode. The window asks, and such a plate is not sliced. Another plate of the project can use it.
+- The two settings for brick layers are hidden, because they do nothing yet.
 
 New switches: walls, tops, supports, tower
 - **Retract after outer wall**: always pull back when the nozzle leaves a visible wall (OrcaSlicer).
@@ -50,6 +57,7 @@ New switches: walls, tops, supports, tower
 - **Pull back when crossing the tower**: fewer strings on the prime tower (idea: OrcaSlicer 18464).
 
 Fixed
+- **Projects with fewer than four filaments** got wrong color mixes in the window: the U1 always has four filaments, the missing ones were added while the project was opened, and the numbers of the mixes moved, but not those in the model. A test project was sliced with 414 instead of 540 color changes. Projects that were saved with the U1 have four filaments and were never affected.
 - Prime tower with "No sparse layers" and a raft or gradients: the nozzle printed parts too high and dipped into the tower, up to 0.85 mm. All lines of a tower layer have one height now, the first layer with its brim is always there, and the nozzle goes up to the print before it changes the tool. Such a tower can need a little more plastic.
 - A low tower no longer gets drops of plastic from above: the nozzle stays pulled back until it is down.
 - The nozzle sometimes left an outer wall in gradients and mixes without pulling back: 26 ways up to 23.5 mm in one test, now 4 up to 1.1 mm.
