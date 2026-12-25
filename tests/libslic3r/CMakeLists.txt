@@ -25,6 +25,7 @@ add_executable(${_TEST_NAME}_tests
 	test_show_through.cpp
     test_local_z_loop_pieces.cpp
 	test_gradient_field.cpp
+	test_paint_transfer.cpp
 	test_file_uri.cpp
 	test_local_z_order_optimizer.cpp
 	test_placeholder_parser.cpp

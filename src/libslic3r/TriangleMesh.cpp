@@ -387,9 +387,10 @@ bool TriangleMesh::is_splittable() const
     return its_is_splittable(this->its);
 }
 
-std::vector<TriangleMesh> TriangleMesh::split() const
+std::vector<TriangleMesh> TriangleMesh::split(std::vector<std::vector<int>> *sources) const
 {
-    std::vector<indexed_triangle_set> itss = its_split(this->its);
+    std::vector<indexed_triangle_set> itss;
+    its_split(this->its, std::back_inserter(itss), sources);
     std::vector<TriangleMesh> out;
     out.reserve(itss.size());
     for (indexed_triangle_set &m : itss) {

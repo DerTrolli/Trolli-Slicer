@@ -94,6 +94,7 @@
 #include "libslic3r/Format/bbs_3mf.hpp"
 #include "libslic3r/GCode/ThumbnailData.hpp"
 #include "libslic3r/Model.hpp"
+#include "libslic3r/PaintTransfer.hpp"
 #include "libslic3r/SLA/Hollowing.hpp"
 #include "libslic3r/SLA/SupportPoint.hpp"
 #include "libslic3r/SLA/ReprojectPointsOnMesh.hpp"
@@ -13507,7 +13508,7 @@ void Plater::priv::split_object()
 
     wxBusyCursor wait;
     ModelObjectPtrs new_objects;
-    current_model_object->split(&new_objects);
+    current_model_object->split(&new_objects, wxGetApp().app_config->get_bool("keep_paint_on_mesh_change"));
     if (new_objects.size() == 1)
         // #ysFIXME use notification
         Slic3r::GUI::warning_catcher(q, _L("The selected object couldn't be split."));
@@ -14182,15 +14183,18 @@ static bool has_same_triangles(const ModelVolume& old_volume, const ModelVolume&
                       [](const stl_vertex& a, const stl_vertex& b) { return (a - b).cwiseAbs().maxCoeff() <= float(EPSILON); });
 }
 
-static void notify_paint_dropped(const ModelVolume& old_volume, NotificationManager& notification_manager)
+// Trolli Slicer: `found` is the share of the painted area that the new mesh got
+static void notify_paint_dropped(const ModelVolume& old_volume, double found, NotificationManager& notification_manager)
 {
-    if (old_volume.supported_facets.empty() && old_volume.seam_facets.empty() &&
-        old_volume.mmu_segmentation_facets.empty() && old_volume.fuzzy_skin_facets.empty())
+    if (!has_paint(old_volume) || found >= 0.98)
         return;
 
     notification_manager.push_notification(
         NotificationType::CustomSupportsAndSeamRemovedAfterRepair,
         NotificationManager::NotificationLevel::WarningNotificationLevel,
+        found >= 0.01 ?
+        GUI::format(_L("The new mesh differs from the old one. %1% %% of the painted area was carried over, the rest was removed. "
+                       "Use Undo to go back."), int(100. * found)) :
         _u8L("Painted supports, seams, colors and fuzzy skin were removed because the new mesh has different triangles. "
              "Use Undo to get them back."));
 }
@@ -14254,7 +14258,8 @@ bool Plater::priv::replace_volume_with_stl(int object_idx, int volume_idx, const
         new_volume->fuzzy_skin_facets.assign(old_volume->fuzzy_skin_facets);
     } else {
         new_volume->mmu_segmentation_facets.set_gradient_anchors(old_volume->mmu_segmentation_facets.gradient_anchors());
-        notify_paint_dropped(*old_volume, *notification_manager);
+        const bool keep_paint = wxGetApp().app_config->get_bool("keep_paint_on_mesh_change");
+        notify_paint_dropped(*old_volume, keep_paint ? carry_paint_over(*old_volume, *new_volume) : 0., *notification_manager);
     }
     std::swap(old_model_object->volumes[volume_idx], old_model_object->volumes.back());
     old_model_object->delete_volume(old_model_object->volumes.size() - 1);
@@ -14672,7 +14677,8 @@ void Plater::priv::reload_from_disk()
                 } else {
                     if (new_volume->mmu_segmentation_facets.gradient_anchors().empty())
                         new_volume->mmu_segmentation_facets.set_gradient_anchors(old_volume->mmu_segmentation_facets.gradient_anchors());
-                    notify_paint_dropped(*old_volume, *notification_manager);
+                    const bool keep_paint = wxGetApp().app_config->get_bool("keep_paint_on_mesh_change");
+                    notify_paint_dropped(*old_volume, keep_paint ? carry_paint_over(*old_volume, *new_volume) : 0., *notification_manager);
                 }
                 std::swap(old_model_object->volumes[vol_idx], old_model_object->volumes.back());
                 old_model_object->delete_volume(old_model_object->volumes.size() - 1);

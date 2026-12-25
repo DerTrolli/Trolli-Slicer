@@ -13,6 +13,7 @@
 #include "slic3r/GUI/format.hpp"
 #include "slic3r/Utils/UndoRedo.hpp"
 #include "libslic3r/AppConfig.hpp"
+#include "libslic3r/PaintTransfer.hpp"
 #include "libslic3r/TriangleMeshSlicer.hpp"
 
 #include "imgui/imgui_internal.h"
@@ -1417,6 +1418,11 @@ void GLGizmoCut3D::on_set_state()
         // initiate archived values
         m_ar_plane_center   = m_plane_center;
         m_start_dragging_m  = m_rotation_m;
+        m_keep_paint        = wxGetApp().app_config->get_bool("cut_keep_paint");
+        m_has_paint         = false;
+        if (const int object_idx = m_parent.get_selection().get_object_idx(); object_idx >= 0 && object_idx < int(m_parent.get_model()->objects.size()))
+            for (const ModelVolume* volume : m_parent.get_model()->objects[object_idx]->volumes)
+                m_has_paint |= volume->is_model_part() && has_paint(*volume);
         reset_cut_by_contours();
 
         m_parent.request_extra_frame();
@@ -2033,10 +2039,11 @@ void GLGizmoCut3D::PartSelection::add_object(const ModelObject* object)
 }
 
 
-GLGizmoCut3D::PartSelection::PartSelection(const ModelObject* mo, const Transform3d& cut_matrix, int instance_idx_in, const Vec3d& center, const Vec3d& normal, const CommonGizmosDataObjects::ObjectClipper& oc)
+GLGizmoCut3D::PartSelection::PartSelection(const ModelObject* mo, const Transform3d& cut_matrix, int instance_idx_in, const Vec3d& center, const Vec3d& normal, const CommonGizmosDataObjects::ObjectClipper& oc, bool keep_paint)
     : m_instance_idx(instance_idx_in)
 {
-    Cut cut(mo, instance_idx_in, cut_matrix);
+    Cut cut(mo, instance_idx_in, cut_matrix, ModelObjectCutAttribute::KeepUpper | ModelObjectCutAttribute::KeepLower | ModelObjectCutAttribute::KeepAsParts |
+                                             only_if(keep_paint, ModelObjectCutAttribute::KeepPaint));
     add_object(cut.perform_with_plane().front());
 
     const ModelVolumePtrs& volumes = model_object()->volumes;
@@ -2044,7 +2051,7 @@ GLGizmoCut3D::PartSelection::PartSelection(const ModelObject* mo, const Transfor
     // split to parts
     for (int id = int(volumes.size())-1; id >= 0; id--)
         if (volumes[id]->is_splittable())
-            volumes[id]->split(1);
+            volumes[id]->split(1, keep_paint);
 
     m_parts.clear();
     for (const ModelVolume* volume : volumes) {
@@ -2578,7 +2585,7 @@ void GLGizmoCut3D::process_contours()
     }
     else {
         reset_cut_by_contours();
-        m_part_selection = PartSelection(model_objects[object_idx], get_cut_matrix(selection), instance_idx, m_plane_center, m_cut_normal, *m_c->object_clipper());
+        m_part_selection = PartSelection(model_objects[object_idx], get_cut_matrix(selection), instance_idx, m_plane_center, m_cut_normal, *m_c->object_clipper(), m_keep_paint);
     }
 
     toggle_model_objects_visibility();
@@ -3012,6 +3019,18 @@ void GLGizmoCut3D::render_cut_plane_input_window(CutConnectors &connectors, floa
                 m_rotate_upper = m_rotate_lower = false;
             }
         m_imgui->disabled_end();
+
+        // Trolli Slicer
+        if (m_has_paint) {
+            if (m_imgui->bbl_checkbox(_L("Keep painting"), m_keep_paint)) {
+                wxGetApp().app_config->set_bool("cut_keep_paint", m_keep_paint);
+                // The parts to choose from were cut with the other setting.
+                if (mode == CutMode::cutPlanar && m_part_selection.valid())
+                    reset_cut_by_contours();
+            }
+            if (ImGui::IsItemHovered())
+                m_imgui->tooltip(_L("Colors, supports, seams and fuzzy skin that you painted stay on both parts. The new cut surface is not painted."), ImGui::GetFontSize() * 20.0f);
+        }
     }
 
     ImGui::Separator();
@@ -3612,6 +3631,7 @@ void GLGizmoCut3D::perform_cut(const Selection& selection)
                                               only_if(m_place_on_cut_lower, ModelObjectCutAttribute::PlaceOnCutLower) |
                                               only_if(m_rotate_upper, ModelObjectCutAttribute::FlipUpper) |
                                               only_if(m_rotate_lower, ModelObjectCutAttribute::FlipLower) |
+                                              only_if(m_keep_paint, ModelObjectCutAttribute::KeepPaint) |
                                               only_if(dowels_count > 0, ModelObjectCutAttribute::CreateDowels) |
                                               only_if(!has_connectors && !cut_with_groove && cut_mo->cut_id.id().invalid(), ModelObjectCutAttribute::InvalidateCutInfo);
 
