@@ -36,7 +36,7 @@ jobs:
           - part: occt
             targets: dep_OCCT dep_OpenCSG dep_GLFW dep_NLopt dep_Cereal dep_libnoise
           - part: opencv
-            targets: dep_OpenCV dep_OpenSSL dep_CURL
+            targets: dep_ZLIB dep_OpenCV dep_OpenSSL dep_CURL
           - part: wx
             targets: dep_wxWidgets
           - part: boost
@@ -111,7 +111,7 @@ jobs:
       - name: Errors
         if: failure()
         shell: cmd
-        run: type errors-${{ matrix.part }}.txt
+        run: type build\errors-${{ matrix.part }}.txt
       - name: Keep the compiled files
         if: always()
         uses: actions/cache/save@v4
@@ -135,14 +135,14 @@ jobs:
         with:
           path: build
           key: win-gui-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: win-gui-
+          restore-keys: win-gui-${{ github.run_id }}-
           fail-on-cache-miss: true
       - run: Move-Item build build_gui
       - uses: actions/cache/restore@v4
         with:
           path: build
           key: win-core-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: win-core-
+          restore-keys: win-core-${{ github.run_id }}-
           fail-on-cache-miss: true
       - name: Put the two halves together
         shell: cmd
@@ -150,7 +150,7 @@ jobs:
           robocopy build_gui\src\slic3r build\src\slic3r /MIR /COPY:DAT /DCOPY:DAT /NFL /NDL /NJH
           if %ERRORLEVEL% GEQ 8 exit /b 1
           rmdir /s /q build_gui
-          python trolli\tools\build\ci_mtimes.py build
+          python trolli\tools\build\ci_mtimes.py build merged
       - name: Link
         shell: cmd
         run: |

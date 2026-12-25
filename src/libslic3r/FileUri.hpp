@@ -40,6 +40,11 @@ inline std::string path_from_file_uri(const std::string& text)
         }
         path += text[pos];
     }
+#ifdef _WIN32
+    // file:///C:/dir/a.3mf: the slash before the drive letter is not part of the path
+    if (path.size() >= 3 && path[0] == '/' && std::isalpha((unsigned char) path[1]) && path[2] == ':')
+        path.erase(0, 1);
+#endif
     return path;
 }
 
