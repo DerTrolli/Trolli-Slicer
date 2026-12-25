@@ -35,7 +35,7 @@ function Slice($name, $grams, $time, $changes) {
 Slice 'vyper' 1.97 '9m 34s' ''
 Slice 'gradient' 73.98 '5h 17m 47s' '540'
 
-Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing, Microsoft.VisualBasic
 function Picture($file) {
     $b = [Windows.Forms.SystemInformation]::VirtualScreen
     $i = New-Object Drawing.Bitmap $b.Width, $b.Height
@@ -43,7 +43,8 @@ function Picture($file) {
     try { $gfx.CopyFromScreen($b.Left, $b.Top, 0, 0, $i.Size); $i.Save("$Out\$file.png") } catch { Write-Host "::warning::no picture: $_" }
     $gfx.Dispose(); $i.Dispose()
 }
-function Window($name, $arguments, $seconds) {
+# $keys: pressed one after the other once the window is open, with a picture 25 seconds after each
+function Window($name, $arguments, $seconds, $keys) {
     $p = if ($arguments) { Start-Process $exe -PassThru -ArgumentList $arguments } else { Start-Process $exe -PassThru }
     $null = $p.Handle
     foreach ($s in $seconds) {
@@ -53,12 +54,22 @@ function Window($name, $arguments, $seconds) {
         $p.Refresh()
         Write-Host "window ${name}: running, title '$($p.MainWindowTitle)', answers: $($p.Responding), $([int]($p.WorkingSet64/1MB)) MB"
     }
+    $n = 0
+    foreach ($k in $keys) {
+        $n++
+        try { [Microsoft.VisualBasic.Interaction]::AppActivate($p.Id) } catch { Write-Host "::warning::window ${name}: not in front" }
+        Start-Sleep 1; [Windows.Forms.SendKeys]::SendWait($k); Start-Sleep 25
+        Picture "$name-key$n"
+        if ($p.HasExited) { Write-Host "::error::window ${name}: closed after the keys '$k' with code $($p.ExitCode)"; $script:bad++; return }
+        $p.Refresh(); Write-Host "window ${name}: after '$k' answers: $($p.Responding), $([int]($p.WorkingSet64/1MB)) MB"
+    }
     $null = $p.CloseMainWindow(); Start-Sleep 5
     if (-not $p.HasExited) { $p.Kill() }
     Start-Sleep 3
 }
-Window 'first' $null @(20, 40)
-Window 'project' "`"$tests\vyper.3mf`"" @(30, 45)
+Window 'first' $null @(30)
+Window 'project' "`"$tests\vyper.3mf`"" @(30) @('{ENTER}', '{ENTER}', '^r')
+Window 'gradient' "`"$tests\gradient.3mf`"" @(30) @('{ENTER}', '{ENTER}', '^r')
 Get-ChildItem "$dir\data_dir" -Recurse -Depth 1 | Select-Object -First 40 | Format-Table FullName, Length
 Copy-Item "$dir\data_dir\log" "$Out\log" -Recurse -ErrorAction SilentlyContinue
 if (Test-Path "$env:APPDATA\Snapmaker_Orca") { Write-Host "::warning::the program also wrote to $env:APPDATA\Snapmaker_Orca" }
