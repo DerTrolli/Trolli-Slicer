@@ -5394,7 +5394,7 @@ void PrintConfigDef::init_fff_params()
     def = this->add("gradient_fewer_tool_changes", coBool);
     def->label = L("Fewer tool changes in gradients (experimental)");
     def->category = L("Material");
-    def->tooltip = L("The filament with the lower number always prints first in a layer. With three filaments this needs three instead of four "
+    def->tooltip = L("The filament with the lower number normally prints first in a layer. With three filaments this needs three instead of four "
                      "tool changes per layer, which saves time and plastic. The walls can show a small mark where the filament with the middle "
                      "number is pure. Saves nothing with two filaments.");
     def->mode = comAdvanced;
