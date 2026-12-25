@@ -113,6 +113,12 @@ A printer can lay a line across a gap, like a rope over a ditch, if both ends ho
 
 Since 0.5.0 a wall over open air is printed in **one colour, in one go, at the full height of the layer**, and it holds on to solid ground at both ends. In the four Benchies, 21 wall ends hung in the air before. Now there are none. If you look closely you can find the bridge as one thin line in a single colour.
 
+## Cutting a painted model
+
+A model is a skin of thousands of small triangles, and paint is stored on them. A cut makes new triangles, so all painting used to be lost. Since 0.5.0 every new triangle looks up which old triangle lay in the same place and takes over its paint: colours, supports, seams and fuzzy skin. The cut face itself stays unpainted.
+
+The same trick works when a model is split, made simpler or replaced by a new file. It also makes a new tool possible, still an experiment and switched off: a pattern or a picture pressed into the surface as a real relief, without losing the colours.
+
 ## The prime tower
 
 Next to a model in several colours stands a block that nobody ordered. This is the **prime tower**. A toolhead that has been waiting drips a little, and its first plastic does not flow evenly. So after each change it first prints a bit on the tower, and only then on the model.
@@ -182,7 +188,7 @@ Things we took back or got wrong:
 | 0.3.8 | Bambu Lab filaments, uploads that survive weak Wi-Fi | Benchy sliced; never installed on its own, its changes are part of 0.3.9 |
 | 0.3.9 | Fewer colour changes, see-through values, gradients across flat faces, security fixes | 47 automatic tests, eight projects checked move by move, ten upload cases with a simulated printer, hidden screen; not printed when its changelog entry was written |
 | 0.4.0 | Solid body inside (off by default), shorter ways, repaired profiles for other printers | 47 automatic tests, one independent check of all changes, 20 projects sliced and compared with 0.3.9, hidden screen; not printed when its changelog entry was written |
-| 0.5.0 | Bridges in one colour, repaired low towers; as switches: cleaner tops, fewer colour changes, better seams and supports; first Windows version | @TESTS@ |
+| 0.5.0 | Bridges in one colour, repaired low towers; as switches: cleaner tops, fewer colour changes, better seams and supports; painting survives a cut; first Windows version | @TESTS@ |
 
 ## Short answers to likely questions
 

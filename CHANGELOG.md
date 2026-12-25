@@ -26,6 +26,17 @@ New, always on
 - **The same model gives the same G-code every time.** Before, two slices of the same project could differ (the original has this too).
 - Slicing is about 10 % faster on the plate with the four Benchies.
 
+New: painting stays
+- **When you cut a model**, colors, supports, seams and fuzzy skin that you painted stay on both halves: straight cuts, cuts by contour and cuts with a groove. The new cut surface is not painted and prints in the filament of the part. "Keep painting" in the cut window switches it off; the box is only there if the object is painted.
+- **When a model changes in other ways**: split to objects or parts, simplify, subdivision, "Replace with STL" and "Reload from disk". If the new file has another shape, a message says how much of the painted area was carried over. Setting in the preferences: "Keep painting when a model changes", on by default. Undo brings the old state back.
+- Plugs and dowels of a cut get the filament of the part they sit in. Before, they got the filament of the whole object.
+- **Surface texture (experimental)**, off by default, switched on in the preferences (then restart): a pattern (ribs, waves, knurl, bumps, noise) or your own picture becomes a real relief, everywhere or only where one filament is painted. The painting stays.
+- Limits: a gradient starts again in each half after a cut. Cutting a large flat model with very fine painting can take some seconds.
+
+New: Windows
+- The first Windows version: a folder in a ZIP file, no installer. "Trolli Slicer.exe" starts it, the settings are in the folder "data_dir" beside it, and nothing is changed in an installed Snapmaker Orca. It is built on GitHub's Windows machines, which also slice two test projects and compare them with Linux. Without Snapmaker's crash reports and without its connection program.
+- Addresses like file:///C:/... are understood. The setup assistant says Trolli Slicer.
+
 New switches: gradients
 - **Plan top and bottom layers of gradients together** (Strength; try 4), with "Length of the color transitions" (4 mm) and "No retraction on gradient faces up to" (7 mm, alone 5 mm). The visible layer and the layers behind it are planned as a stack of see-through sheets. In the calculated pictures the random stripes and the crisscross on top of the six cubes become clean bands, and the upright cube gets one even purple. Retractions on the tops: 21 instead of 432. Slow gradients show a few broad bands. The filaments need a transmission distance (TD).
 - **Fewer tool changes in gradients.** With three filaments most layers need three instead of four changes. Six cubes: 408 instead of 541 changes, 4 h 48 min instead of 5 h 18 min, 5 g less. Four Benchies: 723 instead of 926 changes, 9 h 3 min instead of 9 h 40 min, 4 g less. There can be a small mark where the filament with the middle number is pure. It saves nothing with two filaments, and with a fixed mix on the same plate it can take slightly longer.

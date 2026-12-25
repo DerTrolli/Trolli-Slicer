@@ -76,13 +76,13 @@ Looked at and not taken
 
 ### 0.5.0 (decided by the owner on 2026-12-24; not in 0.4.0, or the step gets too big to test)
 
-- [ ] Pull the filament back after every outer wall (OrcaSlicer 16982), better hidden seams (Bambu Studio 2.9.2), slower thin support branches, paint that survives a cut (Bambu Studio 10613); see [the feature list](FEATURE-LIST-2026-12-24.md)
+- [x] Pull the filament back after every outer wall (OrcaSlicer 16982), better hidden seams (Bambu Studio 2.9.2), slower thin support branches, paint that survives a cut (Bambu Studio 10613); see [the feature list](FEATURE-LIST-2026-12-24.md) **0.5.0:** all four done; the first three are switches.
 - [ ] Brick layers and smoother slopes (Z anti-aliasing) as switches that exclude gradients and color mixing. Both directions: with a gradient or mix in use they can not be turned on; with one of them on, adding a gradient or mix says that the two do not work together and which one to turn off. Also when a project or preset is loaded, and as an error before slicing
 
-- [ ] **One transfer of everything painted onto a changed mesh** (idea of the owner, 2026-12-24): colors and gradients, supports, seams, fuzzy skin, from the old triangles to the new ones. Build it once in libslic3r, not in the tools:
+- [x] **0.5.0, except that a gradient starts again in each half of a cut.** **One transfer of everything painted onto a changed mesh** (idea of the owner, 2026-12-24): colors and gradients, supports, seams, fuzzy skin, from the old triangles to the new ones. Build it once in libslic3r, not in the tools:
   1. The cut tool uses it first (the surface stays where it was, only the triangles change; the new cut face stays unpainted). Read Bambu Studio 10613 and what OrcaSlicer's texture bake does before writing anything
   2. Then the CNC Kitchen bump mesh / surface textures, see [SURFACE-TEXTURES.md](SURFACE-TEXTURES.md): many more triangles and a moved surface, so look up the old triangle each new one came from, not the nearest one. OrcaSlicer's own texture tool already carries paint over: port that one
-  3. Then "Replace with STL", which today copies paint by triangle number even onto a different mesh
+  3. Then "Replace with STL", which copied paint by triangle number even onto a different mesh (0.5.0: goes by the surface)
   - Tests: painted area per color before and after, thin painted lines, gradient lines keep their start and end, file size and time with 750,000 triangles
 
 ### 1.0: other printers (wish of the owner, 2026-12-24; researched the same day, sources AGPL-3.0 except where noted)

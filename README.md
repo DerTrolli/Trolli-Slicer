@@ -39,6 +39,7 @@ The original can already mix filaments and print a simple gradient. That part co
 - **New in 0.5.0: bridges in one colour.** Where a gradient wall crosses open air, like the beam over the front window of the Benchy, it is printed in one filament and one full layer, with solid ground at both ends. Two colours cannot meet in the air. Always on.
 - **New in 0.5.0: "Plan top and bottom layers of gradients together"**, off by default. The visible layer and those behind it are planned as a stack of see-through sheets, so that clean bands take the place of random stripes. It also avoids nearly all retractions on such faces. Calculated, not printed yet.
 - **New in 0.5.0: "Solid layers in the color of the face"**, off by default. A yellow top over magenta sides keeps yellow below it for as many layers as you set.
+- **New in 0.5.0: "Surface texture (experimental)"**, off by default. A pattern or a picture becomes a real relief on the surface, everywhere or only on one painted colour. (In the style of CNC Kitchen's texture tool.)
 - **New: gradients are visible before slicing**, on the model in the 3D view and while painting.
 - **Changed: larger mixing window.** It can be resized, remembers its size, shows a scale in mm, and lets you drag filaments into order.
 - **Fixed:** an identical copy of an object with a gradient printed stripes; a gradient could print with the wrong tool.
@@ -106,7 +107,7 @@ The original can already mix filaments and print a simple gradient. That part co
 - **Fixed: undo and redo after filaments were deleted, merged or added** keep the right colours.
 - **Fixed: adding a filament or deleting a mix** no longer moves objects to another filament. Merging filaments moves manual filament changes only once (not tested by hand).
 - **Fixed: the "height weighted" mix setting** could change the wrong mix after another mix had been deleted.
-- **Fixed: "Replace with STL" and "Reload from disk"** keep paint only when the new mesh has the same triangles, and say so otherwise.
+- **New in 0.5.0: painting stays when a model changes.** Colours, supports, seams and fuzzy skin stay when you cut, split, simplify, subdivide, replace or reload a model. A message says so if less than 98 % could be kept.
 - **Fixed: damaged project files** with huge or false mix lists are cut to a sensible size.
 - **Fixed in 0.4.0: the prime tower could go missing** when a whole plate had the same gradient.
 - **Fixed in 0.4.0: slicing again after a change of the walls** gives the same result as a fresh slice. (OrcaSlicer 17335)
