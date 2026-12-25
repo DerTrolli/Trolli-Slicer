@@ -235,3 +235,52 @@ TEST_CASE("Small support lines", "[walls]")
     CHECK(slower > 10);
     CHECK(first_layer == 0);
 }
+
+TEST_CASE("Top surface expansion", "[walls]")
+{
+    // 40 x 30 x 1 mm with a knob of 8 mm in the middle, and beside it a covered plate 0.5 mm away
+    TriangleMesh plate = make_cube(40., 30., 1.);
+    plate.merge(box(16.f, 11.f, 1.f, 8.f, 8.f, 2.f));
+    TriangleMesh covered = box(40.5f, 0.f, 0.f, 10.f, 30.f, 3.f);
+    plate.merge(covered);
+    // area found as top, in mm2: on the plate without the knob, under the knob, in the covered plate
+    struct Areas { double open, knob, neighbour; };
+    const auto areas = [&plate](const Items &items) {
+        Items all{{"wall_loops", "2"}, {"only_one_wall_top", "0"}, {"top_shell_layers", "2"}, {"bottom_shell_layers", "2"}, {"sparse_infill_density", "15%"}};
+        all.insert(items.begin(), items.end());
+        Sliced sliced;
+        slice(sliced, {plate}, walls_config(all));
+        const PrintObject &object = *sliced.print.objects().front();
+        const Layer       *layer  = object.get_layer(4);
+        REQUIRE(std::abs(layer->print_z - 1.) < 0.001);
+        ExPolygons tops;
+        for (const LayerRegion *region : layer->regions())
+            for (const Surface &surface : region->slices.surfaces) // fill_surfaces also hold the usual anchor under the knob, option or not
+                if (surface.surface_type == stTop)
+                    tops.emplace_back(surface.expolygon);
+        const Point origin = get_extents(object.get_layer(0)->lslices).min;
+        const auto  in     = [&tops, &origin](double x, double y, double dx, double dy) {
+            Polygon area{Point::new_scale(x, y), Point::new_scale(x + dx, y), Point::new_scale(x + dx, y + dy), Point::new_scale(x, y + dy)};
+            area.translate(origin);
+            return Slic3r::area(intersection_ex(tops, ExPolygons{ExPolygon(area)})) * SCALING_FACTOR * SCALING_FACTOR;
+        };
+        const double knob = in(16., 11., 8., 8.);
+        return Areas{in(0., 0., 40., 30.) - knob, knob, in(40.4, 0., 11., 30.)};
+    };
+    const Areas off     = areas({});
+    const Areas on      = areas({{"top_surface_expansion", "5"}});
+    const Areas half    = areas({{"top_surface_expansion", "2"}});
+    const Areas inward  = areas({{"top_surface_expansion", "5"}, {"top_surface_expansion_direction", "inward"}});
+    const Areas outward = areas({{"top_surface_expansion", "5"}, {"top_surface_expansion_direction", "outward"}});
+    CHECK(off.open > 900.);
+    CHECK(off.knob < 1.);
+    CHECK(on.knob > 63.);      // 8 x 8 mm, closed
+    CHECK(half.knob > 40.);    // a ring of 2 mm, 48 mm2
+    CHECK(half.knob < 56.);
+    CHECK(inward.knob > 63.);
+    CHECK(outward.knob < 1.);  // nothing in the hole
+    for (const Areas &a : {on, half, inward, outward}) {
+        CHECK(a.open > off.open - 0.5);
+        CHECK(a.neighbour < 0.1); // not over the gap
+    }
+}

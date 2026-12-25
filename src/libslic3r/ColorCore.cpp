@@ -44,6 +44,7 @@ PrintRegionConfig body_config(const PrintRegionConfig &around)
     body.ironing_type.value           = IroningType::NoIroning;
     body.seam_slope_type.value        = SeamScarfType::None;
     body.retract_after_outer_wall.value = false;
+    body.top_surface_expansion.value  = 0.;
     return body;
 }
 
