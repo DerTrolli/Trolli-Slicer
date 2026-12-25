@@ -175,12 +175,11 @@ static std::vector<unsigned int> rotate_extruders_to_start_with(const std::vecto
     return rotated;
 }
 
-static std::vector<LocalZWipeTowerToolchange> collect_local_z_wipe_tower_toolchanges(
-    const Print                              &print,
-    const std::vector<GCode::LayerToPrint>   &layers,
-    int                                       start_extruder,
-    double                                    layer_print_z,
-    const std::vector<unsigned int>          &layer_extruders)
+// The passes of one print height with the filaments that have something to print there. This only reads geometry, so it can run
+// for many heights at once. The tools are chosen after it, height by height: they depend on the tool the last height ended with.
+// The split into two functions is from Snapmaker/OrcaSlicer c264cb9a3 (https://github.com/Snapmaker/OrcaSlicer), AGPL-3.0.
+static std::vector<LocalZWipeTowerPassRef> collect_local_z_wipe_tower_passes(const Print                            &print,
+                                                                             const std::vector<GCode::LayerToPrint> &layers)
 {
     std::vector<LocalZWipeTowerPassRef> pass_refs;
     const bool  local_z_whole_objects_enabled = print.full_print_config().opt_bool("dithering_local_z_whole_objects");
@@ -272,12 +271,26 @@ static std::vector<LocalZWipeTowerToolchange> collect_local_z_wipe_tower_toolcha
                     pass_ref.extruders.push_back(unsigned(extruder_id));
             }
 
-            // Trolli Slicer: these change the tool together with the infill, which is planned after this.
-            LocalZOrderOptimizer::take_passes_for_infill_round(plan, layer_print_z, layer_extruders, pass_ref.extruders);
             if (!pass_ref.extruders.empty())
                 pass_refs.emplace_back(std::move(pass_ref));
         }
     }
+
+    return pass_refs;
+}
+
+static std::vector<LocalZWipeTowerToolchange> collect_local_z_wipe_tower_toolchanges(
+    std::vector<LocalZWipeTowerPassRef>       pass_refs,
+    int                                       start_extruder,
+    double                                    layer_print_z,
+    const std::vector<unsigned int>          &layer_extruders)
+{
+    // Trolli Slicer: these change the tool together with the infill, which is planned after this.
+    for (LocalZWipeTowerPassRef &pass_ref : pass_refs)
+        LocalZOrderOptimizer::take_passes_for_infill_round(*pass_ref.plan, layer_print_z, layer_extruders, pass_ref.extruders);
+    pass_refs.erase(std::remove_if(pass_refs.begin(), pass_refs.end(),
+                                   [](const LocalZWipeTowerPassRef &pass_ref) { return pass_ref.extruders.empty(); }),
+                    pass_refs.end());
 
     std::sort(pass_refs.begin(), pass_refs.end(), [](const LocalZWipeTowerPassRef &lhs, const LocalZWipeTowerPassRef &rhs) {
         assert(lhs.plan != nullptr && rhs.plan != nullptr);
@@ -3412,6 +3425,31 @@ void Print::_make_wipe_tower()
         const std::vector<std::pair<coordf_t, std::vector<GCode::LayerToPrint>>> layers_to_print = GCode::collect_layers_to_print(*this);
         size_t layers_to_print_idx = 0;
 
+        // The slow part of the planning below, for all the heights it will visit at once.
+        std::vector<std::vector<LocalZWipeTowerPassRef>> local_z_passes(layers_to_print.size());
+        {
+            std::vector<size_t> heights;
+            size_t              idx = 0;
+            for (const auto &layer_tools : m_wipe_tower_data.tool_ordering.layer_tools()) {
+                if (!layer_tools.has_wipe_tower)
+                    continue;
+                while (idx + 1 < layers_to_print.size() && layers_to_print[idx].first + EPSILON < layer_tools.print_z)
+                    ++idx;
+                if (idx < layers_to_print.size() && std::abs(layers_to_print[idx].first - layer_tools.print_z) <= EPSILON &&
+                    (heights.empty() || heights.back() != idx))
+                    heights.push_back(idx);
+                if (&layer_tools == &m_wipe_tower_data.tool_ordering.back() || (&layer_tools + 1)->wipe_tower_partitions == 0)
+                    break;
+            }
+            tbb::parallel_for(tbb::blocked_range<size_t>(0, heights.size(), 8), [&](const tbb::blocked_range<size_t> &range) {
+                for (size_t i = range.begin(); i < range.end(); ++i) {
+                    this->throw_if_canceled();
+                    local_z_passes[heights[i]] = collect_local_z_wipe_tower_passes(*this, layers_to_print[heights[i]].second);
+                }
+            });
+            this->throw_if_canceled();
+        }
+
         // wipe_tower.set_retract();
         // wipe_tower.set_zhop();
 
@@ -3443,8 +3481,18 @@ void Print::_make_wipe_tower()
                 bool first_layer = &layer_tools == &m_wipe_tower_data.tool_ordering.front();
 
                 if (layers_with_same_print_z != nullptr) {
+                    static const bool validate_local_z = std::getenv("ORCA_LOCAL_Z_VALIDATE") != nullptr;
+                    if (validate_local_z) {
+                        const std::vector<LocalZWipeTowerPassRef>  serial   = collect_local_z_wipe_tower_passes(*this, *layers_with_same_print_z);
+                        const std::vector<LocalZWipeTowerPassRef> &prepared = local_z_passes[layers_to_print_idx];
+                        if (!std::equal(prepared.begin(), prepared.end(), serial.begin(), serial.end(),
+                                        [](const LocalZWipeTowerPassRef &lhs, const LocalZWipeTowerPassRef &rhs) {
+                                            return lhs.layer_to_print_idx == rhs.layer_to_print_idx && lhs.plan == rhs.plan && lhs.extruders == rhs.extruders;
+                                        }))
+                            BOOST_LOG_TRIVIAL(error) << "Local-Z wipe tower passes differ from the serial ones print_z=" << layer_tools.print_z;
+                    }
                     const std::vector<LocalZWipeTowerToolchange> local_z_toolchanges =
-                        collect_local_z_wipe_tower_toolchanges(*this, *layers_with_same_print_z, int(current_extruder_id), layer_tools.print_z,
+                        collect_local_z_wipe_tower_toolchanges(local_z_passes[layers_to_print_idx], int(current_extruder_id), layer_tools.print_z,
                                                                layer_tools.extruders);
                     for (const LocalZWipeTowerToolchange &toolchange : local_z_toolchanges) {
                         wipe_tower.plan_local_z_toolchange((float) layer_tools.print_z, (float) layer_tools.wipe_tower_layer_height,
