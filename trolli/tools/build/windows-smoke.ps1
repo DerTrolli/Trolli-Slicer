@@ -67,9 +67,50 @@ function Window($name, $arguments, $seconds, $keys) {
     if (-not $p.HasExited) { $p.Kill() }
     Start-Sleep 3
 }
-Window 'first' $null @(30)
-Window 'project' "`"$tests\vyper.3mf`"" @(30) @('{ENTER}', '{ENTER}', '^r')
-Window 'gradient' "`"$tests\gradient.3mf`"" @(30) @('{ENTER}', '{ENTER}', '^r')
+# The setup assistant is a web page: its buttons are pressed through the debugging port of WebView2.
+function Page($script) {
+    $t = (Invoke-RestMethod 'http://127.0.0.1:9222/json') | Where-Object { $_.url -like '*guide*' } | Select-Object -First 1
+    if (-not $t) { return $null }
+    $ws = [Net.WebSockets.ClientWebSocket]::new(); $no = [Threading.CancellationToken]::None
+    $ws.ConnectAsync($t.webSocketDebuggerUrl, $no).Wait()
+    $q = @{ id = 1; method = 'Runtime.evaluate'; params = @{ expression = $script; returnByValue = $true } } | ConvertTo-Json -Depth 5 -Compress
+    $ws.SendAsync([Text.Encoding]::UTF8.GetBytes($q), 'Text', $true, $no).Wait()
+    $buf = [byte[]]::new(1MB); $text = ''
+    do { $r = $ws.ReceiveAsync($buf, $no).Result; $text += [Text.Encoding]::UTF8.GetString($buf, 0, $r.Count) } until ($r.EndOfMessage)
+    $ws.Dispose()
+    $a = ($text | ConvertFrom-Json).result
+    if ($a.exceptionDetails) { return "ERROR $($a.exceptionDetails.exception.description)" }
+    $a.result.value
+}
+function Assistant($printer) {
+    $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9222 --remote-allow-origins=*'
+    $p = Start-Process $exe -PassThru; $null = $p.Handle
+    Start-Sleep 30; Picture 'assistant-1'
+    $steps = @(
+        "document.querySelector('#StartBtn').click(); location.pathname",
+        "ChooseRegion('Europe'); document.querySelector('#AcceptBtn').click(); location.pathname",
+        "var b = document.querySelectorAll('input[model=`"$printer`"]'); b.forEach(x => { x.scrollIntoView(); if (!x.checked) x.click(); }); b.length + ' printers, ' + location.pathname",
+        "document.querySelector('#AcceptBtn').click(); location.pathname",
+        "document.querySelectorAll('input[filalist]').length + ' filaments, ' + Array.from(document.querySelectorAll('input[filalist]')).filter(x => x.checked).length + ' chosen, ' + location.pathname",
+        "FinishGuide(); location.pathname")
+    $n = 1
+    foreach ($s in $steps) {
+        $n++; Write-Host "assistant ${n}: $(Page $s)"; Start-Sleep 6; Picture "assistant-$n"
+        if ($p.HasExited) { Write-Host "::error::assistant: the program ended with code $($p.ExitCode)"; $script:bad++; return }
+    }
+    Start-Sleep 15; Picture 'assistant-end'
+    $null = $p.CloseMainWindow(); Start-Sleep 5
+    if (-not $p.HasExited) { Write-Host "::warning::assistant: had to be ended"; $p.Kill() }
+    $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = $null
+    Start-Sleep 3
+    $c = Get-Content "$dir\data_dir\Snapmaker_Orca.conf" -Raw
+    if ($c -notmatch [regex]::Escape($printer)) { Write-Host "::error::assistant: $printer is not in the settings"; $script:bad++ }
+}
+# what happens at a new user's: choose the printer, then open a model and slice it
+Assistant 'Anycubic Vyper'
+Window 'model' "`"$dir\resources\handy_models\OrcaToleranceTest.stl`"" @(25) @('^r')
+Window 'project' "`"$tests\vyper.3mf`"" @(25) @('{ENTER}', '^r')
+Window 'gradient' "`"$tests\gradient.3mf`"" @(25) @('{ENTER}', '^r')
 Get-ChildItem "$dir\data_dir" -Recurse -Depth 1 | Select-Object -First 40 | Format-Table FullName, Length
 Copy-Item "$dir\data_dir\log" "$Out\log" -Recurse -ErrorAction SilentlyContinue
 if (Test-Path "$env:APPDATA\Snapmaker_Orca") { Write-Host "::warning::the program also wrote to $env:APPDATA\Snapmaker_Orca" }

@@ -63,7 +63,9 @@ function GotoPolicyPage()
 	SendWXMessage( JSON.stringify(tSend) );
 	
 
-	window.location.href="../3/index.html";
+	// Trolli Slicer sends no usage data to Snapmaker, so nobody is asked for it (page 3).
+	SendWXMessage( JSON.stringify({ sequence_id: tSend['sequence_id'], command: "user_private_choice", data: { action: "refuse" } }) );
+	window.location.href="../21/index.html";
 }
 
 

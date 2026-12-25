@@ -1,0 +1,35 @@
+# Only the window test, with the program of the last finished Windows build and the web pages of this commit.
+name: Windows window test
+on:
+  push:
+    branches: ['wintest']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  window:
+    runs-on: windows-2022
+    timeout-minutes: 40
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Fetch the program
+        shell: pwsh
+        run: |
+          $run = gh run list -w windows.yml -s success -L 1 --json databaseId -q '.[0].databaseId'
+          gh run download $run -p 'Trolli-Slicer-*' -D dl
+          $zip = Get-ChildItem dl -Recurse -Filter *.zip | Select-Object -First 1
+          & 'C:\Program Files\7-Zip\7z.exe' x $zip.FullName -oapp | Select-Object -Last 2
+          $app = (Get-ChildItem app | Select-Object -First 1).FullName
+          Copy-Item resources\web "$app\resources" -Recurse -Force
+          "app=$app" >> $env:GITHUB_ENV
+      - name: Test
+        shell: pwsh
+        run: trolli\tools\build\windows-smoke.ps1 -App $env:app -Out smoke
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke
+          path: smoke
+          retention-days: 3
