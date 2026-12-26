@@ -3785,6 +3785,44 @@ void GCode::check_placeholder_parser_failed()
     }
 }
 
+struct GCode::PreparedLayer
+{
+    size_t                               idx { 0 }; // the number of layers: an empty one for the pressure equalizer
+    std::shared_ptr<LocalZLayerContexts> local_z;   // null if there is nothing to prepare
+};
+
+// Trolli Slicer: the first two stages of the pipelines below. One hands out the numbers of the layers, the other prepares the
+// masks of several layers at the same time; the stage that writes the layers gets them in their order.
+template<class LayersOf>
+auto GCode::prepare_layers_filter(const Print& print, size_t count, LayersOf layers_of)
+{
+    auto next_idx = std::make_shared<size_t>(0);
+    // Pressure equalizer need insert empty input. Because it returns one layer back.
+    const size_t end = count + (m_pressure_equalizer ? 1 : 0);
+    return tbb::make_filter<void, size_t>(slic3r_tbb_filtermode::serial_in_order,
+                                          [next_idx, end](tbb::flow_control& fc) -> size_t {
+                                              if (*next_idx == end) {
+                                                  fc.stop();
+                                                  return 0;
+                                              }
+                                              return (*next_idx)++;
+                                          }) &
+           tbb::make_filter<size_t, PreparedLayer>(slic3r_tbb_filtermode::parallel, [&print, count, layers_of](size_t idx) -> PreparedLayer {
+               PreparedLayer out;
+               out.idx = idx;
+               if (idx < count) {
+                   print.throw_if_canceled();
+                   auto&& layers = layers_of(idx);
+                   if (std::any_of(layers.begin(), layers.end(), [](const LayerToPrint& layer) {
+                           const PrintObject* object = layer.original_object != nullptr ? layer.original_object : layer.object();
+                           return layer.object_layer != nullptr && object != nullptr && !object->local_z_sublayer_plan().empty();
+                       }))
+                       out.local_z = prepare_local_z_layer(print, layers);
+               }
+               return out;
+           });
+}
+
 // Process all layers of all objects (non-sequential mode) with a parallel pipeline:
 // Generate G-code, run the filters (vase mode, cooling buffer), run the G-code analyser
 // and export G-code into file.
@@ -3795,32 +3833,25 @@ void GCode::process_layers(const Print&                                         
                            GCodeOutputStream&                                                 output_stream)
 {
     // The pipeline is variable: The vase mode filter is optional.
-    size_t     layer_to_print_idx = 0;
-    const auto generator          = tbb::make_filter<void, LayerResult>(
+    const auto generator = prepare_layers_filter(print, layers_to_print.size(), [&layers_to_print](size_t idx) -> const std::vector<LayerToPrint>& {
+        return layers_to_print[idx].second;
+    }) & tbb::make_filter<PreparedLayer, LayerResult>(
         slic3r_tbb_filtermode::serial_in_order,
-        [this, &print, &tool_ordering, &print_object_instances_ordering, &layers_to_print,
-         &layer_to_print_idx](tbb::flow_control& fc) -> LayerResult {
-            if (layer_to_print_idx >= layers_to_print.size()) {
-                if (layer_to_print_idx == layers_to_print.size() + (m_pressure_equalizer ? 1 : 0)) {
-                    fc.stop();
-                    return {};
-                } else {
-                    // Pressure equalizer need insert empty input. Because it returns one layer back.
-                    // Insert NOP (no operation) layer;
-                    ++layer_to_print_idx;
-                    return LayerResult::make_nop_layer_result();
-                }
+        [this, &print, &tool_ordering, &print_object_instances_ordering, &layers_to_print](PreparedLayer in) -> LayerResult {
+            if (in.idx >= layers_to_print.size()) {
+                // Insert NOP (no operation) layer;
+                return LayerResult::make_nop_layer_result();
             } else {
-                const std::pair<coordf_t, std::vector<LayerToPrint>>& layer       = layers_to_print[layer_to_print_idx++];
+                const std::pair<coordf_t, std::vector<LayerToPrint>>& layer       = layers_to_print[in.idx];
                 const LayerTools&                                     layer_tools = tool_ordering.tools_for_layer(layer.first);
-                print.set_status(80, Slic3r::format(_(L("Generating G-code: layer %1%")), std::to_string(layer_to_print_idx)));
+                print.set_status(80, Slic3r::format(_(L("Generating G-code: layer %1%")), std::to_string(in.idx + 1)));
                 if (m_wipe_tower && layer_tools.has_wipe_tower)
                     m_wipe_tower->next_layer();
                 // BBS
                 check_placeholder_parser_failed();
                 print.throw_if_canceled();
                 return this->process_layer(print, layer.second, layer_tools, &layer == &layers_to_print.back(),
-                                                    &print_object_instances_ordering, size_t(-1));
+                                                    &print_object_instances_ordering, size_t(-1), false, in.local_z.get());
             }
         });
     if (m_spiral_vase) {
@@ -3900,32 +3931,25 @@ void GCode::process_layers(const Print&              print,
                            const bool prime_extruder)
 {
     // The pipeline is variable: The vase mode filter is optional.
-    size_t     layer_to_print_idx = 0;
     const auto generator =
-        tbb::make_filter<void, LayerResult>(slic3r_tbb_filtermode::serial_in_order,
-                                            [this, &print, &tool_ordering, &layers_to_print, &layer_to_print_idx, single_object_idx,
-                                             prime_extruder](tbb::flow_control& fc) -> LayerResult {
-                                                if (layer_to_print_idx >= layers_to_print.size()) {
-                                                    if (layer_to_print_idx == layers_to_print.size() + (m_pressure_equalizer ? 1 : 0)) {
-                                                        fc.stop();
-                                                        return {};
-                                                    } else {
-                                                        // Pressure equalizer need insert empty input. Because it returns one layer back.
-                                                        // Insert NOP (no operation) layer;
-                                                        ++layer_to_print_idx;
-                                                        return LayerResult::make_nop_layer_result();
-                                                    }
+        prepare_layers_filter(print, layers_to_print.size(), [&layers_to_print](size_t idx) { return std::vector<LayerToPrint>{ layers_to_print[idx] }; }) &
+        tbb::make_filter<PreparedLayer, LayerResult>(slic3r_tbb_filtermode::serial_in_order,
+                                            [this, &print, &tool_ordering, &layers_to_print, single_object_idx,
+                                             prime_extruder](PreparedLayer in) -> LayerResult {
+                                                if (in.idx >= layers_to_print.size()) {
+                                                    // Insert NOP (no operation) layer;
+                                                    return LayerResult::make_nop_layer_result();
                                                 } else {
-                                                    LayerToPrint& layer = layers_to_print[layer_to_print_idx++];
+                                                    LayerToPrint& layer = layers_to_print[in.idx];
                                                     print.set_status(80, Slic3r::format(_(L("Generating G-code: layer %1%")),
-                                                                                        std::to_string(layer_to_print_idx)));
+                                                                                        std::to_string(in.idx + 1)));
                                                     // BBS
                                                     check_placeholder_parser_failed();
                                                     print.throw_if_canceled();
                                                     return this->process_layer(print, {std::move(layer)},
                                                                                tool_ordering.tools_for_layer(layer.print_z()),
                                                                                &layer == &layers_to_print.back(), nullptr,
-                                                                               single_object_idx, prime_extruder);
+                                                                               single_object_idx, prime_extruder, in.local_z.get());
                                                 }
                                             });
     if (m_spiral_vase) {
@@ -4466,32 +4490,46 @@ struct GCode::LocalZGradient final : GCode::PathHeights
     static constexpr double MIXED_PIECE     = 0.5;   // mm, where different gradients meet
     static constexpr double MASK_OVERLAP    = 0.15;  // mm, the masks are grown a little over their regions
 
-    LocalZGradient(const SubLayerPlan& plan, double z_offset, double clear_print_z)
-        : m_plan(plan), m_z_offset(z_offset), m_lower(plan.gradient_lower), m_clearance_z(std::max(plan.print_z, clear_print_z) + z_offset)
+    // What a pass knows about its regions, the same for every filament that prints in it.
+    struct Shapes
     {
+        double                                         steepness = 0.;    // highest change of the pass height per mm
+        bool                                           uniform   = false; // one surface everywhere
+        std::vector<BoundingBox>                       bboxes;
+        std::vector<const MixedGradient::PassSurface*> surfaces; // of all regions, each one once
+    };
+    static Shapes make_shapes(const SubLayerPlan& plan)
+    {
+        Shapes shapes;
         if (plan.gradient_regions.empty())
-            return;
+            return shapes;
         ExPolygons covered, masks;
         for (const LocalZGradientRegion& region : plan.gradient_regions) {
             const MixedGradient::PassSurface& s = region.surface;
-            m_steepness = std::max(m_steepness, s.steepness());
+            shapes.steepness = std::max(shapes.steepness, s.steepness());
             BoundingBox bbox = get_extents(region.area);
             bbox.offset(scale_(MASK_OVERLAP));
-            m_bboxes.emplace_back(bbox);
+            shapes.bboxes.emplace_back(bbox);
             append(covered, region.area);
-            if (std::none_of(m_surfaces.begin(), m_surfaces.end(), [&s](const MixedGradient::PassSurface* other) { return *other == s; }))
-                m_surfaces.emplace_back(&s);
+            if (std::none_of(shapes.surfaces.begin(), shapes.surfaces.end(), [&s](const MixedGradient::PassSurface* other) { return *other == s; }))
+                shapes.surfaces.emplace_back(&s);
         }
         for (const ExPolygons& by_extruder : plan.painted_masks_by_extruder)
             append(masks, by_extruder);
         for (const ExPolygons& by_extruder : plan.fixed_painted_masks_by_extruder)
             append(masks, by_extruder);
         const MixedGradient::PassSurface& first = plan.gradient_regions.front().surface;
-        m_uniform = std::all_of(plan.gradient_regions.begin(), plan.gradient_regions.end(), [&first](const LocalZGradientRegion& region) {
-                        return region.surface == first;
-                    }) &&
-                    area(diff_ex(masks, covered)) < scale_(0.1) * scale_(0.1);
+        shapes.uniform = std::all_of(plan.gradient_regions.begin(), plan.gradient_regions.end(), [&first](const LocalZGradientRegion& region) {
+                             return region.surface == first;
+                         }) &&
+                         area(diff_ex(masks, covered)) < scale_(0.1) * scale_(0.1);
+        return shapes;
     }
+
+    // `shapes` has to outlive this.
+    LocalZGradient(const SubLayerPlan& plan, const Shapes& shapes, double z_offset, double clear_print_z)
+        : m_plan(plan), m_shapes(shapes), m_z_offset(z_offset), m_lower(plan.gradient_lower), m_clearance_z(std::max(plan.print_z, clear_print_z) + z_offset)
+    {}
 
     bool lower() const override { return m_lower; }
     bool has_surface() const override { return !m_plan.gradient_regions.empty(); }
@@ -4516,15 +4554,15 @@ struct GCode::LocalZGradient final : GCode::PathHeights
         const Vec2d  from = unscale(a), along = unscale(b) - from;
         const double length  = along.norm();
         // Where different gradients meet, short pieces keep the step between them short.
-        const double wanted = std::max(std::ceil(length * m_steepness / MAX_HEIGHT_STEP), m_uniform ? 1. : std::floor(length / MIXED_PIECE));
+        const double wanted = std::max(std::ceil(length * m_shapes.steepness / MAX_HEIGHT_STEP), m_shapes.uniform ? 1. : std::floor(length / MIXED_PIECE));
         const int    count  = std::max(1, int(std::min(wanted, std::floor(length / MIN_PIECE))));
         // The flow of the upper pass steps where a filament begins to fill the whole layer: a piece has to end exactly there.
         std::vector<double> ends;
         if (!m_lower) {
-            for (const MixedGradient::PassSurface* surface : m_surfaces) {
+            for (const MixedGradient::PassSurface* surface : m_shapes.surfaces) {
                 const size_t first = ends.size();
                 surface->append_upper_steps(from.x(), from.y(), from.x() + along.x(), from.y() + along.y(), ends);
-                if (!m_uniform)
+                if (!m_shapes.uniform)
                     ends.erase(std::remove_if(ends.begin() + first, ends.end(), [&](double t) {
                         const Vec2d p     = from + t * along;
                         const auto* there = this->surface_at(Point::new_scale(p.x(), p.y()));
@@ -4568,17 +4606,17 @@ private:
     const MixedGradient::PassSurface* surface_at(const Point& point) const
     {
         const std::vector<LocalZGradientRegion>& regions = m_plan.gradient_regions;
-        if (m_uniform)
+        if (m_shapes.uniform)
             return &regions.front().surface;
         for (size_t i = 0; i < regions.size(); ++i)
-            if (m_bboxes[i].contains(point))
+            if (m_shapes.bboxes[i].contains(point))
                 for (const ExPolygon& expolygon : regions[i].area)
                     if (expolygon.contains(point))
                         return &regions[i].surface;
         const MixedGradient::PassSurface* nearest  = nullptr;
         double                            distance = scale_(MASK_OVERLAP);
         for (size_t i = 0; i < regions.size(); ++i)
-            if (m_bboxes[i].contains(point))
+            if (m_shapes.bboxes[i].contains(point))
                 for (const ExPolygon& expolygon : regions[i].area)
                     for (const Line& line : expolygon.lines())
                         if (const double d = line.distance_to(point); d <= distance) {
@@ -4600,14 +4638,11 @@ private:
         return m_lower ? surface->bottom_height(p.x(), p.y()) : surface->height - surface->upper_floor(p.x(), p.y());
     }
 
-    const SubLayerPlan&      m_plan;
-    double                   m_z_offset;
-    bool                     m_lower;
-    double                   m_clearance_z;
-    double                   m_steepness = 0.; // highest change of the pass height per mm
-    bool                     m_uniform   = false; // one surface everywhere
-    std::vector<BoundingBox> m_bboxes;
-    std::vector<const MixedGradient::PassSurface*> m_surfaces; // of all regions, each one once
+    const SubLayerPlan& m_plan;
+    const Shapes&       m_shapes;
+    double              m_z_offset;
+    bool                m_lower;
+    double              m_clearance_z;
 };
 
 // Trolli Slicer: smoother slopes, see GCode/SurfaceContour.hpp. Walls and top surfaces of one layer follow the model.
@@ -5880,6 +5915,210 @@ GCodeString GCode::generate_skirt(const Print&                     print,
     return gcode;
 }
 
+struct GCode::LocalZPassBucket {
+    const SubLayerPlan*                                   plan { nullptr };
+    std::vector<ExPolygons>                               compensated_masks_by_extruder;
+    LocalZGradient::Shapes                                gradient_shapes;
+    std::map<unsigned int, std::vector<ObjectByExtruder>> by_extruder;
+};
+struct GCode::LocalZLayerContext {
+    bool                    enabled { false };
+    ExPolygons              raw_mixed_masks_union;
+    ExPolygons              mixed_masks_union;
+    ExPolygons              mixed_masks_union_for_base_exclude;
+    // Trolli Slicer: the same without height gradients, whose infill is never split
+    bool                    has_gradient { false };
+    ExPolygons              infill_masks_union_for_base_exclude;
+    size_t                  local_clipped_collections { 0 };
+    size_t                  base_clipped_collections { 0 };
+    size_t                  base_clip_leak_warnings { 0 };
+    std::vector<LocalZPassBucket> pass_buckets;
+};
+
+struct GCode::LocalZLayerContexts {
+    std::vector<LocalZLayerContext> layers;            // one for each of the layers to print
+    bool                            requested { false }; // one of them has passes of its own
+};
+
+// Trolli Slicer: the masks of all passes at one print height. This only reads the plan of the objects, so the pipeline runs it for
+// some layers ahead of the one that is written.
+std::shared_ptr<GCode::LocalZLayerContexts> GCode::prepare_local_z_layer(const Print& print, const std::vector<LayerToPrint>& layers)
+{
+    // Compensate perimeter clipping at mixed-mask boundaries to avoid cracks from exact centerline clipping.
+    constexpr double LOCAL_Z_PERIMETER_MASK_EXPAND_MM = 0.10;
+    // Keep base exclusion smaller than mixed-pass inclusion to guarantee a slight overlap
+    // instead of a moat at the boundary.
+    constexpr double LOCAL_Z_BASE_MASK_EXPAND_MM      = 0.04;
+    const float      local_z_perimeter_mask_expand    = float(scale_(LOCAL_Z_PERIMETER_MASK_EXPAND_MM));
+    const float      local_z_base_mask_expand         = float(scale_(LOCAL_Z_BASE_MASK_EXPAND_MM));
+    const bool       local_z_whole_objects_enabled    = print.full_print_config().opt_bool("dithering_local_z_whole_objects");
+    const bool       local_z_infill_enabled           = print.full_print_config().opt_bool("dithering_local_z_infill");
+
+    auto result = std::make_shared<LocalZLayerContexts>();
+    std::vector<LocalZLayerContext>& local_z_layer_contexts = result->layers;
+    size_t local_z_rejected_context_logs = 0;
+    local_z_layer_contexts.resize(layers.size());
+    for (size_t layer_to_print_idx = 0; layer_to_print_idx < layers.size(); ++layer_to_print_idx) {
+        const LayerToPrint& layer_to_print = layers[layer_to_print_idx];
+        if (layer_to_print.object_layer == nullptr)
+            continue;
+
+        const PrintObject* print_object = layer_to_print.original_object != nullptr ? layer_to_print.original_object : layer_to_print.object();
+        if (print_object == nullptr)
+            continue;
+
+        const size_t   layer_id = size_t(layer_to_print.object_layer->id());
+        const coordf_t print_z  = layer_to_print.object_layer->print_z;
+        const auto& intervals = print_object->local_z_intervals();
+        const auto& plans     = print_object->local_z_sublayer_plan();
+        if (intervals.empty() || plans.empty())
+            continue;
+
+        auto it_interval = std::find_if(intervals.begin(), intervals.end(), [layer_id](const LocalZInterval& interval) {
+            return interval.layer_id == layer_id;
+        });
+        if (it_interval == intervals.end())
+            continue;
+        if (!it_interval->has_mixed_paint || it_interval->sublayer_count <= 1 || it_interval->first_sublayer_idx >= plans.size())
+            continue;
+        result->requested = true;
+
+        LocalZLayerContext& ctx = local_z_layer_contexts[layer_to_print_idx];
+        ctx.enabled = true;
+        const size_t first_idx = it_interval->first_sublayer_idx;
+        const size_t end_idx   = std::min(plans.size(), first_idx + it_interval->sublayer_count);
+        size_t       split_plan_count                    = 0;
+        size_t       split_plan_with_raw_masks           = 0;
+        size_t       split_plan_with_compensated_masks   = 0;
+        size_t       raw_mask_polygon_count              = 0;
+        size_t       compensated_mask_polygon_count      = 0;
+        ExPolygons   raw_mixed_masks_union;
+        ExPolygons   raw_infill_masks_union;
+        for (size_t plan_idx = first_idx; plan_idx < end_idx; ++plan_idx) {
+            const SubLayerPlan& plan = plans[plan_idx];
+            if (!plan.split_interval)
+                continue;
+            ++split_plan_count;
+
+            LocalZPassBucket bucket;
+            bucket.plan = &plan;
+            const size_t plan_mask_slots = std::max(plan.painted_masks_by_extruder.size(), plan.fixed_painted_masks_by_extruder.size());
+            bucket.compensated_masks_by_extruder.assign(plan_mask_slots, ExPolygons());
+            bool pass_has_raw_masks         = false;
+            bool pass_has_compensated_masks = false;
+            ExPolygons fixed_raw_masks_union;
+            for (const ExPolygons &fixed_masks : plan.fixed_painted_masks_by_extruder)
+                if (!fixed_masks.empty())
+                    append(fixed_raw_masks_union, fixed_masks);
+            if (!fixed_raw_masks_union.empty() && fixed_raw_masks_union.size() > 1)
+                fixed_raw_masks_union = union_ex(fixed_raw_masks_union);
+            const ExPolygons fixed_compensated_guard =
+                fixed_raw_masks_union.empty() ? ExPolygons() : local_z_compensate_masks(fixed_raw_masks_union, local_z_perimeter_mask_expand, true);
+
+            for (size_t extruder_id = 0; extruder_id < plan_mask_slots; ++extruder_id) {
+                const ExPolygons mixed_raw_masks =
+                    extruder_id < plan.painted_masks_by_extruder.size() ? plan.painted_masks_by_extruder[extruder_id] : ExPolygons();
+                const ExPolygons fixed_raw_masks =
+                    extruder_id < plan.fixed_painted_masks_by_extruder.size() ? plan.fixed_painted_masks_by_extruder[extruder_id] : ExPolygons();
+                if (mixed_raw_masks.empty() && fixed_raw_masks.empty())
+                    continue;
+                pass_has_raw_masks = true;
+                raw_mask_polygon_count += mixed_raw_masks.size() + fixed_raw_masks.size();
+                if (!mixed_raw_masks.empty())
+                    append(raw_mixed_masks_union, mixed_raw_masks);
+                if (!fixed_raw_masks.empty())
+                    append(raw_mixed_masks_union, fixed_raw_masks);
+                if (plan.gradient) {
+                    ctx.has_gradient = true;
+                } else if (local_z_infill_enabled) {
+                    append(raw_infill_masks_union, mixed_raw_masks);
+                    append(raw_infill_masks_union, fixed_raw_masks);
+                }
+
+                ExPolygons compensated;
+                if (!mixed_raw_masks.empty()) {
+                    ExPolygons compensated_mixed = local_z_compensate_masks(mixed_raw_masks, local_z_perimeter_mask_expand, true);
+                    if (extruder_id < plan.neighbours_by_extruder.size() && !plan.neighbours_by_extruder[extruder_id].empty())
+                        compensated_mixed = diff_ex(compensated_mixed, plan.neighbours_by_extruder[extruder_id]);
+                    if (local_z_whole_objects_enabled && !fixed_compensated_guard.empty())
+                        compensated_mixed = diff_ex(compensated_mixed, fixed_compensated_guard);
+                    if (!compensated_mixed.empty())
+                        append(compensated, compensated_mixed);
+                }
+                if (!fixed_raw_masks.empty())
+                    append(compensated, fixed_raw_masks);
+                if (!compensated.empty() && compensated.size() > 1)
+                    compensated = union_ex(compensated);
+                if (!compensated.empty()) {
+                    pass_has_compensated_masks = true;
+                    compensated_mask_polygon_count += compensated.size();
+                }
+                bucket.compensated_masks_by_extruder[extruder_id] = std::move(compensated);
+            }
+            if (pass_has_raw_masks)
+                ++split_plan_with_raw_masks;
+            if (pass_has_compensated_masks) {
+                ++split_plan_with_compensated_masks;
+                bucket.gradient_shapes = LocalZGradient::make_shapes(plan);
+                ctx.pass_buckets.emplace_back(std::move(bucket));
+
+                const LocalZPassBucket& appended_bucket = ctx.pass_buckets.back();
+                for (const ExPolygons& masks : appended_bucket.compensated_masks_by_extruder)
+                    append(ctx.mixed_masks_union, masks);
+            }
+        }
+        if (!raw_mixed_masks_union.empty() && raw_mixed_masks_union.size() > 1)
+            raw_mixed_masks_union = union_ex(raw_mixed_masks_union);
+        ctx.raw_mixed_masks_union = raw_mixed_masks_union;
+        if (!ctx.mixed_masks_union.empty() && ctx.mixed_masks_union.size() > 1) {
+            ExPolygons merged_masks = union_ex(ctx.mixed_masks_union);
+            if (!merged_masks.empty())
+                ctx.mixed_masks_union = std::move(merged_masks);
+            else if (!raw_mixed_masks_union.empty())
+                ctx.mixed_masks_union = raw_mixed_masks_union;
+        }
+        if (ctx.mixed_masks_union.empty() && !raw_mixed_masks_union.empty())
+            ctx.mixed_masks_union = raw_mixed_masks_union;
+        const ExPolygons &base_exclude_source = !ctx.raw_mixed_masks_union.empty() ? ctx.raw_mixed_masks_union : ctx.mixed_masks_union;
+        if (!base_exclude_source.empty()) {
+            ctx.mixed_masks_union_for_base_exclude =
+                local_z_compensate_masks(base_exclude_source, local_z_base_mask_expand, true);
+        }
+        if (ctx.has_gradient && !raw_infill_masks_union.empty())
+            ctx.infill_masks_union_for_base_exclude =
+                local_z_compensate_masks(union_ex(raw_infill_masks_union), local_z_base_mask_expand, true);
+        if (ctx.pass_buckets.empty() || ctx.mixed_masks_union.empty()) {
+            ctx.enabled = false;
+            if (local_z_rejected_context_logs < 50) {
+                ++local_z_rejected_context_logs;
+                BOOST_LOG_TRIVIAL(warning) << "Local-Z context rejected"
+                                           << " print_z=" << print_z
+                                           << " layer_id=" << layer_id
+                                           << " first_idx=" << first_idx
+                                           << " end_idx=" << end_idx
+                                           << " interval_sublayer_count=" << it_interval->sublayer_count
+                                           << " split_plan_count=" << split_plan_count
+                                           << " split_plan_with_raw_masks=" << split_plan_with_raw_masks
+                                           << " split_plan_with_compensated_masks=" << split_plan_with_compensated_masks
+                                           << " raw_mask_polygon_count=" << raw_mask_polygon_count
+                                           << " compensated_mask_polygon_count=" << compensated_mask_polygon_count
+                                           << " pass_buckets=" << ctx.pass_buckets.size()
+                                           << " mixed_mask_count=" << ctx.mixed_masks_union.size();
+            }
+        }
+        BOOST_LOG_TRIVIAL(debug) << "Local-Z context"
+                                 << " print_z=" << print_z
+                                 << " layer_id=" << layer_id
+                                 << " enabled=" << ctx.enabled
+                                 << " split_pass_count=" << ctx.pass_buckets.size()
+                                 << " mixed_mask_count=" << ctx.mixed_masks_union.size()
+                                 << " base_exclude_mask_count=" << ctx.mixed_masks_union_for_base_exclude.size()
+                                 << " perimeter_mask_expand_mm=" << LOCAL_Z_PERIMETER_MASK_EXPAND_MM
+                                 << " base_mask_expand_mm=" << LOCAL_Z_BASE_MASK_EXPAND_MM;
+    }
+    return result;
+}
+
 // In sequential mode, process_layer is called once per each object and its copy,
 // therefore layers will contain a single entry and single_object_instance_idx will point to the copy of the object.
 // In non-sequential mode, process_layer is called per each print_z height with all object and support layers accumulated.
@@ -5896,7 +6135,8 @@ LayerResult GCode::process_layer(const Print& print,
                                  // Otherwise print a single copy of a single object.
                                  const size_t single_object_instance_idx,
                                  // BBS
-                                 const bool prime_extruder)
+                                 const bool prime_extruder,
+                                 LocalZLayerContexts* prepared_local_z)
 {
     assert(!layers.empty());
     // Either printing all copies of all objects, or just a single copy of a single object.
@@ -6335,34 +6575,7 @@ LayerResult GCode::process_layer(const Print& print,
             return configured_filament_id;
         return 0;
     };
-    // Compensate perimeter clipping at mixed-mask boundaries to avoid cracks from exact centerline clipping.
-    constexpr double LOCAL_Z_PERIMETER_MASK_EXPAND_MM = 0.10;
-    // Keep base exclusion smaller than mixed-pass inclusion to guarantee a slight overlap
-    // instead of a moat at the boundary.
-    constexpr double LOCAL_Z_BASE_MASK_EXPAND_MM      = 0.04;
-    const float      local_z_perimeter_mask_expand    = float(scale_(LOCAL_Z_PERIMETER_MASK_EXPAND_MM));
-    const float      local_z_base_mask_expand         = float(scale_(LOCAL_Z_BASE_MASK_EXPAND_MM));
-    const bool       local_z_whole_objects_enabled    = print.full_print_config().opt_bool("dithering_local_z_whole_objects");
-    const bool       local_z_infill_enabled           = print.full_print_config().opt_bool("dithering_local_z_infill");
-
-    struct LocalZPassBucket {
-        const SubLayerPlan*                                   plan { nullptr };
-        std::vector<ExPolygons>                               compensated_masks_by_extruder;
-        std::map<unsigned int, std::vector<ObjectByExtruder>> by_extruder;
-    };
-    struct LocalZLayerContext {
-        bool                    enabled { false };
-        ExPolygons              raw_mixed_masks_union;
-        ExPolygons              mixed_masks_union;
-        ExPolygons              mixed_masks_union_for_base_exclude;
-        // Trolli Slicer: the same without height gradients, whose infill is never split
-        bool                    has_gradient { false };
-        ExPolygons              infill_masks_union_for_base_exclude;
-        size_t                  local_clipped_collections { 0 };
-        size_t                  base_clipped_collections { 0 };
-        size_t                  base_clip_leak_warnings { 0 };
-        std::vector<LocalZPassBucket> pass_buckets;
-    };
+    const bool local_z_infill_enabled = print.full_print_config().opt_bool("dithering_local_z_infill");
 
     // Local-Z phase-b can run with wipe tower enabled, but wiping-overrides remain unsupported
     // because that flow emits a separate purge/print pass that is not Local-Z aware yet.
@@ -6370,165 +6583,15 @@ LayerResult GCode::process_layer(const Print& print,
     bool       local_z_phase_b_requested_for_layer = false;
     std::vector<LocalZLayerContext> local_z_layer_contexts;
     std::vector<std::unique_ptr<ExtrusionEntityCollection>> local_z_clipped_collections;
-    size_t local_z_rejected_context_logs = 0;
     if (local_z_perimeter_runtime_supported) {
-        local_z_layer_contexts.resize(layers.size());
-        for (size_t layer_to_print_idx = 0; layer_to_print_idx < layers.size(); ++layer_to_print_idx) {
-            const LayerToPrint& layer_to_print = layers[layer_to_print_idx];
-            if (layer_to_print.object_layer == nullptr)
-                continue;
-
-            const PrintObject* print_object = layer_to_print.original_object != nullptr ? layer_to_print.original_object : layer_to_print.object();
-            if (print_object == nullptr)
-                continue;
-
-            const size_t layer_id = size_t(layer_to_print.object_layer->id());
-            const auto& intervals = print_object->local_z_intervals();
-            const auto& plans     = print_object->local_z_sublayer_plan();
-            if (intervals.empty() || plans.empty())
-                continue;
-
-            auto it_interval = std::find_if(intervals.begin(), intervals.end(), [layer_id](const LocalZInterval& interval) {
-                return interval.layer_id == layer_id;
-            });
-            if (it_interval == intervals.end())
-                continue;
-            if (!it_interval->has_mixed_paint || it_interval->sublayer_count <= 1 || it_interval->first_sublayer_idx >= plans.size())
-                continue;
-            local_z_phase_b_requested_for_layer = true;
-
-            LocalZLayerContext& ctx = local_z_layer_contexts[layer_to_print_idx];
-            ctx.enabled = true;
-            const size_t first_idx = it_interval->first_sublayer_idx;
-            const size_t end_idx   = std::min(plans.size(), first_idx + it_interval->sublayer_count);
-            size_t       split_plan_count                    = 0;
-            size_t       split_plan_with_raw_masks           = 0;
-            size_t       split_plan_with_compensated_masks   = 0;
-            size_t       raw_mask_polygon_count              = 0;
-            size_t       compensated_mask_polygon_count      = 0;
-            ExPolygons   raw_mixed_masks_union;
-            ExPolygons   raw_infill_masks_union;
-            for (size_t plan_idx = first_idx; plan_idx < end_idx; ++plan_idx) {
-                const SubLayerPlan& plan = plans[plan_idx];
-                if (!plan.split_interval)
-                    continue;
-                ++split_plan_count;
-
-                LocalZPassBucket bucket;
-                bucket.plan = &plan;
-                const size_t plan_mask_slots = std::max(plan.painted_masks_by_extruder.size(), plan.fixed_painted_masks_by_extruder.size());
-                bucket.compensated_masks_by_extruder.assign(plan_mask_slots, ExPolygons());
-                bool pass_has_raw_masks         = false;
-                bool pass_has_compensated_masks = false;
-                ExPolygons fixed_raw_masks_union;
-                for (const ExPolygons &fixed_masks : plan.fixed_painted_masks_by_extruder)
-                    if (!fixed_masks.empty())
-                        append(fixed_raw_masks_union, fixed_masks);
-                if (!fixed_raw_masks_union.empty() && fixed_raw_masks_union.size() > 1)
-                    fixed_raw_masks_union = union_ex(fixed_raw_masks_union);
-                const ExPolygons fixed_compensated_guard =
-                    fixed_raw_masks_union.empty() ? ExPolygons() : local_z_compensate_masks(fixed_raw_masks_union, local_z_perimeter_mask_expand, true);
-
-                for (size_t extruder_id = 0; extruder_id < plan_mask_slots; ++extruder_id) {
-                    const ExPolygons mixed_raw_masks =
-                        extruder_id < plan.painted_masks_by_extruder.size() ? plan.painted_masks_by_extruder[extruder_id] : ExPolygons();
-                    const ExPolygons fixed_raw_masks =
-                        extruder_id < plan.fixed_painted_masks_by_extruder.size() ? plan.fixed_painted_masks_by_extruder[extruder_id] : ExPolygons();
-                    if (mixed_raw_masks.empty() && fixed_raw_masks.empty())
-                        continue;
-                    pass_has_raw_masks = true;
-                    raw_mask_polygon_count += mixed_raw_masks.size() + fixed_raw_masks.size();
-                    if (!mixed_raw_masks.empty())
-                        append(raw_mixed_masks_union, mixed_raw_masks);
-                    if (!fixed_raw_masks.empty())
-                        append(raw_mixed_masks_union, fixed_raw_masks);
-                    if (plan.gradient) {
-                        ctx.has_gradient = true;
-                    } else if (local_z_infill_enabled) {
-                        append(raw_infill_masks_union, mixed_raw_masks);
-                        append(raw_infill_masks_union, fixed_raw_masks);
-                    }
-
-                    ExPolygons compensated;
-                    if (!mixed_raw_masks.empty()) {
-                        ExPolygons compensated_mixed = local_z_compensate_masks(mixed_raw_masks, local_z_perimeter_mask_expand, true);
-                        if (extruder_id < plan.neighbours_by_extruder.size() && !plan.neighbours_by_extruder[extruder_id].empty())
-                            compensated_mixed = diff_ex(compensated_mixed, plan.neighbours_by_extruder[extruder_id]);
-                        if (local_z_whole_objects_enabled && !fixed_compensated_guard.empty())
-                            compensated_mixed = diff_ex(compensated_mixed, fixed_compensated_guard);
-                        if (!compensated_mixed.empty())
-                            append(compensated, compensated_mixed);
-                    }
-                    if (!fixed_raw_masks.empty())
-                        append(compensated, fixed_raw_masks);
-                    if (!compensated.empty() && compensated.size() > 1)
-                        compensated = union_ex(compensated);
-                    if (!compensated.empty()) {
-                        pass_has_compensated_masks = true;
-                        compensated_mask_polygon_count += compensated.size();
-                    }
-                    bucket.compensated_masks_by_extruder[extruder_id] = std::move(compensated);
-                }
-                if (pass_has_raw_masks)
-                    ++split_plan_with_raw_masks;
-                if (pass_has_compensated_masks) {
-                    ++split_plan_with_compensated_masks;
-                    ctx.pass_buckets.emplace_back(std::move(bucket));
-
-                    const LocalZPassBucket& appended_bucket = ctx.pass_buckets.back();
-                    for (const ExPolygons& masks : appended_bucket.compensated_masks_by_extruder)
-                        append(ctx.mixed_masks_union, masks);
-                }
-            }
-            if (!raw_mixed_masks_union.empty() && raw_mixed_masks_union.size() > 1)
-                raw_mixed_masks_union = union_ex(raw_mixed_masks_union);
-            ctx.raw_mixed_masks_union = raw_mixed_masks_union;
-            if (!ctx.mixed_masks_union.empty() && ctx.mixed_masks_union.size() > 1) {
-                ExPolygons merged_masks = union_ex(ctx.mixed_masks_union);
-                if (!merged_masks.empty())
-                    ctx.mixed_masks_union = std::move(merged_masks);
-                else if (!raw_mixed_masks_union.empty())
-                    ctx.mixed_masks_union = raw_mixed_masks_union;
-            }
-            if (ctx.mixed_masks_union.empty() && !raw_mixed_masks_union.empty())
-                ctx.mixed_masks_union = raw_mixed_masks_union;
-            const ExPolygons &base_exclude_source = !ctx.raw_mixed_masks_union.empty() ? ctx.raw_mixed_masks_union : ctx.mixed_masks_union;
-            if (!base_exclude_source.empty()) {
-                ctx.mixed_masks_union_for_base_exclude =
-                    local_z_compensate_masks(base_exclude_source, local_z_base_mask_expand, true);
-            }
-            if (ctx.has_gradient && !raw_infill_masks_union.empty())
-                ctx.infill_masks_union_for_base_exclude =
-                    local_z_compensate_masks(union_ex(raw_infill_masks_union), local_z_base_mask_expand, true);
-            if (ctx.pass_buckets.empty() || ctx.mixed_masks_union.empty()) {
-                ctx.enabled = false;
-                if (local_z_rejected_context_logs < 50) {
-                    ++local_z_rejected_context_logs;
-                    BOOST_LOG_TRIVIAL(warning) << "Local-Z context rejected"
-                                               << " print_z=" << print_z
-                                               << " layer_id=" << layer_id
-                                               << " first_idx=" << first_idx
-                                               << " end_idx=" << end_idx
-                                               << " interval_sublayer_count=" << it_interval->sublayer_count
-                                               << " split_plan_count=" << split_plan_count
-                                               << " split_plan_with_raw_masks=" << split_plan_with_raw_masks
-                                               << " split_plan_with_compensated_masks=" << split_plan_with_compensated_masks
-                                               << " raw_mask_polygon_count=" << raw_mask_polygon_count
-                                               << " compensated_mask_polygon_count=" << compensated_mask_polygon_count
-                                               << " pass_buckets=" << ctx.pass_buckets.size()
-                                               << " mixed_mask_count=" << ctx.mixed_masks_union.size();
-                }
-            }
-            BOOST_LOG_TRIVIAL(debug) << "Local-Z context"
-                                     << " print_z=" << print_z
-                                     << " layer_id=" << layer_id
-                                     << " enabled=" << ctx.enabled
-                                     << " split_pass_count=" << ctx.pass_buckets.size()
-                                     << " mixed_mask_count=" << ctx.mixed_masks_union.size()
-                                     << " base_exclude_mask_count=" << ctx.mixed_masks_union_for_base_exclude.size()
-                                     << " perimeter_mask_expand_mm=" << LOCAL_Z_PERIMETER_MASK_EXPAND_MM
-                                     << " base_mask_expand_mm=" << LOCAL_Z_BASE_MASK_EXPAND_MM;
+        // Trolli Slicer: the pipeline has prepared them on another core, see prepare_local_z_layer()
+        std::shared_ptr<LocalZLayerContexts> made_here;
+        if (prepared_local_z == nullptr) {
+            made_here        = prepare_local_z_layer(print, layers);
+            prepared_local_z = made_here.get();
         }
+        local_z_phase_b_requested_for_layer = prepared_local_z->requested;
+        local_z_layer_contexts              = std::move(prepared_local_z->layers);
     } else {
         for (const LayerToPrint& layer_to_print : layers) {
             if (layer_to_print.object_layer == nullptr)
@@ -7272,7 +7335,7 @@ LayerResult GCode::process_layer(const Print& print,
         // Trolli Slicer: an ordinary pass that prints after a tilted one travels at the top of the layer too.
         std::optional<LocalZGradient> gradient;
         if (const double clear_print_z = gradient_clear_print_z(pass_plan.print_z); clear_print_z > -DBL_MAX)
-            gradient.emplace(pass_plan, m_config.z_offset.value, clear_print_z);
+            gradient.emplace(pass_plan, pass_ref.bucket->gradient_shapes, m_config.z_offset.value, clear_print_z);
         const double pass_z           = gradient ? gradient->clearance_z() : pass_plan.print_z + m_config.z_offset.value;
         const double saved_nominal_z  = m_nominal_z;
         const float  saved_last_layer_z = m_last_layer_z;

@@ -384,6 +384,14 @@ private:
         unsigned int extruder_id,
         std::vector<coordf_t> &skirt_done);
 
+    struct LocalZPassBucket;
+    struct LocalZLayerContext;
+    struct LocalZLayerContexts;
+    struct PreparedLayer;
+    static std::shared_ptr<LocalZLayerContexts> prepare_local_z_layer(const Print &print, const std::vector<LayerToPrint> &layers);
+    template<class LayersOf>
+    auto prepare_layers_filter(const Print &print, size_t count, LayersOf layers_of);
+
     LayerResult process_layer(
         const Print                     &print,
         // Set of object & print layers of the same PrintObject and with the same print_z.
@@ -396,7 +404,9 @@ private:
         // Otherwise print a single copy of a single object.
         const size_t                     single_object_idx = size_t(-1),
         // BBS
-        const bool                       prime_extruder = false);
+        const bool                       prime_extruder = false,
+        // Trolli Slicer: null if prepare_local_z_layer() did not run ahead
+        LocalZLayerContexts             *prepared_local_z = nullptr);
     // Process all layers of all objects (non-sequential mode) with a parallel pipeline:
     // Generate G-code, run the filters (vase mode, cooling buffer), run the G-code analyser
     // and export G-code into file.
