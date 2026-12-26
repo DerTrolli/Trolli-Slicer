@@ -1,0 +1,38 @@
+[{"layer":"Window","items":[
+ ["mainwin","Main window","Tabs, menus and dialogs. Built completely at start, also pages you never open.","one core",["plater","presets","web","home"]],
+ ["plater","Prepare page","Holds the plate, the objects and the settings, and starts everything you click.","one core",["model","presets","view3d","job","preview"]],
+ ["view3d","3D view","Draws the models with the graphics card.","one core and graphics card",["model","trees"]],
+ ["preview","Preview","Turns the list of all moves into the coloured lines you see.","one core and graphics card",["moves","view3d"]],
+ ["send","Send to printer","Uploads the file to the printer.","background",["file"]]]},
+{"layer":"Background","items":[
+ ["job","Slicing job","Runs all slicing steps and then the export, away from the window.","one thread that drives the rest",["slice","plan","walls","prep","infill","support","tower","conflict","gen","rewrite"]],
+ ["home","Local web server and log","Serves the built-in pages and writes the log.","background",["web"]]]},
+{"layer":"Slicing steps","items":[
+ ["slice","Cut into layers","Cuts the triangles of the model into flat outlines.","all cores",["model","meshcut","clipper"]],
+ ["plan","Gradient plan","Decides which thin pass gets which filament on each layer.","one core",["slice","clipper"]],
+ ["walls","Walls","Draws outer and inner walls for every layer.","all cores",["slice","plan","voronoi","clipper"]],
+ ["prep","Prepare the infill","Finds top, bottom, bridges and solid areas.","mostly all cores",["walls","clipper"]],
+ ["infill","Infill","Fills every layer with lines.","all cores",["prep","voronoi","clipper"]],
+ ["support","Supports","Finds overhangs and builds the tree supports.","5 to 6 of 8 cores",["slice","avoid","clipper"]],
+ ["tower","Prime tower and tool order","Sorts the filament changes and draws the tower.","partly",["plan","walls","infill","support"]],
+ ["conflict","Collision check","Warns if lines of two objects cross.","partly",["walls","infill","support","tower"]]]},
+{"layer":"G-code export","items":[
+ ["seams","Seams","Chooses where every wall starts and ends.","all cores",["walls","trees"]],
+ ["gen","Lines to G-code","Turns layer after layer into printer commands. It remembers where the nozzle is, so layers cannot overtake each other.","one core",["walls","infill","support","tower","seams","cut"]],
+ ["cut","Cut lines for the gradient","Cuts every line where the filament changes.","one core, inside the step above",["plan","clipper"]],
+ ["cool","Cooling and fan","Slows down small layers and sets the fan.","one core, beside the others",["gen"]],
+ ["out","Time estimate and move list","Reads every command to get the print time and the preview.","one core, beside the others",["cool"]],
+ ["rewrite","Rewrite the file","Reads the finished file once more to add progress and preheating.","one core",["out","moves"]]]},
+{"layer":"Tools everybody uses","items":[
+ ["clipper","Polygon cutting (Clipper)","Joins, cuts, grows and shrinks flat shapes. Almost every step calls it.","as many cores as its caller",[]],
+ ["voronoi","Centre lines (Boost Voronoi)","Finds the middle of thin areas for walls with variable width.","as many cores as its caller",[]],
+ ["meshcut","Triangle cutter","Crosses triangles with layer heights.","all cores",["model"]],
+ ["trees","Search trees","Finds the nearest line or triangle quickly.","as many cores as its caller",["model"]],
+ ["avoid","Branch maps","Where tree branches may go and where not.","all cores",["clipper"]]]},
+{"layer":"Data","items":[
+ ["model","Models","Triangles, painted colours and outer shells.","loaded once",[]],
+ ["presets","Presets","All printer, filament and process profiles.","loaded once",[]],
+ ["moves","List of all moves","One entry per movement, needed for the preview.","grows during export",["out"]],
+ ["file","G-code file","The finished print file.","on disk",["rewrite"]]]},
+{"layer":"Separate programs","items":[
+ ["web","Web page helpers (WebKit)","Four page processes and one network process for the built-in web pages.","asleep most of the time",[]]]}]

@@ -1,6 +1,6 @@
 # To-do list: Trolli Slicer
 
-Last updated 2026-12-25. The source now lives in this private repository.
+Last updated 2026-12-26. The source now lives in this private repository.
 
 ## 1. Current state
 
@@ -225,3 +225,14 @@ GPU slicing: dropped. No existing code makes slicing faster.
 - [ ] A painted gradient on a flat top or bottom face should run across the face. Today it always runs along the height, and a flat face has none, so it gets one colour (`gradient_lines()` in GradientField.cpp: less than 1 mm is a speck). Needs a direction per painted line in the slicer and in the preview shader.
 - [ ] Bambu Lab filaments for the U1 (the owner prints Bambu PLA Matte nearly always): 33 types are already in `resources/profiles/OrcaFilamentLibrary/filament/Bambu`, but its manifest `OrcaFilamentLibrary.json` is empty, so they do not show. Make presets of their own for the U1, PLA Matte first, on the base of Snapmaker's `PLA Matte @U1`.
 - [ ] First print with 0.3.7 (six cubes, evening of 2026-12-24): bumps where one colour is alone, colours of the bottoms, infill behind the walls.
+
+## Speed and memory, measured on 2026-12-26 (0.5.0)
+
+Flame graphs, layer map and all checked suggestions: `trolli/docs/performance/`. Nothing of this is in a release yet.
+
+- [x] Test build (branch `speed-proof`): gradient lines cut on all cores, no debug pictures, model shell calculated once, quick exit, layer outlines freed. Four Benchies 16.2 to 12.5 s, same commands in 38 projects. Waits for the owner's go.
+- [ ] Next, small and only faster: gradient plan on all cores, seam check once for equal models, rewrite of the file with fewer copies, faster settings lookup and text output, helper outlines of tree supports
+- [ ] Next, less RAM (about 550 MB by calculation): preview tables, free them after upload, smaller move entries, letter pictures and preset copies, unused tables
+- [ ] Two projects (`h-off`, `zshift-shapes-raft`) switch between two G-codes when sliced again; find out why
+- [ ] Command line only: a model slightly below the bed crashes in `PartPlate::check_outside`
+- The tree supports of the owner run as "organic" when the style is on default. The OrcaSlicer changes 17248 to 17252 were measured on other styles, so they are no proven gain here.

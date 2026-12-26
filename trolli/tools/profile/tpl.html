@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Trolli Slicer flame graphs</title>
+<meta name="claude:search" content="Interactive flame graphs of the 3D print slicer Trolli Slicer 0.5.0: where computing time and memory go for every step and process, a map of which part relies on which, and a checked list of possible savings. Profiling report, performance analysis.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:light dark;--sea:light-dark(#bfe3ee,#123340);--bg:light-dark(#fbfbf2,#0d1c24);--ink:light-dark(#13242e,#e8f1f2);--soft:light-dark(#4b5f69,#a5b8c0);--line:light-dark(#c9cdbf,#2c424d);--hot:light-dark(#c30f6e,#ff6fb5);--card:light-dark(#fff,#142a35);
+--w:light-dark(#a9cdf6,#2f6fb4);--s:light-dark(#fbbf9d,#b0562a);--g:light-dark(#8fe0cd,#0f7f6b);--l:light-dark(#f6dc83,#8a6c10);--f:light-dark(#f3b4d4,#a34476);--p:light-dark(#dfe3da,#3a4c55);--y:light-dark(#dfe3da,#3a4c55);--n:light-dark(#eceee8,#22343d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Overpass,"Segoe UI",sans-serif;overflow-x:clip}
+section,header,footer{padding:36px max(16px,calc((100vw - 1240px)/2))}
+h1{font-size:clamp(32px,5vw,52px);line-height:1.05;font-weight:800;margin:0 0 14px;max-width:21ch;text-wrap:balance}
+h2{font-size:clamp(24px,3vw,34px);line-height:1.12;font-weight:800;margin:0 0 10px;text-wrap:balance}
+p{max-width:68ch;margin:0 0 14px}a{color:var(--hot)}
+header{background:var(--sea);padding-bottom:28px}
+.key{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:18px 28px;margin-top:22px}
+.key b{display:block;font-size:34px;line-height:1.05;font-weight:800}.key span{font-size:15px;color:var(--ink)}
+.run{display:flex;gap:2px;height:64px;margin:20px 0 10px}.run i{display:block;border-radius:3px}.rl{list-style:none;padding:0;margin:0;max-width:none;display:flex;flex-wrap:wrap;gap:4px 20px;font-size:15px}.rl i{display:inline-block;width:13px;height:13px;border-radius:3px;margin-right:6px;vertical-align:-1px}.rl li{margin:0}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin:14px 0}
+label.f{display:grid;font-size:14px;color:var(--soft);gap:3px;flex:1 1 230px}
+select,input[type=search],button{font:inherit;min-height:44px;padding:0 12px;border:1px solid var(--soft);border-radius:6px;background:var(--card);color:var(--ink);width:100%}
+button{width:auto;cursor:pointer;font-weight:600}button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+#fl{position:relative;background:var(--card);border:1px solid var(--line);border-radius:6px;overflow:hidden}
+#sc{max-height:620px;overflow-y:auto;overflow-x:hidden}canvas{display:block;width:100%;cursor:pointer}
+#info{min-height:78px;padding:10px 14px;border-bottom:1px solid var(--line);font-size:15px;overflow-wrap:anywhere}#info b{font-size:17px}
+.leg{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:14px;margin:10px 0}.leg i{display:inline-block;width:14px;height:14px;border-radius:3px;margin-right:6px;vertical-align:-2px;border:1px solid var(--line)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:28px}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:15px}th,td{text-align:left;padding:7px 10px 7px 0;border-bottom:1px solid var(--line);vertical-align:top}th{font-weight:600;color:var(--soft)}td.r,th.r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.hb{display:grid;grid-template-columns:minmax(130px,1.1fr) 3fr 76px;gap:4px 12px;align-items:center;font-size:15px}.hb div.t{height:20px;background:var(--n);border-radius:3px;overflow:hidden;display:flex;gap:2px}.hb div.t i{display:block;height:100%;border-radius:3px}.hb span:nth-child(3n){text-align:right;font-variant-numeric:tabular-nums}
+.lay{display:grid;grid-template-columns:150px 1fr;gap:10px 16px;padding:12px 0;border-top:1px solid var(--line)}.lay h3{margin:8px 0;font-size:16px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}.chips button{text-align:left;line-height:1.2;padding:7px 11px;border-color:var(--line)}.chips small{display:block;font-weight:400;color:var(--soft);font-size:13px}
+.chips .on{background:var(--ink);color:var(--bg)}.chips .on small{color:var(--bg)}.chips .up{border:2px solid var(--hot)}.chips .dn{border:2px dashed var(--hot)}.chips .off{opacity:.6}
+#det{position:sticky;bottom:0;background:var(--sea);padding:12px 16px;border-radius:6px;min-height:92px}
+.sav{display:grid;grid-template-columns:120px 1fr;gap:4px 20px;padding:18px 0;border-top:1px solid var(--line)}.sav>b{font-size:26px;line-height:1.1;color:var(--hot);font-weight:800}.sav h3{margin:0 0 4px;font-size:18px;line-height:1.25}.sav p{margin:0 0 6px}.sav small{color:var(--soft);font-size:14px;display:block;max-width:80ch;overflow-wrap:anywhere}
+.tag{display:inline-block;font-size:13px;border:1px solid var(--soft);border-radius:99px;padding:0 9px;margin:0 6px 4px 0}.tag.ok{background:var(--g);border-color:transparent}.tag.no{background:var(--s);border-color:transparent}
+.sea{background:var(--sea)}ul{padding-left:20px;max-width:75ch}li{margin-bottom:6px}
+#tip{position:fixed;pointer-events:none;z-index:9;background:var(--ink);color:var(--bg);padding:6px 10px;border-radius:5px;font-size:14px;max-width:340px;display:none;overflow-wrap:anywhere}
+svg{display:block;width:100%;height:150px}svg text{fill:var(--soft);font-size:13px}
+@media(max-width:600px){.lay{grid-template-columns:1fr;gap:4px}.sav{grid-template-columns:1fr}table{font-size:14px}.hb{grid-template-columns:minmax(0,1fr) 74px}.hb div.t{grid-column:1/-1;order:0;margin-bottom:8px}.hb span:nth-child(3n){order:0}#sc{max-height:460px}#det{position:static}}
+</style></head><body>
+<!--HEAD-->
+<section id="flame">
+<h2>Flame graphs of every step and process</h2>
+<p>A block's width is its share of time or memory. The block below it is the part it called. Click a block to zoom in, and click a block above it to go back.</p>
+<div class="bar"><label class="f">Recording<select id="rec"></select></label><label class="f">Find a function<input id="q" type="search" placeholder="e.g. Clipper, seam, preview"></label></div>
+<div class="bar"><div class="seg" id="view" role="group" aria-label="Measure"></div><button id="gpu" aria-pressed="true">Without graphics stand-in</button><button id="pl" aria-pressed="true">Plain names</button><button id="rs">Whole graph</button></div>
+<p id="note" style="font-size:15px;color:var(--soft)"></p>
+<div class="leg" id="leg"></div>
+<div id="fl"><div id="info" aria-live="polite"></div><div id="sc"><canvas id="cv" tabindex="0" aria-label="Flame graph. The table below lists the same data."></canvas></div></div>
+<div class="two" style="margin-top:26px"><div><h3 style="margin:0 0 8px">Busy cores over time</h3><svg id="co" role="img" aria-label="Busy cores over time"></svg></div>
+<div><h3 style="margin:0 0 8px">Biggest single functions in this view</h3><div class="scroll"><table><thead><tr><th>Own work, without what it calls</th><th class="r">Amount</th><th class="r">Share</th></tr></thead><tbody id="top"></tbody></table></div></div></div>
+</section>
+<!--RAM-->
+<section id="layers"><h2>The layers, and what relies on what</h2>
+<p>Click a part. A solid frame marks what it relies on, a dashed frame marks what relies on it. The numbers are for your four gradient Benchies.</p>
+<div id="lm"></div><div id="det" aria-live="polite"></div></section>
+<!--SAVE-->
+<div id="tip"></div>
+<script>
+{const D=/*DATA*/,PL=/*PLAIN*/,LY=/*LAYERS*/,SV=/*SAVINGS*/;
+const $=i=>document.getElementById(i),N=D.names,C=D.cats,esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const CN={w:'Window',s:'Slicing steps',g:'G-code export',f:'Loading files and presets',l:'Geometry tools',y:'System, memory, waiting',n:'Graphics stand-in'};
+$('leg').innerHTML=Object.entries(CN).map(([k,v])=>`<span><i style="background:var(--${k})"></i>${v}</span>`).join('');
+const GP=N.indexOf('[graphics driver]');
+let R=D.rec[0],V=0,root,zoom,rows=[],hit='',plain=true,gpu=true,hov=null;
+const val=(v,u)=>u=='s'?(v>=995?(v/1000).toFixed(1)+' s':v.toFixed(v<10?1:0)+' ms'):(v>=1000?(v/1000).toFixed(2)+' GB':v.toFixed(v<10?1:0)+' MB');
+const lab=n=>{const s=N[n];if(!plain)return s;if(PL[s])return PL[s];const b=s.replace(/::\(part \d+\)/,'');return PL[b]||s};
+function prep(t,p){let o={n:t[0],v:t[1],p,c:[]},cut=0;for(const c of t[2]||[]){if(gpu&&c[0]===GP&&R.g=='Slicer window'){cut+=c[1];continue}const k=prep(c,o);cut+=c[1]-k.v;if(k.v>0.001)o.c.push(k)}o.v-=cut;o.c.sort((a,b)=>b.v-a.v);return o}
+const grp={};D.rec.forEach((r,i)=>(grp[r.g]??=[]).push([i,r]));
+$('rec').innerHTML=Object.entries(grp).map(([g,a])=>`<optgroup label="${g}">${a.map(([i,r])=>`<option value="${i}">${r.t} (${r.dur} s)</option>`).join('')}</optgroup>`).join('');
+function load(){V=Math.min(V,R.v.length-1);const v=R.v[V];$('view').innerHTML=R.v.map((x,i)=>`<button data-i="${i}" aria-pressed="${i==V}">${x[0]}</button>`).join('');
+ const w=R.g=='Slicer window';$('gpu').hidden=!w;root=prep(v[3],null);zoom=root;
+ $('note').textContent=R.d+'. '+v[2]+(w&&gpu?' The server has no graphics card, so a program stands in for it. That part is left out here.':'')+(w&&R.t=='Doing nothing'?' Most of this small amount is the recorder itself: without it, all processes together used 0.6 % of one core.':'');
+ cores();top();draw();info(root)}
+function layout(){rows=[];const up=[];for(let p=zoom.p;p;p=p.p)up.unshift(p);up.forEach((p,i)=>rows.push([p,i,0,1,1]));
+ const go=(o,d,x,w)=>{rows.push([o,d,x,w,0]);let q=x;for(const c of o.c){const cw=w*c.v/o.v;if(cw*W>=1.2)go(c,d+1,q,cw);q+=cw}};go(zoom,up.length,0,1)}
+let W=800;const H=24;
+function draw(){const cv=$('cv');W=$('sc').clientWidth;layout();const h=(1+Math.max(...rows.map(r=>r[1])))*H+4,dp=Math.min(devicePixelRatio||1,2);cv.width=W*dp;cv.height=h*dp;cv.style.height=h+'px';const x=cv.getContext('2d');x.scale(dp,dp);x.font='600 13px Overpass,"Segoe UI",sans-serif';x.textBaseline='middle';
+ const cs=getComputedStyle(document.documentElement),pr=document.createElement('i');document.body.append(pr);const col=k=>{pr.style.color=`var(--${k})`;return getComputedStyle(pr).color};const K={};for(const k of'wsglfpyn')K[k]=col(k);const ink=col('ink'),hot=col('hot'),card=col('card');pr.remove();
+ const f=hit.toLowerCase();for(const [o,d,a,w,u] of rows){const X=a*W,Y=d*H,B=w*W,nm=N[o.n],m=f&&(nm+' '+lab(o.n)).toLowerCase().includes(f);x.globalAlpha=u?.55:f&&!m?.3:1;x.fillStyle=K[C[o.n]]||K.y;x.fillRect(X,Y,Math.max(B-1,.8),H-1);if(m){x.strokeStyle=hot;x.lineWidth=2;x.strokeRect(X+1,Y+1,Math.max(B-3,1),H-3)}if(o===hov){x.strokeStyle=ink;x.lineWidth=2;x.strokeRect(X+1,Y+1,Math.max(B-3,1),H-3)}
+  if(B>34){x.fillStyle=ink;let s=(o===root?'Everything':lab(o.n));const mx=B-10;if(x.measureText(s).width>mx){let n=Math.floor(s.length*mx/x.measureText(s).width);s=n>2?s.slice(0,n-1)+'…':''}x.fillText(s,X+5,Y+H/2+1)}}x.globalAlpha=1}
+function info(o){const u=R.v[V][1],s=o===root?'Everything':lab(o.n),own=o.v-o.c.reduce((a,c)=>a+c.v,0);$('info').innerHTML=`<b>${esc(s)}</b> ${val(o.v,u)}, ${(100*o.v/root.v).toFixed(1)} % of this view${own>o.v*.02&&o.c.length?`, ${val(own,u)} of it its own work`:''}<br><span style="color:var(--soft)">${o===root?esc(R.t):esc(N[o.n])}</span>`}
+const at=e=>{const b=$('cv').getBoundingClientRect(),x=(e.clientX-b.left)/b.width,d=Math.floor((e.clientY-b.top)/H);return rows.find(r=>r[1]==d&&x>=r[2]&&x<r[2]+r[3])?.[0]};
+$('cv').onpointermove=e=>{const o=at(e);if(o!==hov){hov=o||null;draw()}const t=$('tip');if(!o||e.pointerType=='touch'){t.style.display='none';return}info(o);t.textContent=(o===root?'Everything':lab(o.n))+': '+val(o.v,R.v[V][1]);t.style.display='block';t.style.left=Math.min(e.clientX+14,innerWidth-t.offsetWidth-8)+'px';t.style.top=Math.min(e.clientY+16,innerHeight-60)+'px'};
+$('cv').onpointerleave=()=>{hov=null;$('tip').style.display='none';draw();info(zoom)};
+$('cv').onclick=e=>{const o=at(e);if(o){zoom=o;hov=null;draw();info(o)}};
+$('cv').onkeydown=e=>{let o=zoom;const s=o.p?.c,i=s?.indexOf(o);if(e.key=='ArrowDown')o=o.c[0]||o;else if(e.key=='ArrowUp')o=o.p||o;else if(e.key=='ArrowRight')o=s?.[i+1]||o;else if(e.key=='ArrowLeft')o=s?.[i-1]||o;else return;e.preventDefault();zoom=o;draw();info(o)};
+function top(){const m=new Map(),u=R.v[V][1];(function go(o){const s=o.v-o.c.reduce((a,c)=>a+c.v,0);if(s>0)m.set(o.n,(m.get(o.n)||0)+s);o.c.forEach(go)})(root);$('top').innerHTML=[...m].sort((a,b)=>b[1]-a[1]).slice(0,10).map(([n,v])=>`<tr><td style="overflow-wrap:anywhere">${esc(lab(n))}</td><td class="r">${val(v,u)}</td><td class="r">${(100*v/root.v).toFixed(1)} %</td></tr>`).join('')}
+function cores(){const s=$('co'),w=s.clientWidth||400,h=150,c=R.cores,mx=Math.max(8,...c),X=i=>30+i*(w-36)/Math.max(1,c.length-1),Y=v=>h-22-v*(h-34)/mx;s.setAttribute('viewBox',`0 0 ${w} ${h}`);let g='';for(const v of [0,4,8])g+=`<line x1="30" x2="${w-6}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="4" y="${Y(v)+4}">${v}</text>`;
+ s.innerHTML=g+`<path d="M${X(0)},${Y(0)}${c.map((v,i)=>`L${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join('')}L${X(c.length-1)},${Y(0)}Z" fill="var(--g)"/><path d="M${c.map((v,i)=>`${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join('L')}" fill="none" stroke="var(--ink)" stroke-width="1.5"/><text x="30" y="${h-5}">0 s</text><text x="${w-6}" y="${h-5}" text-anchor="end">${R.dur} s</text>`;
+ s.onpointermove=e=>{const b=s.getBoundingClientRect(),i=Math.max(0,Math.min(c.length-1,Math.round(((e.clientX-b.left)-30)/(w-36)*(c.length-1)))),t=$('tip');t.textContent=`${(i*R.step).toFixed(1)} s: ${c[i]} cores busy`;t.style.display='block';t.style.left=Math.min(e.clientX+14,innerWidth-190)+'px';t.style.top=e.clientY+16+'px'};s.onpointerleave=()=>$('tip').style.display='none'}
+$('rec').onchange=e=>{R=D.rec[e.target.value];load()};$('view').onclick=e=>{const b=e.target.closest('button');if(b){V=+b.dataset.i;load()}};
+$('q').oninput=e=>{hit=e.target.value.trim();draw()};$('rs').onclick=()=>{zoom=root;draw();info(root)};
+$('gpu').onclick=e=>{gpu=!gpu;e.currentTarget.setAttribute('aria-pressed',gpu);load()};$('pl').onclick=e=>{plain=!plain;e.currentTarget.setAttribute('aria-pressed',plain);top();draw();info(zoom)};
+const all=LY.flatMap(l=>l.items),B=D.blk,tm=i=>{const b=B[i];if(!b)return'';if(i=='moves')return Math.round(b.m)+' MB of RAM';const w=b.w,c=b.c;return ['clipper','voronoi','trees','avoid','meshcut','cut','cool','out'].includes(i)?(c>=40?(c/1000).toFixed(1)+' s of work':''):i=='gen'?(B.layers.w/1000).toFixed(1)+' s of waiting':(w>=50?(w/1000).toFixed(1)+' s of waiting':'')};
+$('lm').innerHTML=LY.map(l=>`<div class="lay"><h3>${l.layer}</h3><div class="chips">${l.items.map(i=>`<button type="button" data-k="${i[0]}">${i[1]}<small>${tm(i[0])||i[3]}</small></button>`).join('')}</div></div>`).join('');
+function pick(k){const o=all.find(i=>i[0]==k),by=all.filter(i=>i[4].includes(k));document.querySelectorAll('#lm button').forEach(b=>{const q=b.dataset.k;b.className=q==k?'on':o[4].includes(q)?'up':by.some(i=>i[0]==q)?'dn':'off'});const nm=a=>a.map(i=>i[1]).join(', ')||'nothing';$('det').innerHTML=`<b>${o[1]}</b>: ${o[2]} Runs on: ${o[3]}.<br>Relies on: ${nm(o[4].map(q=>all.find(i=>i[0]==q)))}.<br>Needed by: ${nm(by)}.`}
+$('lm').onclick=e=>{const b=e.target.closest('button');if(b)pick(b.dataset.k)};pick('gen');
+{let g='';$('sv').innerHTML=SV.map(s=>(s.g!=g?`<h3 style="font-size:20px;margin:26px 0 10px">${esc(g=s.g)}</h3>`:'')+`<div class="sav"><b>${esc(s.save)}</b><div><h3>${esc(s.title)}</h3><p>${esc(s.plain)}</p>${s.tags.map(t=>`<span class="tag ${t[1]||''}">${esc(t[0])}</span>`).join('')}<small>${esc(s.detail)}</small></div></div>`).join('')}
+load();const ro=new ResizeObserver(()=>{if($('sc').clientWidth!=W){draw();cores()}});ro.observe($('sc'));new MutationObserver(draw).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});matchMedia('(prefers-color-scheme:dark)').addEventListener('change',draw);document.fonts?.ready.then(draw)}
+</script></body></html>
