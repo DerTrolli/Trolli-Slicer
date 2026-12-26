@@ -247,7 +247,6 @@ DPIFrame(NULL, wxID_ANY, "", wxDefaultPosition, wxDefaultSize, BORDERLESS_FRAME_
     // BBS
     , m_recent_projects(18)
     , m_settings_dialog(this)
-    , diff_dialog(this)
 {
 #ifdef __WXOSX__
     set_miniaturizable(GetHandle());
@@ -717,12 +716,18 @@ DPIFrame(NULL, wxID_ANY, "", wxDefaultPosition, wxDefaultSize, BORDERLESS_FRAME_
 
     wxGetApp().persist_window_geometry(this, true);
     wxGetApp().persist_window_geometry(&m_settings_dialog, true);
-    // bind events from DiffDlg
-
-    bind_diff_dialog();
 }
 
-void MainFrame::bind_diff_dialog()
+DiffPresetDialog& MainFrame::diff_dialog()
+{
+    if (!m_diff_dialog) {
+        m_diff_dialog = std::make_unique<DiffPresetDialog>(this);
+        bind_diff_dialog(*m_diff_dialog);
+    }
+    return *m_diff_dialog;
+}
+
+void MainFrame::bind_diff_dialog(DiffPresetDialog& dialog)
 {
     auto get_tab = [](Preset::Type type) {
         Tab* null_tab = nullptr;
@@ -732,23 +737,23 @@ void MainFrame::bind_diff_dialog()
         return null_tab;
     };
 
-    auto transfer = [this, get_tab](Preset::Type type) {
-        get_tab(type)->transfer_options(diff_dialog.get_left_preset_name(type),
-                                        diff_dialog.get_right_preset_name(type),
-                                        diff_dialog.get_selected_options(type));
+    auto transfer = [&dialog, get_tab](Preset::Type type) {
+        get_tab(type)->transfer_options(dialog.get_left_preset_name(type),
+                                        dialog.get_right_preset_name(type),
+                                        dialog.get_selected_options(type));
     };
 
-    auto process_options = [this](std::function<void(Preset::Type)> process) {
-        const Preset::Type diff_dlg_type = diff_dialog.view_type();
+    auto process_options = [&dialog](std::function<void(Preset::Type)> process) {
+        const Preset::Type diff_dlg_type = dialog.view_type();
         if (diff_dlg_type == Preset::TYPE_INVALID) {
-            for (const Preset::Type& type : diff_dialog.types_list() )
+            for (const Preset::Type& type : dialog.types_list() )
                 process(type);
         }
         else
             process(diff_dlg_type);
     };
 
-    diff_dialog.Bind(EVT_DIFF_DIALOG_TRANSFER,      [process_options, transfer](SimpleEvent&)         { process_options(transfer); });
+    dialog.Bind(EVT_DIFF_DIALOG_TRANSFER,      [process_options, transfer](SimpleEvent&)         { process_options(transfer); });
 }
 
 

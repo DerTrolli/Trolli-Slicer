@@ -133,7 +133,7 @@ class MainFrame : public DPIFrame
     bool can_delete() const;
     bool can_delete_all() const;
     bool can_reslice() const;
-    void bind_diff_dialog();
+    void bind_diff_dialog(DiffPresetDialog& dialog);
 
     // BBS
     wxBoxSizer* create_side_tools();
@@ -407,7 +407,9 @@ public:
     ParamsDialog*         m_param_dialog{ nullptr };
     //BBS
     SettingsDialog        m_settings_dialog;
-    DiffPresetDialog      diff_dialog;
+    // Trolli Slicer: "Compare presets" is made when it is opened for the first time, it holds two copies of all presets
+    std::unique_ptr<DiffPresetDialog> m_diff_dialog;
+    DiffPresetDialog&     diff_dialog();
     wxWindow*             m_plater_page{ nullptr };
     PrintHostQueueDialog* m_printhost_queue_dlg;
 
