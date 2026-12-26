@@ -1337,6 +1337,51 @@ void PresetUpdater::priv::sync_printer_config(std::string http_url)
     }
 }
 
+// Pictures and models of a vendor folder are not copied to the system presets.
+static bool is_not_a_preset_file(const std::string name)
+{
+    return boost::iends_with(name, ".stl") || boost::iends_with(name, ".png") || boost::iends_with(name, ".svg") ||
+           boost::iends_with(name, ".jpeg") || boost::iends_with(name, ".jpg") || boost::iends_with(name, ".3mf");
+}
+
+// Trolli Slicer: true if the installed presets of this vendor are, byte for byte, those of the program: no file differs, none
+// is missing and none is left over. Any doubt (also an unreadable file) gives false, then they are installed again.
+static bool is_installed_bundle_identical(const fs::path& rsrc_path, const fs::path& vendor_path, const std::string& bundle)
+{
+    auto same_content = [](const fs::path& a, const fs::path& b) {
+        if (!fs::is_regular_file(a) || !fs::is_regular_file(b) || fs::file_size(a) != fs::file_size(b))
+            return false;
+        std::string content_a, content_b;
+        Slic3r::load_string_file(a, content_a);
+        Slic3r::load_string_file(b, content_b);
+        return content_a == content_b;
+    };
+    try {
+        if (!same_content(rsrc_path / (bundle + ".json"), vendor_path / (bundle + ".json")))
+            return false;
+        const fs::path source = rsrc_path / bundle;
+        const fs::path target = vendor_path / bundle;
+        if (!fs::is_directory(source) || !fs::is_directory(target))
+            return false;
+        size_t source_files = 0;
+        for (const auto& entry : fs::recursive_directory_iterator(source)) {
+            if (fs::is_directory(entry.path()) || is_not_a_preset_file(entry.path().filename().string()))
+                continue;
+            if (!same_content(entry.path(), target / fs::relative(entry.path(), source)))
+                return false;
+            ++source_files;
+        }
+        size_t target_files = 0;
+        for (const auto& entry : fs::recursive_directory_iterator(target))
+            if (!fs::is_directory(entry.path()))
+                ++target_files;
+        return source_files > 0 && source_files == target_files;
+    } catch (const std::exception& ex) {
+        BOOST_LOG_TRIVIAL(warning) << "[Orca Updater]: could not compare the installed presets of " << bundle << ": " << ex.what();
+        return false;
+    }
+}
+
 bool PresetUpdater::priv::install_bundles_rsrc(const std::vector<std::string>& bundles, bool snapshot) const
 {
 	Updates updates;
@@ -1363,11 +1408,7 @@ bool PresetUpdater::priv::install_bundles_rsrc(const std::vector<std::string>& b
             if (fs::exists(print_folder))
                 fs::remove_all(print_folder);
             fs::create_directories(print_folder);
-		    updates.updates.emplace_back(std::move(print_in_rsrc), std::move(print_in_vendors), Version(), bundle, "", "",[](const std::string name){
-            // return false if name is end with .stl, case insensitive
-            return boost::iends_with(name, ".stl") || boost::iends_with(name, ".png") || boost::iends_with(name, ".svg") ||
-                   boost::iends_with(name, ".jpeg") || boost::iends_with(name, ".jpg") || boost::iends_with(name, ".3mf");
-            }, false, true, true);
+		    updates.updates.emplace_back(std::move(print_in_rsrc), std::move(print_in_vendors), Version(), bundle, "", "",is_not_a_preset_file, false, true, true);
         } else {
             BOOST_LOG_TRIVIAL(warning) << "[Orca Updater]: skip vendor directory replace, source missing or empty: "
                                        << print_in_rsrc.string();
@@ -1418,7 +1459,10 @@ void PresetUpdater::priv::check_installed_vendor_profiles() const
 
     std::set<std::string> bundles;
     // Orca: always install filament library
-    bundles.insert(PresetBundle::ORCA_FILAMENT_LIBRARY);
+    // Trolli Slicer: but only when it differs from the installed one, deleting and writing it again took 0.4 s at every start.
+    const bool library_is_current = is_installed_bundle_identical(rsrc_path, vendor_path, PresetBundle::ORCA_FILAMENT_LIBRARY);
+    if (!library_is_current)
+        bundles.insert(PresetBundle::ORCA_FILAMENT_LIBRARY);
     for (auto &dir_entry : boost::filesystem::directory_iterator(rsrc_path)) {
         const auto &path = dir_entry.path();
         std::string file_path = path.string();
@@ -1428,6 +1472,7 @@ void PresetUpdater::priv::check_installed_vendor_profiles() const
             // Remove the .json suffix.
             vendor_name.erase(vendor_name.size() - 5);
             if (bundles.find(vendor_name) != bundles.end())continue;
+            if (library_is_current && vendor_name == PresetBundle::ORCA_FILAMENT_LIBRARY) continue;
 
             const auto is_vendor_enabled = (vendor_name == PresetBundle::SM_BUNDLE) // always update configs from resource to vendor for ORCA_DEFAULT_BUNDLE
                                            || (enabled_vendors.find(vendor_name) != enabled_vendors.end());
