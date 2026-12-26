@@ -4,7 +4,9 @@
 #include "libslic3r.h"
 #include <string>
 #include <string_view>
+#include <array>
 #include <charconv>
+#include <optional>
 #include <cassert>
 #include <cstring>
 #include "Extruder.hpp"
@@ -190,6 +192,25 @@ public:
       double       m_max_jerk_x;
       double       m_max_jerk_y;
       double       m_last_jerk;
+
+      // Trolli Slicer: finished lines of set_accel_and_jerk()
+      struct VelocityLimitLine
+      {
+          unsigned int          acceleration { 0 };
+          std::optional<double> accel_to_decel;
+          std::optional<double> jerk;
+          bool                  comment { false };
+          std::string           text; // empty: this place is free
+
+          bool says_the_same(const VelocityLimitLine& other) const
+          {
+              return !text.empty() && acceleration == other.acceleration && accel_to_decel == other.accel_to_decel && jerk == other.jerk &&
+                     comment == other.comment;
+          }
+      };
+      std::array<VelocityLimitLine, 8> m_velocity_limit_lines;
+      size_t                           m_next_velocity_limit_line { 0 };
+
       double       m_max_jerk_z;
       double       m_max_jerk_e;
       double       m_max_junction_deviation;

@@ -38,6 +38,7 @@
 #include <iostream>
 #include <numeric>
 #include <optional>
+#include <charconv>
 #include <math.h>
 #include <stdlib.h>
 #include <string>
@@ -9056,6 +9057,26 @@ bool GCode::_needSAFC(const ExtrusionPath& path)
     });
 }
 
+// Trolli Slicer: the same text as printf(";%s%g\n"). Lines of a gradient change their height every few tenths of a millimetre, four
+// Benchies need 350 thousand of these tags.
+static void append_number_tag(GCodeString& gcode, GCodeProcessor::ETags tag, double value)
+{
+    char  buf[96];
+    char* end = nullptr;
+    const std::string& name = GCodeProcessor::reserved_tag(tag);
+#if defined(__cpp_lib_to_chars)
+    if (name.size() <= 48) {
+        buf[0] = ';';
+        std::copy(name.begin(), name.end(), buf + 1);
+        end    = std::to_chars(buf + 1 + name.size(), buf + sizeof(buf) - 1, value, std::chars_format::general, 6).ptr;
+        *end++ = '\n';
+    }
+#endif
+    if (end == nullptr)
+        end = buf + std::min(sizeof(buf) - 1, size_t(std::max(0, snprintf(buf, sizeof(buf), ";%s%g\n", name.c_str(), value))));
+    gcode.append(std::string_view(buf, size_t(end - buf)));
+}
+
 void GCode::_extrude(GCodeString &gcode, const ExtrusionPath& path, std::string_view description, double speed)
 {
     std::string_view desc = description;
@@ -9491,8 +9512,7 @@ void GCode::_extrude(GCodeString &gcode, const ExtrusionPath& path, std::string_
 
     if (last_was_wipe_tower || m_last_width != path.width) {
         m_last_width = path.width;
-        sprintf(buf, ";%s%g\n", GCodeProcessor::reserved_tag(GCodeProcessor::ETags::Width).c_str(), m_last_width);
-        gcode += buf;
+        append_number_tag(gcode, GCodeProcessor::ETags::Width, m_last_width);
     }
 
 #if ENABLE_GCODE_VIEWER_DATA_CHECKING
@@ -9506,8 +9526,7 @@ void GCode::_extrude(GCodeString &gcode, const ExtrusionPath& path, std::string_
     const float path_height = gradient != nullptr && !gradient->keeps_thick_line(path.height) ? float(gradient_info.start_flow) : path.height;
     if (last_was_wipe_tower || std::abs(m_last_height - path_height) > EPSILON) {
         m_last_height = path_height;
-        sprintf(buf, ";%s%g\n", GCodeProcessor::reserved_tag(GCodeProcessor::ETags::Height).c_str(), m_last_height);
-        gcode += buf;
+        append_number_tag(gcode, GCodeProcessor::ETags::Height, m_last_height);
     }
 
     // Orca: Dynamic PA
@@ -9627,9 +9646,7 @@ void GCode::_extrude(GCodeString &gcode, const ExtrusionPath& path, std::string_
             // the preview draws the line as thick as this tag says
             if (std::abs(m_last_height - float(height)) > 0.01f) {
                 m_last_height = float(height);
-                char tag[64];
-                sprintf(tag, ";%s%g\n", GCodeProcessor::reserved_tag(GCodeProcessor::ETags::Height).c_str(), m_last_height);
-                gcode += tag;
+                append_number_tag(gcode, GCodeProcessor::ETags::Height, m_last_height);
             }
             const double piece_dE = path.height > EPSILON ? dE * (piece.t - t) * height / path.height : dE * (piece.t - t);
             const Vec2d  dest     = &piece == &gradient_pieces.back() ? to : Vec2d(from + (to - from) * piece.t);

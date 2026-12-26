@@ -73,7 +73,6 @@ struct VelocityOStream
     VelocityStreambuf buffer;
     std::ostream      stream;
     VelocityOStream() : stream(&buffer) { stream.imbue(std::locale::classic()); }
-    void append_to(GCodeString& out) { out.append(buffer.finish()); }
 };
 } // namespace
 bool GCodeWriter::full_gcode_comment = true;
@@ -404,20 +403,16 @@ void GCodeWriter::set_accel_and_jerk(GCodeString& out, unsigned int acceleration
         out.append(this->set_accel_and_jerk(acceleration, jerk));
         return;
     }
-    bool            is_empty = true;
-    VelocityOStream formatted;
-    std::ostream&   gcode = formatted.stream;
-    gcode << "SET_VELOCITY_LIMIT";
+    // Trolli Slicer: what the line says, zero or no value where a part is left out. A print changes between few of these lines
+    // (four Benchies: 115 thousand lines, two different ones), so the last ones are kept as text.
+    VelocityLimitLine line;
     if (acceleration != 0 && acceleration != m_last_acceleration) {
-        gcode << " ACCEL=" << acceleration;
+        line.acceleration        = acceleration;
         unsigned int filament_id = m_extruder != nullptr ? m_extruder->id() : 0;
-        if (get_value_at(this->config, this->config.accel_to_decel_enable, ConfigFlowDomain::Process, filament_id)) {
-            gcode << " ACCEL_TO_DECEL="
-                  << acceleration * get_value_at(this->config, this->config.accel_to_decel_factor, ConfigFlowDomain::Process, filament_id) /
-                         100;
-        }
+        if (get_value_at(this->config, this->config.accel_to_decel_enable, ConfigFlowDomain::Process, filament_id))
+            line.accel_to_decel =
+                acceleration * get_value_at(this->config, this->config.accel_to_decel_factor, ConfigFlowDomain::Process, filament_id) / 100;
         m_last_acceleration = acceleration;
-        is_empty            = false;
     }
     // Clamp the jerk to the allowed maximum.
     if (m_max_jerk_x > 0 && jerk > m_max_jerk_x)
@@ -426,19 +421,38 @@ void GCodeWriter::set_accel_and_jerk(GCodeString& out, unsigned int acceleration
         jerk = m_max_jerk_y;
 
     if (jerk > 0.01 && !is_approx(jerk, m_last_jerk)) {
-        gcode << " SQUARE_CORNER_VELOCITY=" << jerk;
+        line.jerk   = jerk;
         m_last_jerk = jerk;
-        is_empty    = false;
     }
 
-    if (is_empty)
+    if (line.acceleration == 0 && !line.jerk)
         return;
+    line.comment = GCodeWriter::full_gcode_comment;
 
-    if (GCodeWriter::full_gcode_comment)
+    for (const VelocityLimitLine& known : m_velocity_limit_lines)
+        if (known.says_the_same(line)) {
+            out.append(known.text);
+            return;
+        }
+
+    VelocityOStream formatted;
+    std::ostream&   gcode = formatted.stream;
+    gcode << "SET_VELOCITY_LIMIT";
+    if (line.acceleration != 0) {
+        gcode << " ACCEL=" << line.acceleration;
+        if (line.accel_to_decel)
+            gcode << " ACCEL_TO_DECEL=" << *line.accel_to_decel;
+    }
+    if (line.jerk)
+        gcode << " SQUARE_CORNER_VELOCITY=" << *line.jerk;
+    if (line.comment)
         gcode << " ; adjust VELOCITY_LIMIT(accel/jerk)";
     gcode << "\n";
+    line.text = std::string(formatted.buffer.finish());
+    out.append(line.text);
 
-    formatted.append_to(out);
+    m_velocity_limit_lines[m_next_velocity_limit_line] = std::move(line);
+    m_next_velocity_limit_line = (m_next_velocity_limit_line + 1) % m_velocity_limit_lines.size();
 }
 std::string GCodeWriter::set_junction_deviation(double junction_deviation){
     std::ostringstream gcode;
