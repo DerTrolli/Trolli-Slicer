@@ -4372,15 +4372,27 @@ static void add_gradient_passes(PrintObject                                     
     const auto                     printable    = [num_physical](const MixedGradient::GradientCourse &course) {
         return std::none_of(course.stops.begin(), course.stops.end(), [num_physical](unsigned int id) { return id == 0 || id > num_physical; });
     };
-    intervals.reserve(print_object.layer_count());
 
-    for (size_t layer_id = 0; layer_id < print_object.layer_count(); ++layer_id) {
+    // Trolli Slicer: no layer needs the result of another one, so they are planned on all cores and put together in their
+    // order afterwards. Everything outside of its LayerResult is only read in here.
+    struct LayerResult
+    {
+        LocalZInterval            interval;
+        std::vector<SubLayerPlan> layer_plans;
+        // What is not split prints in one filament: the one of the line that has the largest area in this layer.
+        std::map<unsigned int, std::pair<double, unsigned int>> main_filaments;
+        size_t                    split_layers = 0, whole_layers = 0, tilted_layers = 0, bridge_layers = 0;
+    };
+    std::vector<LayerResult> results(print_object.layer_count());
+    const auto plan_layer = [&](const size_t layer_id) {
         throw_on_cancel();
+        LayerResult               &result         = results[layer_id];
+        LocalZInterval            &interval       = result.interval;
+        std::vector<SubLayerPlan> &layer_plans    = result.layer_plans;
+        auto                      &main_filaments = result.main_filaments;
         const Layer &layer = *print_object.get_layer(int(layer_id));
         const double z_lo  = layer.print_z - layer.height;
 
-        LocalZInterval            interval;
-        std::vector<SubLayerPlan> layer_plans;
         if (has_stock) {
             interval           = stock_intervals[layer_id];
             const size_t first = std::min(interval.first_sublayer_idx, stock_plans.size());
@@ -4489,8 +4501,6 @@ static void add_gradient_passes(PrintObject                                     
             tilted_upper.gradient_regions.push_back({std::move(split_area), surface});
         };
 
-        // What is not split prints in one filament: the one of the line that has the largest area in this layer.
-        std::map<unsigned int, std::pair<double, unsigned int>> main_filaments;
         const auto propose_main = [&main_filaments](unsigned int gradient, unsigned int filament, const ExPolygons &where) {
             const double size = area(where);
             const auto [it, inserted] = main_filaments.emplace(gradient, std::make_pair(size, filament));
@@ -4557,7 +4567,7 @@ static void add_gradient_passes(PrintObject                                     
                     }
                     any = true;
                 }
-            bridge_layers += any ? 1 : 0;
+            result.bridge_layers += any ? 1 : 0;
         }
         // what is left for the passes of a gradient
         const auto without_bridges = [&](size_t i) {
@@ -4588,7 +4598,7 @@ static void add_gradient_passes(PrintObject                                     
                 const MixedGradient::PassLimits tilted_limits = limits_for(course);
                 for (const ExPolygon &piece : without_bridges(i))
                     add_tilted(course, tilted_limits, {piece});
-                ++tilted_layers;
+                ++result.tilted_layers;
                 continue;
             }
             // It runs straight up, so the whole layer has one position: that of its middle.
@@ -4606,13 +4616,13 @@ static void add_gradient_passes(PrintObject                                     
                 continue;
             if (cut.whole) {
                 add_pass(z_lo, layer.print_z, cut.upper, area);
-                ++whole_layers;
+                ++result.whole_layers;
             } else {
                 if (course.ranked)
                     ranked_cuts.emplace_back(cut, i); // wait for the lower passes of the other gradients
                 else
                     add_cut(cut, area);
-                ++split_layers;
+                ++result.split_layers;
             }
         }
         if (!ranked_cuts.empty()) {
@@ -4633,9 +4643,6 @@ static void add_gradient_passes(PrintObject                                     
                 add_cut(cut, without_bridges(i));
             }
         }
-
-        for (const auto &[gradient, main] : main_filaments)
-            whole_layer_filaments[gradient].emplace_back(layer.print_z, main.second);
 
         if (!tilted_lower.gradient_regions.empty()) {
             const double middle = z_lo + 0.5 * layer.height;
@@ -4699,11 +4706,25 @@ static void add_gradient_passes(PrintObject                                     
                 plan.dependency_order = size_t(std::lower_bound(heights.begin(), heights.end(), plan.print_z - EPSILON) - heights.begin());
             }
         }
+    };
+    tbb::parallel_for(tbb::blocked_range<size_t>(0, results.size()), [&plan_layer](const tbb::blocked_range<size_t> &range) {
+        for (size_t layer_id = range.begin(); layer_id < range.end(); ++layer_id)
+            plan_layer(layer_id);
+    });
 
-        interval.first_sublayer_idx = plans.size();
-        interval.sublayer_count     = layer_plans.size();
-        append(plans, std::move(layer_plans));
-        intervals.emplace_back(std::move(interval));
+    intervals.reserve(results.size());
+    for (size_t layer_id = 0; layer_id < results.size(); ++layer_id) {
+        LayerResult &result = results[layer_id];
+        for (const auto &[gradient, main] : result.main_filaments)
+            whole_layer_filaments[gradient].emplace_back(print_object.get_layer(int(layer_id))->print_z, main.second);
+        result.interval.first_sublayer_idx = plans.size();
+        result.interval.sublayer_count     = result.layer_plans.size();
+        append(plans, std::move(result.layer_plans));
+        intervals.emplace_back(std::move(result.interval));
+        split_layers += result.split_layers;
+        whole_layers += result.whole_layers;
+        tilted_layers += result.tilted_layers;
+        bridge_layers += result.bridge_layers;
     }
 
     print_object.set_local_z_plan(std::move(intervals), std::move(plans));
