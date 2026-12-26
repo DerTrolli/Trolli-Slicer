@@ -736,16 +736,52 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
 
         typedef std::vector<Component> ComponentsList;
 
+        // Trolli Slicer: one text per triangle, but most triangles have none. Only the others take memory: with a std::string for
+        // each of them a model with two million triangles needed 340 MB while loading.
+        class TriangleTexts
+        {
+            size_t                                      m_size { 0 };
+            std::vector<std::pair<size_t, std::string>> m_texts; // sorted by the number of the triangle
+        public:
+            void push_back(std::string &&text) {
+                if (! text.empty())
+                    m_texts.emplace_back(m_size, std::move(text));
+                ++ m_size;
+            }
+            size_t size() const { return m_size; }
+            bool   has_texts() const { return ! m_texts.empty(); }
+            void   clear() { m_size = 0; m_texts.clear(); }
+            const std::string& operator[](size_t idx) const {
+                static const std::string none;
+                if (m_texts.empty())
+                    return none;
+                auto it = std::lower_bound(m_texts.begin(), m_texts.end(), idx, [](const auto &entry, size_t i) { return entry.first < i; });
+                return it != m_texts.end() && it->first == idx ? it->second : none;
+            }
+        };
+
         struct Geometry
         {
             std::vector<Vec3f> vertices;
             std::vector<Vec3i32> triangles;
-            std::vector<std::string> custom_supports;
-            std::vector<std::string> custom_seam;
-            std::vector<std::string> mmu_segmentation;
-            std::vector<std::string> fuzzy_skin;
+            TriangleTexts custom_supports;
+            TriangleTexts custom_seam;
+            TriangleTexts mmu_segmentation;
+            TriangleTexts fuzzy_skin;
             // BBS
-            std::vector<std::string> face_properties;
+            TriangleTexts face_properties;
+
+            // the texts of the next triangle
+            void add_texts(const char** attributes, unsigned int num_attributes) {
+                // names and values: a triangle without texts has just v1, v2 and v3
+                const unsigned int num = num_attributes > 6 ? num_attributes : 0;
+                custom_supports.push_back(bbs_get_attribute_value_string(attributes, num, CUSTOM_SUPPORTS_ATTR));
+                custom_seam.push_back(bbs_get_attribute_value_string(attributes, num, CUSTOM_SEAM_ATTR));
+                mmu_segmentation.push_back(bbs_get_attribute_value_string(attributes, num, MMU_SEGMENTATION_ATTR));
+                fuzzy_skin.push_back(bbs_get_attribute_value_string(attributes, num, {CUSTOM_FUZZY_SKIN_ATTR, CUSTOM_FUZZY_SKIN_ATTR_OLD}));
+                // BBS
+                face_properties.push_back(bbs_get_attribute_value_string(attributes, num, FACE_PROPERTY_ATTR));
+            }
 
             bool empty() { return vertices.empty() || triangles.empty(); }
 
@@ -1080,6 +1116,13 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
         float m_unit_factor;
         CurrentObject* m_curr_object{nullptr};
         IdToCurrentObjectMap m_current_objects;
+        // Trolli Slicer: the convex hulls of the loaded meshes. Several copies of a model come as one mesh each, the same one every time.
+        struct KnownHull
+        {
+            const Geometry *geometry; // in m_current_objects
+            TriangleMesh    hull;     // before the mesh is centred
+        };
+        std::vector<KnownHull> m_known_hulls;
         IndexToPathMap       m_index_paths;
         IdToModelObjectMap m_objects;
         //IdToAliasesMap m_objects_aliases;
@@ -1318,6 +1361,7 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
             m_curr_object = nullptr;
         }
         m_current_objects.clear();
+        m_known_hulls.clear();
         m_index_paths.clear();
         m_objects.clear();
         m_instances.clear();
@@ -1353,6 +1397,7 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
         m_unit_factor = 1.0f;
         m_curr_object = nullptr;
         m_current_objects.clear();
+        m_known_hulls.clear();
         m_index_paths.clear();
         m_objects.clear();
         //m_objects_aliases.clear();
@@ -3703,12 +3748,7 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
                 bbs_get_attribute_value_int(attributes, num_attributes, V2_ATTR),
                 bbs_get_attribute_value_int(attributes, num_attributes, V3_ATTR));
 
-            m_curr_object->geometry.custom_supports.push_back(bbs_get_attribute_value_string(attributes, num_attributes, CUSTOM_SUPPORTS_ATTR));
-            m_curr_object->geometry.custom_seam.push_back(bbs_get_attribute_value_string(attributes, num_attributes, CUSTOM_SEAM_ATTR));
-            m_curr_object->geometry.mmu_segmentation.push_back(bbs_get_attribute_value_string(attributes, num_attributes, MMU_SEGMENTATION_ATTR));
-            m_curr_object->geometry.fuzzy_skin.push_back(bbs_get_attribute_value_string(attributes, num_attributes, {CUSTOM_FUZZY_SKIN_ATTR, CUSTOM_FUZZY_SKIN_ATTR_OLD}));
-            // BBS
-            m_curr_object->geometry.face_properties.push_back(bbs_get_attribute_value_string(attributes, num_attributes, FACE_PROPERTY_ATTR));
+            m_curr_object->geometry.add_texts(attributes, num_attributes);
         }
         return true;
     }
@@ -4827,9 +4867,10 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
                 its.vertices.assign(sub_object->geometry.vertices.begin(), sub_object->geometry.vertices.end());
 
                 // BBS
-                for (const std::string& prop_str : sub_object->geometry.face_properties) {
+                // Trolli Slicer: get_property() makes the list of a model without any when somebody asks for one
+                for (size_t i = 0; sub_object->geometry.face_properties.has_texts() && i < sub_object->geometry.face_properties.size(); ++i) {
                     FaceProperty face_prop;
-                    face_prop.from_string(prop_str);
+                    face_prop.from_string(sub_object->geometry.face_properties[i]);
                     its.properties.push_back(face_prop);
                 }
 
@@ -4849,7 +4890,16 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
                 if (triangle_mesh.volume() < 0)
                     triangle_mesh.flip_triangles();
 
-                volume = object.add_volume(std::move(triangle_mesh));
+                if (triangle_mesh.facets_count() > 1) {
+                    const Geometry &geometry = sub_object->geometry;
+                    auto known = std::find_if(m_known_hulls.begin(), m_known_hulls.end(), [&geometry](const KnownHull &other) {
+                        return other.geometry->vertices == geometry.vertices && other.geometry->triangles == geometry.triangles;
+                    });
+                    if (known == m_known_hulls.end())
+                        known = m_known_hulls.insert(known, KnownHull{&geometry, triangle_mesh.convex_hull_3d()});
+                    volume = object.add_volume(std::move(triangle_mesh), TriangleMesh(known->hull));
+                } else
+                    volume = object.add_volume(std::move(triangle_mesh));
 
                 if (shared_mesh_id != -1)
                     //for some cases the shared mesh is in other plate and not loaded in cli slicing
@@ -5016,9 +5066,9 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
                 its.vertices.assign(geometry.vertices.begin() + min_id, geometry.vertices.begin() + max_id + 1);
 
                 // BBS
-                for (const std::string prop_str : geometry.face_properties) {
+                for (size_t i = 0; geometry.face_properties.has_texts() && i < geometry.face_properties.size(); ++i) {
                     FaceProperty face_prop;
-                    face_prop.from_string(prop_str);
+                    face_prop.from_string(geometry.face_properties[i]);
                     its.properties.push_back(face_prop);
                 }
 
@@ -5370,12 +5420,7 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
                 bbs_get_attribute_value_int(attributes, num_attributes, V2_ATTR),
                 bbs_get_attribute_value_int(attributes, num_attributes, V3_ATTR));
 
-            current_object->geometry.custom_supports.push_back(bbs_get_attribute_value_string(attributes, num_attributes, CUSTOM_SUPPORTS_ATTR));
-            current_object->geometry.custom_seam.push_back(bbs_get_attribute_value_string(attributes, num_attributes, CUSTOM_SEAM_ATTR));
-            current_object->geometry.mmu_segmentation.push_back(bbs_get_attribute_value_string(attributes, num_attributes, MMU_SEGMENTATION_ATTR));
-            current_object->geometry.fuzzy_skin.push_back(bbs_get_attribute_value_string(attributes, num_attributes, {CUSTOM_FUZZY_SKIN_ATTR, CUSTOM_FUZZY_SKIN_ATTR_OLD}));
-            // BBS
-            current_object->geometry.face_properties.push_back(bbs_get_attribute_value_string(attributes, num_attributes, FACE_PROPERTY_ATTR));
+            current_object->geometry.add_texts(attributes, num_attributes);
         }
         return true;
     }
