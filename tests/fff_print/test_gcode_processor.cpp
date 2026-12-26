@@ -379,9 +379,6 @@ TEST_CASE("Arc interpolation belongs only to actual arc preview moves", "[GCodeP
     REQUIRE(last.position.x() == expected.position.x());
     REQUIRE(last.position.y() == expected.position.y());
     REQUIRE(last.position.z() == expected.position.z());
-    REQUIRE(last.arc_center_position.x() == expected.arc_center_position.x());
-    REQUIRE(last.arc_center_position.y() == expected.arc_center_position.y());
-    REQUIRE(last.arc_center_position.z() == expected.arc_center_position.z());
     REQUIRE(last.interpolation_points.size() == expected.interpolation_points.size());
     for (size_t i = 0; i < last.interpolation_points.size(); ++i) {
         REQUIRE(last.interpolation_points[i].x() == expected.interpolation_points[i].x());
@@ -490,7 +487,7 @@ TEST_CASE("Postprocessing preserves mixed line bytes and maps across both retent
         for (const auto &move : processor.get_result().moves) original_ids.push_back(move.gcode_id);
         processor.finalize(true);
         REQUIRE(file.read() == input);
-        REQUIRE(processor.get_result().lines_ends == postprocess_line_ends(input));
+        REQUIRE(*processor.get_result().lines_ends == postprocess_line_ends(input));
         REQUIRE(processor.get_result().moves.size() == original_ids.size());
         for (size_t i = 0; i < original_ids.size(); ++i)
             REQUIRE(processor.get_result().moves[i].gcode_id == original_ids[i]);
@@ -517,7 +514,7 @@ TEST_CASE("Postprocessing retains preheat insertion and move line references", "
     REQUIRE(output.find("M104 S210 T1") != std::string::npos);
     REQUIRE(output.find("preheat T1") != std::string::npos);
     REQUIRE(output.find("preheat T1") < output.find("\nT1\n"));
-    REQUIRE(processor.get_result().lines_ends == postprocess_line_ends(output));
+    REQUIRE(*processor.get_result().lines_ends == postprocess_line_ends(output));
     const std::string expected_output =
         "G90\n"
         "M83\n"
@@ -556,7 +553,7 @@ TEST_CASE("Postprocessing retains preheat insertion and move line references", "
     const std::vector<unsigned int> expected_ids = {0, 6, 7, 8, 9, 10, 12, 13, 14, 15, 17, 18, 19, 20, 21, 23, 24, 25, 26, 28, 29, 30, 31};
     const std::vector<size_t> expected_ends = {4, 8, 12, 15, 39, 56, 75, 92, 111, 128, 147, 164, 201, 220, 237, 256, 293, 310, 329, 346, 365, 401, 418, 437, 454, 490, 509, 526, 545, 548, 566};
     REQUIRE(output == expected_output);
-    REQUIRE(processor.get_result().lines_ends == expected_ends);
+    REQUIRE(*processor.get_result().lines_ends == expected_ends);
     std::vector<unsigned int> actual_ids;
     for (const auto &move : processor.get_result().moves) actual_ids.push_back(move.gcode_id);
     REQUIRE(actual_ids == expected_ids);

@@ -13484,8 +13484,7 @@ void Plater::priv::reset(bool apply_presets_change)
                 << prev_result->moves.size();
             prev_result->moves.clear();
             prev_result->moves.shrink_to_fit();
-            prev_result->lines_ends.clear();
-            prev_result->lines_ends.shrink_to_fit();
+            prev_result->lines_ends.reset();
         }
     }
     // Reset the skip flag so a newly loaded project renders normally.

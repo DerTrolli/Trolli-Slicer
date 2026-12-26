@@ -83,11 +83,10 @@ public:
             return strncmp(GCodeReader::skip_whitespaces(gcode_line.c_str()), cmd_test, strlen(cmd_test)) == 0;
         }
 
-        static std::string extract_cmd(const std::string& gcode_line) {
-            GCodeLine temp;
-            temp.m_raw = gcode_line;
-            const std::string_view cmd = temp.cmd();
-            return { cmd.begin(), cmd.end() };
+        // Trolli Slicer: points into gcode_line, so it is valid only as long as that one does not change
+        static std::string_view extract_cmd(const std::string& gcode_line) {
+            const char *cmd = GCodeReader::skip_whitespaces(gcode_line.c_str());
+            return std::string_view(cmd, GCodeReader::skip_word(cmd) - cmd);
         }
     private:
         std::string      m_raw;

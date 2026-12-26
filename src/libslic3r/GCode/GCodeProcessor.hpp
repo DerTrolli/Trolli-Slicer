@@ -8,6 +8,7 @@
 #include "libslic3r/CustomGCode.hpp"
 
 #include <cstdint>
+#include <memory>
 #include <array>
 #include <vector>
 #include <mutex>
@@ -149,6 +150,26 @@ class Print;
             }
         };
 
+        // Trolli Slicer: the points of an arc. Only arcs have them, all other moves carry just an empty pointer:
+        // a std::vector here would need 24 bytes in every one of the millions of moves.
+        class ArcPoints
+        {
+            std::unique_ptr<const std::vector<Vec3f>> m_points;
+        public:
+            ArcPoints() = default;
+            ArcPoints(const std::vector<Vec3f>& points) : m_points(points.empty() ? nullptr : std::make_unique<const std::vector<Vec3f>>(points)) {}
+            ArcPoints(const ArcPoints& other) : m_points(other.m_points ? std::make_unique<const std::vector<Vec3f>>(*other.m_points) : nullptr) {}
+            ArcPoints(ArcPoints&& other) noexcept = default;
+            ArcPoints& operator=(const ArcPoints& other) { return *this = ArcPoints(other); }
+            ArcPoints& operator=(ArcPoints&& other) noexcept = default;
+
+            size_t       size() const { return m_points ? m_points->size() : 0; }
+            bool         empty() const { return this->size() == 0; }
+            const Vec3f& operator[](size_t i) const { return (*m_points)[i]; }
+            const Vec3f* begin() const { return m_points ? m_points->data() : nullptr; }
+            const Vec3f* end() const { return begin() + size(); }
+        };
+
         struct MoveVertex
         {
             unsigned int gcode_id{ 0 };
@@ -171,8 +192,7 @@ class Print;
 
             //BBS: arc move related data
             EMovePathType move_path_type{ EMovePathType::Noop_move };
-            Vec3f arc_center_position{ Vec3f::Zero() };      // mm
-            std::vector<Vec3f> interpolation_points;     // interpolation points of arc for drawing
+            ArcPoints interpolation_points;     // interpolation points of arc for drawing
 
             float volumetric_rate() const { return feedrate * mm3_per_mm; }
             //BBS: new function to support arc move
@@ -195,7 +215,10 @@ class Print;
         unsigned int id;
         std::vector<MoveVertex> moves;
         // Positions of ends of lines of the final G-code this->filename after TimeProcessor::post_process() finalizes the G-code.
-        std::vector<size_t> lines_ends;
+        // Trolli Slicer: shared with the G-code window of the preview, so it is never changed once the result is out. Whoever
+        // writes it starts a new one with new_lines_ends(). May be null.
+        std::shared_ptr<std::vector<size_t>> lines_ends;
+        std::vector<size_t>& new_lines_ends() { lines_ends = std::make_shared<std::vector<size_t>>(); return *lines_ends; }
         Pointfs printable_area;
         //BBS: add bed exclude area
         Pointfs bed_exclude_area;

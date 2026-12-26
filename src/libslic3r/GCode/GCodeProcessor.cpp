@@ -593,7 +593,7 @@ void GCodeProcessorResult::reset() {
     lock();
 
     clear_and_shrink(moves); // a new slice may need far less (OrcaSlicer 16065)
-    clear_and_shrink(lines_ends);
+    lines_ends.reset();
     printable_area = Pointfs();
     //BBS: add bed exclude area
     bed_exclude_area = Pointfs();
@@ -1292,7 +1292,7 @@ void GCodeProcessor::process_file(const std::string& filename, std::function<voi
                 cancel_callback();
         }
         this->process_gcode_line(line, true);
-    }, m_result.lines_ends);
+    }, m_result.new_lines_ends());
 
     // Don't post-process the G-code to update time stamps.
     this->finalize(false);
@@ -4226,12 +4226,23 @@ void GCodeProcessor::process_T(const std::string_view command)
 }
 static void update_lines_ends_and_out_file_pos(const std::string& out_string, std::vector<size_t>& lines_ends, size_t* out_file_pos)
 {
-    for (size_t i = 0; i < out_string.size(); ++i) {
-        if (out_string[i] == '\n')
-            lines_ends.emplace_back((out_file_pos != nullptr) ? *out_file_pos + i + 1 : i + 1);
-    }
+    const size_t start = out_file_pos != nullptr ? *out_file_pos : 0;
+    for (size_t i = out_string.find('\n'); i != std::string::npos; i = out_string.find('\n', i + 1))
+        lines_ends.emplace_back(start + i + 1);
     if (out_file_pos != nullptr)
         *out_file_pos += out_string.size();
+}
+
+// Trolli Slicer: the kinds of moves that are counted when the finished file is written, looked up once per line.
+enum class EMoveCommand : unsigned char { None, Line /* G0, G1 */, Arc /* G2, G3 */, Home /* G28 */ };
+static EMoveCommand move_command(const std::string& line)
+{
+    const std::string_view cmd = GCodeReader::GCodeLine::extract_cmd(line);
+    if (cmd.size() < 2 || cmd.size() > 3 || cmd[0] != 'G')
+        return EMoveCommand::None;
+    if (cmd.size() == 3)
+        return cmd[1] == '2' && cmd[2] == '8' ? EMoveCommand::Home : EMoveCommand::None;
+    return cmd[1] == '0' || cmd[1] == '1' ? EMoveCommand::Line : cmd[1] == '2' || cmd[1] == '3' ? EMoveCommand::Arc : EMoveCommand::None;
 }
 
 void GCodeProcessor::run_post_process()
@@ -4388,7 +4399,8 @@ void GCodeProcessor::run_post_process()
         size_t m_added_lines_counter{ 0 };
         // map of gcode line ids from original to final 
         // used to update m_result.moves[].gcode_id
-        std::vector<std::pair<size_t, size_t>> m_gcode_lines_map;
+        // Trolli Slicer: 32 bit are enough, gcode_id has no more
+        std::vector<std::pair<unsigned int, unsigned int>> m_gcode_lines_map;
 
         size_t m_times_cache_id{ 0 };
         size_t m_out_file_pos{ 0 };
@@ -4417,16 +4429,14 @@ void GCodeProcessor::run_post_process()
         : m_write_type(type), m_machines(machines) {}
 #endif // NDEBUG
 
-        // return: number of internal G1 lines (from G2/G3 splitting) processed
-        unsigned int update(const std::string& line, size_t lines_counter, size_t g1_lines_counter) {
-            unsigned int ret = 0;
-            m_gcode_lines_map.push_back({ lines_counter, 0 });
+        void reserve_lines_map(size_t count) { m_gcode_lines_map.reserve(count); }
 
-            if (GCodeReader::GCodeLine::cmd_is(line, "G0") ||
-                GCodeReader::GCodeLine::cmd_is(line, "G1") ||
-                GCodeReader::GCodeLine::cmd_is(line, "G2") ||
-                GCodeReader::GCodeLine::cmd_is(line, "G3") ||
-                GCodeReader::GCodeLine::cmd_is(line, "G28"))
+        // return: number of internal G1 lines (from G2/G3 splitting) processed
+        unsigned int update(const EMoveCommand command, size_t lines_counter, size_t g1_lines_counter) {
+            unsigned int ret = 0;
+            m_gcode_lines_map.push_back({ static_cast<unsigned int>(lines_counter), 0u });
+
+            if (command != EMoveCommand::None)
                 ++g1_lines_counter;
             else
                 return ret;
@@ -4442,7 +4452,7 @@ void GCodeProcessor::run_post_process()
                 return ret;
 
             // search for internal G1 lines
-            if (GCodeReader::GCodeLine::cmd_is(line, "G2") || GCodeReader::GCodeLine::cmd_is(line, "G3")) {
+            if (command == EMoveCommand::Arc) {
                 while (it != m_machines[Normal].g1_times_cache.end() && it->remaining_internal_g1_lines > 0) {
                     ++it;
                     ++m_times_cache_id;
@@ -4461,7 +4471,12 @@ void GCodeProcessor::run_post_process()
         }
 
         // add the given gcode line to the cache
-        void append_line(const std::string& line, const bool ignore_from_move = false) {
+        void append_line(std::string line, const bool ignore_from_move = false) {
+            append_and_clear_line(line, ignore_from_move);
+        }
+
+        // Trolli Slicer: the text goes into the cache without a copy, `line` gets the memory of one that is already written.
+        void append_and_clear_line(std::string& line, const bool ignore_from_move = false) {
             if (line.empty()) return;
 
             LineData data;
@@ -4470,30 +4485,35 @@ void GCodeProcessor::run_post_process()
                 m_reusable_line_capacity -= reused.capacity() + 1;
                 data.line.swap(reused);
             }
-            data.line.assign(line);
+            data.line.swap(line);
             data.times = m_times;
+            const size_t length = data.line.length();
             m_lines.push_back(std::move(data));
 #ifndef NDEBUG
-            m_statistics.add_line(line.length());
+            m_statistics.add_line(length);
 #endif // NDEBUG
-            m_size += line.length();
+            m_size += length;
             ++m_added_lines_counter;
             if (!ignore_from_move) {
                 assert(!m_gcode_lines_map.empty());
-                m_gcode_lines_map.back().second = m_added_lines_counter;
+                m_gcode_lines_map.back().second = static_cast<unsigned int>(m_added_lines_counter);
             }
         }
 
         // Insert the gcode lines required by the command cmd by backtracing into the cache
-        void insert_lines(const Backtrace& backtrace, const std::string& cmd,
-            std::function<std::string(unsigned int, const std::vector<float>&)> line_inserter,
-            std::function<std::string(const std::string&)> line_replacer) {
+        // Trolli Slicer: this looks at thousands of lines for every tool change, so it copies none of them. line_replacer changes
+        // its line in place.
+        void insert_lines(const Backtrace& backtrace, const std::string_view cmd,
+            const std::function<std::string(unsigned int, const std::vector<float>&)>& line_inserter,
+            const std::function<void(std::string&)>& line_replacer) {
             // Orca: find start pos by seaching G28/G29/PRINT_START/START_PRINT commands
-            auto is_start_pos = [](const std::string& curr_cmd) {
-                return boost::iequals(curr_cmd, "G28") 
-                || boost::iequals(curr_cmd, "G29") 
-                || boost::iequals(curr_cmd, "PRINT_START") 
-                || boost::iequals(curr_cmd, "START_PRINT");
+            auto is_start_pos = [](const std::string_view curr_cmd) {
+                auto equals = [curr_cmd](const std::string_view upper) {
+                    return curr_cmd.size() == upper.size() && std::equal(upper.begin(), upper.end(), curr_cmd.begin(), [](char u, char c) {
+                        return u == ((c >= 'a' && c <= 'z') ? char(c - 'a' + 'A') : c);
+                    });
+                };
+                return equals("G28") || equals("G29") || equals("PRINT_START") || equals("START_PRINT");
             };
             assert(!m_lines.empty());
             const float time_step = backtrace.time_step();
@@ -4505,10 +4525,10 @@ void GCodeProcessor::run_post_process()
                 auto rev_it = m_lines.rbegin() + rev_it_dist;
                 auto start_rev_it = rev_it;
 
-                std::string curr_cmd = GCodeReader::GCodeLine::extract_cmd(rev_it->line);
+                std::string_view curr_cmd = GCodeReader::GCodeLine::extract_cmd(rev_it->line);
                 // backtrace into the cache to find the place where to insert the line
                 while (rev_it != m_lines.rend() && rev_it->times[Normal] > time_threshold_i && curr_cmd != cmd && !is_start_pos(curr_cmd)) {
-                    rev_it->line = line_replacer(rev_it->line);
+                    line_replacer(rev_it->line);
                     ++rev_it;
                     if (rev_it != m_lines.rend())
                         curr_cmd = GCodeReader::GCodeLine::extract_cmd(rev_it->line);
@@ -4550,8 +4570,8 @@ void GCodeProcessor::run_post_process()
                 return;
 
             // collect lines to write into a single string
+            // Trolli Slicer: what earlier calls have collected is still in there, it goes to the file in blocks
             std::string& out_string = m_output_scratch;
-            out_string.clear();
             if (!m_lines.empty()) {
                 if (m_write_type == EWriteType::ByTime) {
                     while (m_lines.front().times[Normal] < m_times[Normal] - backtrace_time) {
@@ -4578,18 +4598,17 @@ void GCodeProcessor::run_post_process()
                 }
             }
 
-            {
+            if (out_string.size() > 65535) {
                 write_to_file(out, out_string, result, out_path);
-                update_lines_ends_and_out_file_pos(out_string, result.lines_ends, &m_out_file_pos);
+                update_lines_ends_and_out_file_pos(out_string, *result.lines_ends, &m_out_file_pos);
                 release_output_scratch();
             }
         }
 
         // flush the current content of the cache to file
         void flush(FilePtr& out, GCodeProcessorResult& result, const std::string& out_path) {
-            // collect lines to flush into a single string
+            // collect lines to flush into a single string, after those that write() has not written yet
             std::string& out_string = m_output_scratch;
-            out_string.clear();
             while (!m_lines.empty()) {
                 out_string += m_lines.front().line;
                 recycle_front_line();
@@ -4601,7 +4620,7 @@ void GCodeProcessor::run_post_process()
 
             {
                 write_to_file(out, out_string, result, out_path);
-                update_lines_ends_and_out_file_pos(out_string, result.lines_ends, &m_out_file_pos);
+                update_lines_ends_and_out_file_pos(out_string, *result.lines_ends, &m_out_file_pos);
                 release_output_scratch();
             }
         }
@@ -4882,10 +4901,10 @@ void GCodeProcessor::run_post_process()
 
     // add lines M104 to exported gcode
     auto process_line_T = [this, &export_lines](const std::string& gcode_line, const size_t g1_lines_counter, const ExportLines::Backtrace& backtrace) {
-        const std::string cmd = GCodeReader::GCodeLine::extract_cmd(gcode_line);
+        const std::string_view cmd = GCodeReader::GCodeLine::extract_cmd(gcode_line);
 
         int tool_number = -1;
-        if (!parse_number(std::string_view(cmd).substr(1), tool_number)){
+        if (!parse_number(cmd.substr(1), tool_number)){
             // invalid T<n> command, such as the "TIMELAPSE_TAKE_FRAME" gcode, just ignore
             return;
         }
@@ -4938,7 +4957,7 @@ void GCodeProcessor::run_post_process()
                         }
                     },
                     // line replacer
-                    [this, tool_number](const std::string& line) {
+                    [this, tool_number](std::string& line) {
                         if (GCodeReader::GCodeLine::cmd_is(line, "M104")) {
                             GCodeReader::GCodeLine gline;
                             GCodeReader reader;
@@ -4947,18 +4966,18 @@ void GCodeProcessor::run_post_process()
                             float val;
                             if (gline.has_value('T', val) && gline.raw().find("cooldown") != std::string::npos) {
                                 if (static_cast<int>(val) == tool_number)
-                                    return std::string("; removed M104\n");
+                                    line = "; removed M104\n";
                             }
                         }
-                        return line;
                     }
                 );
             }
         }
     };
 
-    m_result.lines_ends.clear();
-    // m_result.lines_ends.emplace_back(std::vector<size_t>());
+    // The file gets few lines more than it had, so these lists do not have to grow (and be copied) again and again.
+    m_result.new_lines_ends().reserve(m_line_id + m_line_id / 32 + 1000);
+    export_lines.reserve_lines_map(m_line_id + 1000);
 
     unsigned int line_id = 0;
     // Backtrace data for Tx gcode lines
@@ -4999,7 +5018,8 @@ void GCodeProcessor::run_post_process()
 
                 if (eol) {
                     ++line_id;
-                    const unsigned int internal_g1_lines_counter = export_lines.update(gcode_line, line_id, g1_lines_counter);
+                    const EMoveCommand command = move_command(gcode_line);
+                    const unsigned int internal_g1_lines_counter = export_lines.update(command, line_id, g1_lines_counter);
                     // rewrite machine layer statistics with the real layer count
                     process_total_layer(gcode_line);
                     // replace placeholder lines
@@ -5009,20 +5029,20 @@ void GCodeProcessor::run_post_process()
                     if (!processed)
                         processed = process_used_filament(gcode_line);
                     if (!processed && !is_temporary_decoration(gcode_line)) {
-                        if (GCodeReader::GCodeLine::cmd_is(gcode_line, "G0") || GCodeReader::GCodeLine::cmd_is(gcode_line, "G1")) {
-                            export_lines.append_line(gcode_line);
+                        if (command == EMoveCommand::Line) {
+                            export_lines.append_and_clear_line(gcode_line);
                             // add lines M73 where needed
                             process_line_G1(g1_lines_counter++);
                             gcode_line.clear();
                         }
-                        else if (GCodeReader::GCodeLine::cmd_is(gcode_line, "G2") || GCodeReader::GCodeLine::cmd_is(gcode_line, "G3")) {
-                            export_lines.append_line(gcode_line);
+                        else if (command == EMoveCommand::Arc) {
+                            export_lines.append_and_clear_line(gcode_line);
                             // add lines M73 where needed
                             process_line_G1(g1_lines_counter + internal_g1_lines_counter);
                             g1_lines_counter += (1 + internal_g1_lines_counter);
                             gcode_line.clear();
                         }
-                        else if (GCodeReader::GCodeLine::cmd_is(gcode_line, "G28")) {
+                        else if (command == EMoveCommand::Home) {
                             ++g1_lines_counter;
                         }
                         else if (m_result.backtrace_enabled && GCodeReader::GCodeLine::cmd_starts_with(gcode_line, "T")) {
@@ -5033,7 +5053,7 @@ void GCodeProcessor::run_post_process()
                     }
 
                     if (!gcode_line.empty())
-                        export_lines.append_line(gcode_line);
+                        export_lines.append_and_clear_line(gcode_line);
                     export_lines.write(out, 1.1f * max_backtrace_time, m_result, out_path);
                     gcode_line.clear();
                 }
@@ -5094,8 +5114,7 @@ void GCodeProcessor::store_move_vertex(EMoveType type, EMovePathType path_type)
         static_cast<float>(m_layer_id), //layer_duration: set later
         //BBS: add arc move related data
         path_type,
-        Vec3f(m_arc_center(0, 0) + m_x_offset, m_arc_center(1, 0) + m_y_offset, m_arc_center(2, 0)) + m_extruder_offsets[m_extruder_id],
-        is_arc ? m_interpolation_points : std::vector<Vec3f>{},
+        is_arc ? GCodeProcessorResult::ArcPoints(m_interpolation_points) : GCodeProcessorResult::ArcPoints(),
     });
 
     if (type == EMoveType::Seam) {

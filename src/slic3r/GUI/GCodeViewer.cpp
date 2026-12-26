@@ -537,14 +537,14 @@ void GCodeViewer::SequentialView::Marker::render(int canvas_width, int canvas_he
     imgui.pop_toolbar_style();
 }
 
-void GCodeViewer::SequentialView::GCodeWindow::load_gcode(const std::string& filename, const std::vector<size_t> &lines_ends)
+void GCodeViewer::SequentialView::GCodeWindow::load_gcode(const std::string& filename, std::shared_ptr<const std::vector<size_t>> lines_ends)
 {
     assert(! m_file.is_open());
     if (m_file.is_open())
         return;
 
     m_filename   = filename;
-    m_lines_ends = lines_ends;
+    m_lines_ends = std::move(lines_ends);
 
     m_selected_line_id = 0;
     m_last_lines_size = 0;
@@ -571,8 +571,8 @@ void GCodeViewer::SequentialView::GCodeWindow::render(float top, float bottom, f
         ret.reserve(end_id - start_id + 1);
         for (uint64_t id = start_id; id <= end_id; ++id) {
             // read line from file
-            const size_t start        = id == 1 ? 0 : m_lines_ends[id - 2];
-            const size_t original_len = m_lines_ends[id - 1] - start;
+            const size_t start        = id == 1 ? 0 : (*m_lines_ends)[id - 2];
+            const size_t original_len = (*m_lines_ends)[id - 1] - start;
             const size_t len          = std::min(original_len, (size_t) 55);
             std::string  gline(m_file.data() + start, len);
 
@@ -609,7 +609,7 @@ void GCodeViewer::SequentialView::GCodeWindow::render(float top, float bottom, f
     static const ImVec4 PARAMETERS_COLOR     = { 1.0f, 1.0f, 1.0f, 1.0f };
     static const ImVec4 COMMENT_COLOR        = { 0.7f, 0.7f, 0.7f, 1.0f };
 
-    if (!wxGetApp().show_gcode_window() || m_filename.empty() || m_lines_ends.empty() || curr_line_id == 0)
+    if (!wxGetApp().show_gcode_window() || m_filename.empty() || m_lines_ends == nullptr || m_lines_ends->empty() || curr_line_id == 0)
         return;
 
     // window height
@@ -627,8 +627,8 @@ void GCodeViewer::SequentialView::GCodeWindow::render(float top, float bottom, f
     const uint64_t half_lines_count = lines_count / 2;
     uint64_t start_id = (curr_line_id >= half_lines_count) ? curr_line_id - half_lines_count : 0;
     uint64_t end_id = start_id + lines_count - 1;
-    if (end_id >= static_cast<uint64_t>(m_lines_ends.size())) {
-        end_id = static_cast<uint64_t>(m_lines_ends.size()) - 1;
+    if (end_id >= static_cast<uint64_t>(m_lines_ends->size())) {
+        end_id = static_cast<uint64_t>(m_lines_ends->size()) - 1;
         start_id = end_id - lines_count + 1;
     }
 
