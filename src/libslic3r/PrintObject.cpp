@@ -23,6 +23,7 @@
 #include "Format/STL.hpp"
 #include "format.hpp"
 
+#include <optional>
 #include <float.h>
 #include <oneapi/tbb/blocked_range.h>
 #include <oneapi/tbb/concurrent_vector.h>
@@ -2198,16 +2199,24 @@ void PrintObject::discover_vertical_shells()
                             // Finally expand the infill a bit to remove tiny gaps between solid infill and the other regions.
                             narrow_sparse_infill_region_radius - tiny_overlap_radius, ClipperLib::jtSquare);
 
-                        Polygons object_volume;
-                        Polygons internal_volume;
-                        {
-                            Polygons shrinked_bottom_slice = idx_layer > 0 ? to_polygons(m_layers[idx_layer - 1]->lslices) : Polygons{};
-                            Polygons shrinked_upper_slice  = (idx_layer + 1) < m_layers.size() ?
-                                                                 to_polygons(m_layers[idx_layer + 1]->lslices) :
-                                                                 Polygons{};
-                            object_volume = intersection(shrinked_bottom_slice, shrinked_upper_slice);
-                            internal_volume = closing(polygonsInternal, SCALED_EPSILON);
-                        }
+                        // Trolli Slicer: only small regions look at these two shapes, most layers have none
+                        std::optional<Polygons> object_volume_cache;
+                        std::optional<Polygons> internal_volume_cache;
+                        const auto object_volume = [&]() -> const Polygons & {
+                            if (!object_volume_cache) {
+                                Polygons shrinked_bottom_slice = idx_layer > 0 ? to_polygons(m_layers[idx_layer - 1]->lslices) : Polygons{};
+                                Polygons shrinked_upper_slice  = (idx_layer + 1) < m_layers.size() ?
+                                                                     to_polygons(m_layers[idx_layer + 1]->lslices) :
+                                                                     Polygons{};
+                                object_volume_cache = intersection(shrinked_bottom_slice, shrinked_upper_slice);
+                            }
+                            return *object_volume_cache;
+                        };
+                        const auto internal_volume = [&]() -> const Polygons & {
+                            if (!internal_volume_cache)
+                                internal_volume_cache = closing(polygonsInternal, SCALED_EPSILON);
+                            return *internal_volume_cache;
+                        };
 
                         // The regularization operation may cause scattered tiny drops on the smooth parts of the model, filter them out
                         // If the region checks both following conditions, it is removed:
@@ -2221,10 +2230,10 @@ void PrintObject::discover_vertical_shells()
                                                                 &object_volume](const ExPolygon &p) {
                                                                    return (p.area() < min_perimeter_infill_spacing * scaled(1.5) ||
                                                                            (p.area() < min_perimeter_infill_spacing * scaled(8.0) &&
-                                                                            diff(to_polygons(p), object_volume).empty())) &&
-                                                                          diff(internal_volume,
+                                                                            diff(to_polygons(p), object_volume()).empty())) &&
+                                                                          diff(internal_volume(),
                                                                                expand(to_polygons(p), min_perimeter_infill_spacing))
-                                                                                  .size() >= internal_volume.size();
+                                                                                  .size() >= internal_volume().size();
                                                                }),
                                                 regularized_shell.end());
                     }
@@ -4920,6 +4929,9 @@ void PrintObject::project_and_append_custom_facets(
 {
     for (const ModelVolume* mv : this->model_object()->volumes)
         if (mv->is_model_part()) {
+            // Trolli Slicer: nothing painted with this type, so there is nothing to get out of a copy of the whole model
+            if (type != EnforcerBlockerType::NONE && !(seam ? mv->seam_facets : mv->supported_facets).has_facets(*mv, type))
+                continue;
             const indexed_triangle_set custom_facets = seam
                     ? mv->seam_facets.get_facets_strict(*mv, type)
                     : mv->supported_facets.get_facets_strict(*mv, type);
