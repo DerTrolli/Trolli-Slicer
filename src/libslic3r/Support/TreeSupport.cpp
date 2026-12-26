@@ -1,5 +1,7 @@
+#include <atomic>
 #include <chrono>
 #include <math.h>
+#include <limits>
 #include <optional>
 
 #include "format.hpp"
@@ -918,6 +920,11 @@ void TreeSupport::detect_overhangs(bool check_support_necessity/* = false*/)
     m_object->project_and_append_custom_facets(false, EnforcerBlockerType::BLOCKER, blockers);
     // main part of overhang detection can be parallel
     tbb::concurrent_vector<ExPolygons> overhangs_all_layers(m_object->layer_count());
+    // Trolli Slicer: a layer with more than 100 overhangs ends the search for sharp tails. That was a switch for whatever layers came
+    // later, so on several cores the supports were different every time. Now it counts for the layers above the lowest such layer.
+    std::atomic<size_t> too_many_overhangs{ std::numeric_limits<size_t>::max() }; // the lowest layer that has them
+    std::atomic<bool>   takes_too_long{ false };
+    std::vector<double> cantilever_dists(m_object->layer_count(), 0.);
     tbb::parallel_for(tbb::blocked_range<size_t>(0, m_object->layer_count()),
         [&](const tbb::blocked_range<size_t>& range) {
             for (size_t layer_nr = range.begin(); layer_nr < range.end(); layer_nr++) {
@@ -984,11 +991,14 @@ void TreeSupport::detect_overhangs(bool check_support_necessity/* = false*/)
                 double duration{ std::chrono::duration_cast<second_>(clock_::now() - t0).count() };
                 if (duration > 30 || overhangs_all_layers[layer_nr].size() > 100) {
                     BOOST_LOG_TRIVIAL(info) << "detect_overhangs takes more than 30 secs, skip cantilever and sharp tails detection: layer_nr=" << layer_nr << " duration=" << duration;
-                    config_detect_sharp_tails = false;
-                    config_remove_small_overhangs = false;
+                    if (duration > 30)
+                        takes_too_long = true;
+                    if (overhangs_all_layers[layer_nr].size() > 100)
+                        for (size_t lowest = too_many_overhangs; layer_nr < lowest && !too_many_overhangs.compare_exchange_weak(lowest, layer_nr);)
+                            ;
                     continue;
                 }
-                if (is_auto(stype) && config_detect_sharp_tails)
+                if (is_auto(stype) && config_detect_sharp_tails && !takes_too_long && layer_nr < too_many_overhangs)
                 {
                     // Scan enforcer overhangs for sharp tails too (port of Bambu c03e13340): an
                     // enforcer painted on a floating region should still become a sharp tail and get
@@ -1018,8 +1028,6 @@ void TreeSupport::detect_overhangs(bool check_support_necessity/* = false*/)
                         if (is_sharp_tail) {
                             layer->sharp_tails.push_back(expoly);
                             layer->sharp_tails_height.push_back(0);
-
-                            has_sharp_tails = true;
 #ifdef SUPPORT_TREE_DEBUG_TO_SVG
 							SVG::export_expolygons(debug_out_path("sharp_tail_orig_%.02f.svg", layer->print_z), { expoly });
 #endif
@@ -1069,15 +1077,31 @@ void TreeSupport::detect_overhangs(bool check_support_necessity/* = false*/)
                         }
                     }
                     if (is_cantilever || dist_max > scale_(3)) {  // is cantilever if a contour is fully floating or the farmost point is > 3mm away from base
-                        max_cantilever_dist = std::max(max_cantilever_dist, dist_max);
+                        cantilever_dists[layer_nr] = std::max(cantilever_dists[layer_nr], dist_max);
                         layer->cantilevers.emplace_back(poly);
                         BOOST_LOG_TRIVIAL(debug) << "found a cantilever cluster. layer_nr=" << layer_nr << dist_max;
-                        has_cantilever = true;
                     }
                 }
             }
         }
     ); // end tbb::parallel_for
+
+    for (size_t layer_nr = 0; layer_nr < m_object->layer_count(); layer_nr++) {
+        Layer *layer = m_object->get_layer(layer_nr);
+        if (layer_nr > too_many_overhangs) {
+            layer->sharp_tails.clear();
+            layer->sharp_tails_height.clear();
+        }
+        if (layer->lower_layer != nullptr && !layer->sharp_tails.empty())
+            has_sharp_tails = true;
+        if (!layer->cantilevers.empty())
+            has_cantilever = true;
+        max_cantilever_dist = std::max(max_cantilever_dist, cantilever_dists[layer_nr]);
+    }
+    if (takes_too_long || too_many_overhangs < m_object->layer_count()) {
+        config_detect_sharp_tails     = false;
+        config_remove_small_overhangs = false;
+    }
 
     BOOST_LOG_TRIVIAL(info) << "max_cantilever_dist=" << max_cantilever_dist;
     if (check_support_necessity)
@@ -2875,6 +2899,8 @@ void TreeSupport::drop_nodes()
         tbb::concurrent_unordered_map<Line, bool, LineHash> mst_line_x_layer_contour_cache;
         auto is_line_cut_by_contour = [&mst_line_x_layer_contour_cache,&layer_contours](Point a, Point b)
         {
+            if (b < a) // always the same direction, whoever asks first
+                std::swap(a, b);
             auto iter = mst_line_x_layer_contour_cache.find({ a, b });
             if (iter != mst_line_x_layer_contour_cache.end()) {
                 if (iter->second)
@@ -2996,7 +3022,9 @@ void TreeSupport::drop_nodes()
             const MinimumSpanningTree& mst = spanning_trees[group_index];
             //In the first pass, merge all nodes that are close together.
             std::vector<std::pair<const Point, SupportNode*>> nodes_vec(nodes_this_part.begin(), nodes_this_part.end());
-            tbb::parallel_for_each(nodes_vec.begin(), nodes_vec.end(), [&](const std::pair<const Point, SupportNode*>& entry) {
+            // Trolli Slicer: one after the other. Which node takes which depends on the order, so on several cores the supports were
+            // different every time, and two of them could change the same list at once.
+            const auto merge_neighbours = [&](const std::pair<const Point, SupportNode*>& entry) {
                 SupportNode* p_node = entry.second;
                 SupportNode& node = *p_node;
                 if (!p_node->valid)
@@ -3060,11 +3088,9 @@ void TreeSupport::drop_nodes()
                     SupportNode* next_node = m_ts_data->create_node(next_position, node_parent->distance_to_top + 1, obj_layer_nr_next, node_parent->support_roof_layers_below - 1, to_buildplate, node_parent,
                         print_z_next, height_next);
                     get_max_move_dist(next_node);
-                    m_ts_data->m_mutex.lock();
                     contact_nodes[layer_nr_next].push_back(next_node);
                     neighbour->valid = false;
                     p_node->valid = false;
-                    m_ts_data->m_mutex.unlock();
                 }
                 else if (neighbours.size() > 1) //Don't merge leaf nodes because we would then incur movement greater than the maximum move distance.
                 {
@@ -3078,24 +3104,26 @@ void TreeSupport::drop_nodes()
                             // only allow bigger node to merge smaller nodes. See STUDIO-6326
                             if(node.dist_mm_to_top < neighbour_node->dist_mm_to_top) continue;
 
-                            m_ts_data->m_mutex.lock();
-                            if (p_node->valid)
-                            {  // since we are processing all nodes in parallel, p_node may have been deleted by another thread. In this case, we should not delete neighbour_node.
-                                node.merged_neighbours.push_front(neighbour_node);
-                                node.merged_neighbours.insert(node.merged_neighbours.end(), neighbour_node->merged_neighbours.begin(), neighbour_node->merged_neighbours.end());
-                                neighbour_node->valid = false;
-                            }
-                            m_ts_data->m_mutex.unlock();
+                            node.merged_neighbours.push_front(neighbour_node);
+                            node.merged_neighbours.insert(node.merged_neighbours.end(), neighbour_node->merged_neighbours.begin(), neighbour_node->merged_neighbours.end());
+                            neighbour_node->valid = false;
                         }
                     }
                 }
-            }
-            );
+            };
+            for (const std::pair<const Point, SupportNode*>& entry : nodes_vec)
+                merge_neighbours(entry);
 
             //In the second pass, move all middle nodes.
-            tbb::parallel_for_each(nodes_vec.begin(), nodes_vec.end(), [&](const std::pair<const Point, SupportNode*>& entry) {
-
-                SupportNode* p_node = entry.second;
+            // Trolli Slicer: what becomes of each node is kept here and takes effect after the loop, in the order of the nodes.
+            struct MovedNode
+            {
+                std::vector<SupportNode*> next;
+                bool                      drop        = false;
+                bool                      unsupported = false;
+            };
+            std::vector<MovedNode> moved_nodes(nodes_vec.size());
+            const auto move_node = [&](SupportNode* p_node, MovedNode& moved) {
                 const SupportNode& node = *p_node;
                 if (!p_node->valid)
                 {
@@ -3112,15 +3140,13 @@ void TreeSupport::drop_nodes()
                     next_node->max_move_dist = 0;
                     next_node->radius        = next_radius;
                     next_node->fading        = true; // propagate fading downward
-                    m_ts_data->m_mutex.lock();
-                    contact_nodes[layer_nr_next].emplace_back(next_node);
-                    m_ts_data->m_mutex.unlock();
+                    moved.next.emplace_back(next_node);
                     return;
                 }
                 if (node.type == ePolygon) {
                     // polygon node do not merge or move
                     if (node.overhang.contour.points.empty()) {
-                        p_node->valid = false;
+                        moved.drop = true;
                         return;
                     }
                     const bool to_buildplate = true;
@@ -3160,9 +3186,7 @@ void TreeSupport::drop_nodes()
                         next_node->target_radius = p_node->target_radius;
                         next_node->overhang      = std::move(overhang);
                         next_node->origin_area   = node.origin_area;
-                        m_ts_data->m_mutex.lock();
-                        contact_nodes[layer_nr_next].emplace_back(next_node);
-                        m_ts_data->m_mutex.unlock();
+                        moved.next.emplace_back(next_node);
                     }
                     return;
                 }
@@ -3170,7 +3194,6 @@ void TreeSupport::drop_nodes()
                 //If the branch falls completely inside a collision area (the entire branch would be removed by the X/Y offset), delete it.
                 if (group_index > 0 && is_inside_ex(get_collision(0, obj_layer_nr), node.position))
                 {
-                    std::scoped_lock lock(m_ts_data->m_mutex);
                     const coordf_t branch_radius_node = get_radius(p_node);
                     Point to_outside = projection_onto(get_collision(0, obj_layer_nr), node.position);
                     double dist2_to_outside = vsize2_with_unscale(node.position - to_outside);
@@ -3178,17 +3201,17 @@ void TreeSupport::drop_nodes()
                     {
                         if (support_on_buildplate_only)
                         {
-                            unsupported_branch_leaves.push_front({ layer_nr, p_node });
+                            moved.unsupported = true;
                         }
                         else {
-                            p_node->valid = false;
+                            moved.drop = true;
                         }
                         return;
                     }
                     // if the link between parent and current is cut by contours, mark current as bottom contact node
                     if (p_node->parent && intersection_ln({p_node->position, p_node->parent->position}, layer_contours).empty()==false)
                     {
-                        p_node->valid = false;
+                        moved.drop = true;
                         return;
                     }
                 }
@@ -3337,11 +3360,25 @@ void TreeSupport::drop_nodes()
                                              node.radius + support_extrusion_width / 2. :
                                              std::max(node.radius, std::min(next_node->radius, dist_to_outer));
                 get_max_move_dist(next_node);
-                m_ts_data->m_mutex.lock();
-                contact_nodes[layer_nr_next].push_back(next_node);
-                m_ts_data->m_mutex.unlock();
+                moved.next.emplace_back(next_node);
+            };
+            tbb::parallel_for(tbb::blocked_range<size_t>(0, nodes_vec.size()), [&nodes_vec, &moved_nodes, &move_node](const tbb::blocked_range<size_t>& range) {
+                for (size_t i = range.begin(); i < range.end(); ++i)
+                    move_node(nodes_vec[i].second, moved_nodes[i]);
+            });
+            for (size_t i = 0; i < nodes_vec.size(); ++i) {
+                SupportNode* p_node = nodes_vec[i].second;
+                if (moved_nodes[i].unsupported)
+                    unsupported_branch_leaves.push_front({ layer_nr, p_node });
+                if (moved_nodes[i].drop)
+                    p_node->valid = false;
+                for (SupportNode* next_node : moved_nodes[i].next) {
+                    contact_nodes[layer_nr_next].emplace_back(next_node);
+                    // a neighbour that two nodes have taken belongs to the last one of them, see SupportNode()
+                    for (SupportNode* neighbour : p_node->merged_neighbours)
+                        neighbour->child = next_node;
+                }
             }
-            );
         }
 
         // Port of Bambu 851e982b: the loop above skips layer 0, so a node that only flips
@@ -3704,8 +3741,6 @@ void TreeSupport::generate_contact_points()
         }
     }
 
-    int      nonempty_layers = 0;
-    tbb::concurrent_vector<Slic3r::Vec3f> all_nodes;
     tbb::parallel_for(tbb::blocked_range<size_t>(1, m_object->layers().size()), [&](const tbb::blocked_range<size_t>& range) {
         for (size_t layer_nr = range.begin(); layer_nr < range.end(); layer_nr++) {
             if (m_object->print()->canceled())
@@ -3867,8 +3902,6 @@ void TreeSupport::generate_contact_points()
                 if (node)
                     node->skin_direction = pt_and_normal.second;
             }
-            if (!curr_nodes.empty()) nonempty_layers++;
-            for (auto node : curr_nodes) { all_nodes.emplace_back(node->position(0), node->position(1), scale_(node->print_z)); }
 #ifdef SUPPORT_TREE_DEBUG_TO_SVG
             if (!curr_nodes.empty())
             draw_contours_and_nodes_to_svg(debug_out_path("init_contact_points_%.2f.svg", bottom_z), layer->loverhangs,layer->lslices_extrudable, m_ts_data->m_layer_outlines_below[layer_nr],
@@ -3878,6 +3911,12 @@ void TreeSupport::generate_contact_points()
     ); // end tbb::parallel_for
 
 
+    int nonempty_layers = 0;
+    std::vector<Slic3r::Vec3f> all_nodes;
+    for (const auto &curr_nodes : contact_nodes) {
+        if (!curr_nodes.empty()) nonempty_layers++;
+        for (auto node : curr_nodes) { all_nodes.emplace_back(node->position(0), node->position(1), scale_(node->print_z)); }
+    }
     int nNodes = all_nodes.size();
     avg_node_per_layer = nodes_angle = 0;
     if (nNodes > 0) {
