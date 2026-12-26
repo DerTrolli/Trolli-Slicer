@@ -1,5 +1,6 @@
 #include <chrono>
 #include <math.h>
+#include <optional>
 
 #include "format.hpp"
 #include "ClipperUtils.hpp"
@@ -23,6 +24,7 @@
 #include <tbb/concurrent_vector.h>
 #include <tbb/parallel_for.h>
 #include <tbb/parallel_for_each.h>
+#include <tbb/task_group.h>
 
 #include <boost/log/trivial.hpp>
 
@@ -754,22 +756,22 @@ void TreeSupport::detect_overhangs(bool check_support_necessity/* = false*/)
             return overlaps(overhangs, dilate1);
         }
         // it's basically the combination of push_back and intersects, but saves an offset_ex
-        bool push_back_if_intersects(const ExPolygon& region, int layer_nr, coordf_t offset) {
+        // Trolli Slicer: `dilated` is the region with its offset, it is calculated once for all clusters of one search.
+        bool push_back_if_intersects(const ExPolygon& region, int layer_nr, coordf_t offset, std::optional<std::pair<ExPolygons, BoundingBox>> &dilated) {
             bool is_intersect = false;
             this->offset      = offset;
-            ExPolygons dilate1;
-            BoundingBox bbox;
             do {
                 if (layer_nr < 1) break;
                 auto it = layer_overhangs.find(layer_nr - 1);
                 if (it == layer_overhangs.end()) break;
-                const ExPolygons overhangs = it->second;
-                dilate1 = offset_ex(region, offset);
-                if (dilate1.empty()) break;
-                bbox = get_extents(dilate1);
-                if (!merged_bbox.overlap(bbox))
+                if (!dilated) {
+                    dilated.emplace(offset_ex(region, offset), BoundingBox());
+                    dilated->second = get_extents(dilated->first);
+                }
+                if (dilated->first.empty()) break;
+                if (!merged_bbox.overlap(dilated->second))
                     break;
-                is_intersect = overlaps(overhangs, dilate1);
+                is_intersect = overlaps(it->second, dilated->first);
             } while (0);
             if (is_intersect) {
                 auto it = layer_overhangs.find(layer_nr);
@@ -777,10 +779,10 @@ void TreeSupport::detect_overhangs(bool check_support_necessity/* = false*/)
                     layer_overhangs.emplace(layer_nr, ExPolygons{region});
                 else
                     layer_overhangs[layer_nr].emplace_back(region);
-                merged_poly = union_ex(merged_poly, dilate1);
+                merged_poly = union_ex(merged_poly, dilated->first);
                 min_layer = std::min(min_layer, layer_nr);
                 max_layer = std::max(max_layer, layer_nr);
-                merged_bbox.merge(bbox);
+                merged_bbox.merge(dilated->second);
             }
             return is_intersect;
         }
@@ -833,20 +835,20 @@ void TreeSupport::detect_overhangs(bool check_support_necessity/* = false*/)
 
         void check_polygon_node(float thresh_big_overhang, const ExPolygons &m_layer_outlines_below)
         {
-            ExPolygons outlines_below_eroded = offset_ex(m_layer_outlines_below, -this->offset);
             if (area(merged_poly) > SQ(thresh_big_overhang))
                 set_type(BigFlat, true);
             else if (merged_bbox.size().any_comp(thresh_big_overhang, ">") && min_layer < 20)
-                if (!overlaps(merged_poly, outlines_below_eroded)) set_type(ThinPlate, true);
+                if (!overlaps(merged_poly, offset_ex(m_layer_outlines_below, -this->offset))) set_type(ThinPlate, true);
         }
     };
     std::vector<OverhangCluster> overhangClusters;
 
     auto find_and_insert_cluster = [](auto &regionClusters, const ExPolygon &region, int layer_nr, coordf_t offset) {
         OverhangCluster *cluster = nullptr;
+        std::optional<std::pair<ExPolygons, BoundingBox>> dilated;
         for (int i = 0; i < regionClusters.size(); i++) {
             auto cluster_i = &regionClusters[i];
-            if (cluster_i->push_back_if_intersects(region, layer_nr, offset)) {
+            if (cluster_i->push_back_if_intersects(region, layer_nr, offset, dilated)) {
                 cluster = cluster_i;
                 break;
             }
@@ -879,18 +881,27 @@ void TreeSupport::detect_overhangs(bool check_support_necessity/* = false*/)
     // Pre-compute cumulative object outlines below each layer for BigFlat/ThinPlate classification.
     // (Bambu has this in TreeSupportData constructor; here we compute it early because
     //  m_ts_data is not yet allocated at detect_overhangs time — fixes "illegal access" crash.)
+    // Trolli Slicer: only the grouping at the end reads them, so they are calculated beside the detection, and not at all when
+    // this is just the check whether supports are needed. They read nothing but the lslices, which do not change in here.
     std::vector<ExPolygons> layer_outlines_below;
-    layer_outlines_below.reserve(m_object->layer_count());
-    for (size_t layer_nr = 0; layer_nr < m_object->layer_count(); layer_nr++) {
-        const Layer* layer = m_object->get_layer(layer_nr);
-        ExPolygons outline;
-        for (const ExPolygon& poly : layer->lslices)
-            poly.simplify(scale_(radius_sample_resolution), &outline);
-        if (layer_nr == 0)
-            layer_outlines_below.push_back(outline);
-        else
-            layer_outlines_below.push_back(union_ex(layer_outlines_below[layer_nr - 1], outline));
-    }
+    struct BackgroundTask {
+        tbb::task_group group;
+        ~BackgroundTask() { try { group.cancel(); group.wait(); } catch (...) {} } // after an exception elsewhere
+    } outlines_task;
+    if (!check_support_necessity)
+        outlines_task.group.run([this, &layer_outlines_below, radius_sample_resolution]() {
+            layer_outlines_below.reserve(m_object->layer_count());
+            for (size_t layer_nr = 0; layer_nr < m_object->layer_count(); layer_nr++) {
+                const Layer* layer = m_object->get_layer(layer_nr);
+                ExPolygons outline;
+                for (const ExPolygon& poly : layer->lslices)
+                    poly.simplify(scale_(radius_sample_resolution), &outline);
+                if (layer_nr == 0)
+                    layer_outlines_below.push_back(outline);
+                else
+                    layer_outlines_below.push_back(union_ex(layer_outlines_below[layer_nr - 1], outline));
+            }
+        });
 
     typedef std::chrono::high_resolution_clock clock_;
     typedef std::chrono::duration<double, std::ratio<1> > second_;
@@ -1160,6 +1171,7 @@ void TreeSupport::detect_overhangs(bool check_support_necessity/* = false*/)
         }
     }
 
+    outlines_task.group.wait();
     for (auto& cluster : overhangClusters) {
         bool enforce_add = false;
         // remove small overhangs
@@ -1242,7 +1254,7 @@ void TreeSupport::detect_overhangs(bool check_support_necessity/* = false*/)
         ExPolygons sharp_tail_overhangs;
         if (lower_layer == nullptr)
             sharp_tail_overhangs = layer->sharp_tails;
-        else {
+        else if (!layer->sharp_tails_height.empty()) {
             ExPolygons lower_layer_expanded = offset_ex(lower_layer->lslices_extrudable, SCALED_RESOLUTION);
             for (size_t i = 0; i < layer->sharp_tails_height.size();i++) {
                 ExPolygons areas = diff_clipped({ layer->sharp_tails[i]}, lower_layer_expanded);
