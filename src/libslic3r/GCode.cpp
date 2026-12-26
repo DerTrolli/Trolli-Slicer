@@ -4395,6 +4395,18 @@ struct GCode::PathHeights
         double z           = 0.;
         double flow_height = 0.;
     };
+    // The pieces of a whole path, one entry for each segment. The heights are worked out before the path is written, so they do not
+    // have to be worked out again while it is.
+    struct Pieces
+    {
+        struct Segment
+        {
+            Point  a, b;
+            size_t end; // of its pieces, they begin where those of the segment before end
+        };
+        std::vector<Piece>   pieces;
+        std::vector<Segment> segments;
+    };
     struct PathInfo
     {
         double start_z     = 0.;
@@ -4426,7 +4438,7 @@ struct GCode::PathHeights
     // Called when a path is finished.
     virtual void   end_path(const ExtrusionPath& /* path */, bool /* flat */) const {}
 
-    PathInfo measure(const Polyline& polyline, double nominal_height, double wipe_distance) const
+    PathInfo measure(const Polyline& polyline, double nominal_height, double wipe_distance, Pieces* keep = nullptr) const
     {
         PathInfo           info;
         std::vector<Piece> pieces;
@@ -4442,6 +4454,10 @@ struct GCode::PathHeights
             if (segment < EPSILON)
                 continue;
             this->subdivide(polyline.points[i - 1], polyline.points[i], pieces);
+            if (keep != nullptr) {
+                append(keep->pieces, pieces);
+                keep->segments.push_back({polyline.points[i - 1], polyline.points[i], keep->pieces.size()});
+            }
             if (weighted == 0.)
                 info.start_flow = pieces.front().flow_height;
             double t = 0.;
@@ -9121,6 +9137,7 @@ void GCode::_extrude(GCodeString &gcode, const ExtrusionPath& path, std::string_
     // Trolli Slicer: in a tilted gradient pass the nozzle height and the flow follow the gradient.
     const PathHeights*    gradient = sloped == nullptr ? m_local_z_gradient : nullptr;
     PathHeights::PathInfo gradient_info;
+    PathHeights::Pieces   gradient_known;
     double                gradient_travel_z = DBL_MAX;
     if (gradient != nullptr)
         gradient->begin_path(path);
@@ -9135,7 +9152,7 @@ void GCode::_extrude(GCodeString &gcode, const ExtrusionPath& path, std::string_
     }
     if (gradient != nullptr) {
         gradient_info = gradient->measure(path.polyline, path.height,
-                                          get_value_at(m_config, m_config.wipe_distance, ConfigFlowDomain::Filament, m_writer.extruder()->id()));
+                                          get_value_at(m_config, m_config.wipe_distance, ConfigFlowDomain::Filament, m_writer.extruder()->id()), &gradient_known);
         // Travel at the top of the layer and come down on the first point. Hopping to a neighbouring line can skip that
         // if nothing in between is higher.
         gradient_travel_z = m_nominal_z;
@@ -9662,10 +9679,23 @@ void GCode::_extrude(GCodeString &gcode, const ExtrusionPath& path, std::string_
 
     // Trolli Slicer: one straight segment a -> b of a gradient path, of which dE is the nominal extrusion.
     std::vector<PathHeights::Piece> gradient_pieces;
+    size_t                          gradient_segment = 0; // the next one of gradient_known
     auto extrude_gradient_segment = [&](const Point& a, const Point& b, const Vec2d& from, const Vec2d& to, double dE, std::string_view segment_comment) {
-        gradient->subdivide(a, b, gradient_pieces);
+        const PathHeights::Piece *first, *last;
+        // Slowing down over an overhang puts more points into the path, those segments are not known.
+        if (gradient_segment < gradient_known.segments.size() && gradient_known.segments[gradient_segment].a == a &&
+            gradient_known.segments[gradient_segment].b == b) {
+            first = gradient_known.pieces.data() + (gradient_segment == 0 ? 0 : gradient_known.segments[gradient_segment - 1].end);
+            last  = gradient_known.pieces.data() + gradient_known.segments[gradient_segment].end;
+            ++gradient_segment;
+        } else {
+            gradient->subdivide(a, b, gradient_pieces);
+            first = gradient_pieces.data();
+            last  = first + gradient_pieces.size();
+        }
         double t = 0.;
-        for (const PathHeights::Piece& piece : gradient_pieces) {
+        for (const PathHeights::Piece* it = first; it != last; ++it) {
+            const PathHeights::Piece& piece = *it;
             const double height = gradient->keeps_thick_line(path.height) ? path.height : piece.flow_height;
             // the preview draws the line as thick as this tag says
             if (std::abs(m_last_height - float(height)) > 0.01f) {
@@ -9673,7 +9703,7 @@ void GCode::_extrude(GCodeString &gcode, const ExtrusionPath& path, std::string_
                 append_number_tag(gcode, GCodeProcessor::ETags::Height, m_last_height);
             }
             const double piece_dE = path.height > EPSILON ? dE * (piece.t - t) * height / path.height : dE * (piece.t - t);
-            const Vec2d  dest     = &piece == &gradient_pieces.back() ? to : Vec2d(from + (to - from) * piece.t);
+            const Vec2d  dest     = it + 1 == last ? to : Vec2d(from + (to - from) * piece.t);
             const bool   dry      = path.is_force_no_extrusion() || std::abs(piece_dE) <= std::numeric_limits<double>::epsilon();
             if (std::abs(m_writer.get_position().z() - piece.z) < 0.0005)
                 m_writer.extrude_to_xy(gcode, dest, piece_dE, segment_comment, dry);
