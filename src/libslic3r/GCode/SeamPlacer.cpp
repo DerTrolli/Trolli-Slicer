@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <queue>
 #include <cstring>
+#include <memory>
 
 #include "libslic3r/AABBTreeLines.hpp"
 #include "libslic3r/KDTreeIndirect.hpp"
@@ -292,13 +293,19 @@ struct CoordinateFunctor {
   }
 };
 
-// structure to store global information about the model - occlusion hits, enforcers, blockers
-struct GlobalModelInfo {
+// How visible the surface of a model is from outside, at random places. Not changed any more once it is calculated, and never
+// moved: the search tree points to the samples.
+struct ModelVisibility {
   TriangleSetSamples mesh_samples;
   std::vector<float> mesh_samples_visibility;
   CoordinateFunctor mesh_samples_coordinate_functor;
   KDTreeIndirect<3, float, CoordinateFunctor> mesh_samples_tree { CoordinateFunctor { } };
   float mesh_samples_radius;
+};
+
+// structure to store global information about the model - occlusion hits, enforcers, blockers
+struct GlobalModelInfo {
+  std::shared_ptr<const ModelVisibility> visibility;
 
   indexed_triangle_set enforcers;
   indexed_triangle_set blockers;
@@ -324,6 +331,10 @@ struct GlobalModelInfo {
   }
 
   float calculate_point_visibility(const Vec3f &position) const {
+    const TriangleSetSamples &mesh_samples = visibility->mesh_samples;
+    const std::vector<float> &mesh_samples_visibility = visibility->mesh_samples_visibility;
+    const auto &mesh_samples_tree = visibility->mesh_samples_tree;
+    const float mesh_samples_radius = visibility->mesh_samples_radius;
     std::vector<size_t> points = find_nearby_points(mesh_samples_tree, position, mesh_samples_radius);
     if (points.empty()) {
       return 1.0f;
@@ -339,8 +350,8 @@ struct GlobalModelInfo {
     for (size_t i = 0; i < points.size(); ++i) {
       size_t sample_idx = points[i];
 
-      Vec3f sample_point = this->mesh_samples.positions[sample_idx];
-      Vec3f sample_normal = this->mesh_samples.normals[sample_idx];
+      Vec3f sample_point = mesh_samples.positions[sample_idx];
+      Vec3f sample_normal = mesh_samples.normals[sample_idx];
 
       float weight = mesh_samples_radius - compute_dist_to_plane(position, sample_point, sample_normal);
       weight += (mesh_samples_radius - (position - sample_point).norm());
@@ -389,9 +400,9 @@ struct GlobalModelInfo {
         return;
       }
 
-      for (size_t i = 0; i < mesh_samples.positions.size(); ++i) {
-        float visibility = mesh_samples_visibility[i];
-        Vec3f color = value_to_rgbf(0.0f, 1.0f, visibility);
+      for (size_t i = 0; i < visibility->mesh_samples.positions.size(); ++i) {
+        const auto &mesh_samples = visibility->mesh_samples;
+        Vec3f color = value_to_rgbf(0.0f, 1.0f, visibility->mesh_samples_visibility[i]);
         fprintf(fp, "v %f %f %f  %f %f %f\n",
                 mesh_samples.positions[i](0), mesh_samples.positions[i](1), mesh_samples.positions[i](2),
                 color(0), color(1), color(2));
@@ -736,6 +747,54 @@ std::pair<size_t, size_t> find_previous_and_next_perimeter_point(const std::vect
   return {size_t(prev),size_t(next)};
 }
 
+// Trolli Slicer: copies of a model that were loaded from a project have a mesh of their own each. They are the same model
+// if every point and every triangle is.
+static bool same_triangles(const indexed_triangle_set &a, const indexed_triangle_set &b) {
+  static_assert(sizeof(Vec3f) == 3 * sizeof(float) && sizeof(Vec3i32) == 3 * sizeof(int32_t));
+  return a.vertices.size() == b.vertices.size() && a.indices.size() == b.indices.size() && !a.indices.empty() && !a.vertices.empty() &&
+         std::memcmp(a.indices.data(), b.indices.data(), sizeof(Vec3i32) * a.indices.size()) == 0 &&
+         std::memcmp(a.vertices.data(), b.vertices.data(), sizeof(Vec3f) * a.vertices.size()) == 0;
+}
+
+// The same as it prints. A model that was turned in the project has 1e-14 mm in place of 0, and every copy its own. Such a value
+// is the only one that may differ: away from 0 two different numbers of this type are further apart than 1e-9 mm.
+static bool same_printed_triangles(const indexed_triangle_set &a, const indexed_triangle_set &b) {
+  return a.vertices.size() == b.vertices.size() && a.indices.size() == b.indices.size() && !a.indices.empty() && !a.vertices.empty() &&
+         std::memcmp(a.indices.data(), b.indices.data(), sizeof(Vec3i32) * a.indices.size()) == 0 &&
+         std::equal(a.vertices.begin(), a.vertices.end(), b.vertices.begin(), [](const Vec3f &p, const Vec3f &q) {
+           return std::abs(p.x() - q.x()) <= 1e-9f && std::abs(p.y() - q.y()) <= 1e-9f && std::abs(p.z() - q.z()) <= 1e-9f;
+         });
+}
+
+// Trolli Slicer: the visibility of the last models of this init(). It depends on nothing but what is compared here, the random
+// samples always start with the same number.
+struct VisibilityCache {
+  struct Entry {
+    indexed_triangle_set triangles; // reduced, turned and scaled as it prints
+    size_t negative_volumes_start_index;
+    SeamPosition seam_position;
+    std::shared_ptr<const ModelVisibility> visibility;
+  };
+  static constexpr size_t MAX_ENTRIES = 4;
+  static constexpr size_t MAX_TRIANGLES = 200000; // of one model: negative parts and failed reductions could be larger
+  std::vector<Entry> entries;
+
+  std::shared_ptr<const ModelVisibility> find(const indexed_triangle_set &triangles, size_t negative_start, SeamPosition seam_position) const {
+    for (const Entry &entry : entries)
+      if (entry.negative_volumes_start_index == negative_start && entry.seam_position == seam_position && same_printed_triangles(entry.triangles, triangles))
+        return entry.visibility;
+    return {};
+  }
+
+  void add(indexed_triangle_set &&triangles, size_t negative_start, SeamPosition seam_position, std::shared_ptr<const ModelVisibility> visibility) {
+    if (triangles.indices.size() > MAX_TRIANGLES)
+      return;
+    if (entries.size() == MAX_ENTRIES)
+      entries.erase(entries.begin());
+    entries.push_back({std::move(triangles), negative_start, seam_position, std::move(visibility)});
+  }
+};
+
 // A single source mesh, valid only during this init(). Object transforms are
 // intentionally applied after lookup, preserving the original decimation order.
 struct OcclusionMeshCache {
@@ -758,8 +817,9 @@ struct OcclusionMeshCache {
     for (size_t i = 0; i < volumes.size(); ++i) {
       const ModelVolume *volume = source_volumes[i];
       const Transform3d transform = volume->get_matrix();
-      if (!transform.matrix().allFinite() || volumes[i].mesh != volume->mesh_ptr() || volumes[i].type != volume->type() ||
-          std::memcmp(volumes[i].transform.matrix().data(), transform.matrix().data(), sizeof(double) * 16) != 0)
+      if (!transform.matrix().allFinite() || volumes[i].type != volume->type() ||
+          std::memcmp(volumes[i].transform.matrix().data(), transform.matrix().data(), sizeof(double) * 16) != 0 ||
+          (volumes[i].mesh != volume->mesh_ptr() && !same_triangles(volumes[i].mesh->its, volume->mesh().its)))
         return false;
     }
     result = triangles;
@@ -813,7 +873,8 @@ struct OcclusionMeshCache {
 void compute_global_occlusion(GlobalModelInfo &result, const PrintObject *po,
                               std::function<void(void)> throw_if_canceled,
                               SeamPosition seam_position,
-                              OcclusionMeshCache &source_cache) {
+                              OcclusionMeshCache &source_cache,
+                              VisibilityCache &visibility_cache) {
   BOOST_LOG_TRIVIAL(debug)
       << "SeamPlacer: gather occlusion meshes: start";
   auto obj_transform = po->trafo_centered();
@@ -852,17 +913,24 @@ void compute_global_occlusion(GlobalModelInfo &result, const PrintObject *po,
     throw_if_canceled();
   }
   its_transform(triangle_set, obj_transform);
+  result.visibility = visibility_cache.find(triangle_set, negative_volumes_start_index, seam_position);
+  if (result.visibility != nullptr) {
+    BOOST_LOG_TRIVIAL(debug)
+        << "SeamPlacer: visibility of an equal model used again";
+    return;
+  }
+  auto visibility = std::make_shared<ModelVisibility>();
   BOOST_LOG_TRIVIAL(debug)
       << "SeamPlacer: decimate: end";
 
   BOOST_LOG_TRIVIAL(debug)
       << "SeamPlacer: Compute visibility sample points: start";
 
-  result.mesh_samples = sample_its_uniform_parallel(SeamPlacer::raycasting_visibility_samples_count,
+  visibility->mesh_samples = sample_its_uniform_parallel(SeamPlacer::raycasting_visibility_samples_count,
                                                     triangle_set);
-  result.mesh_samples_coordinate_functor = CoordinateFunctor(&result.mesh_samples.positions);
-  result.mesh_samples_tree = KDTreeIndirect<3, float, CoordinateFunctor>(result.mesh_samples_coordinate_functor,
-                                                                         result.mesh_samples.positions.size());
+  visibility->mesh_samples_coordinate_functor = CoordinateFunctor(&visibility->mesh_samples.positions);
+  visibility->mesh_samples_tree = KDTreeIndirect<3, float, CoordinateFunctor>(visibility->mesh_samples_coordinate_functor,
+                                                                         visibility->mesh_samples.positions.size());
 
   // The following code determines search area for random visibility samples on the mesh when calculating visibility of each perimeter point
   // number of random samples in the given radius (area) is approximately poisson distribution
@@ -870,20 +938,20 @@ void compute_global_occlusion(GlobalModelInfo &result, const PrintObject *po,
   // parameters of exponential distribution to compute area that will have with probability="probability" more than given number of samples="samples"
   float probability = 0.9f;
   float samples = 4;
-  float density = SeamPlacer::raycasting_visibility_samples_count / result.mesh_samples.total_area;
+  float density = SeamPlacer::raycasting_visibility_samples_count / visibility->mesh_samples.total_area;
   // exponential probability distrubtion function is : f(x) = P(X > x) = e^(l*x) where l is the rate parameter (computed as 1/u where u is mean value)
   // probability that sampled area A with S samples contains more than samples count:
   //  P(S > samples in A) = e^-(samples/(density*A));   express A:
   float search_area = samples / (-logf(probability) * density);
   float search_radius = sqrt(search_area / PI);
-  result.mesh_samples_radius = search_radius;
+  visibility->mesh_samples_radius = search_radius;
 
   BOOST_LOG_TRIVIAL(debug)
       << "SeamPlacer: Compute visiblity sample points: end";
   throw_if_canceled();
 
   BOOST_LOG_TRIVIAL(debug)
-      << "SeamPlacer: Mesh sample raidus: " << result.mesh_samples_radius;
+      << "SeamPlacer: Mesh sample raidus: " << visibility->mesh_samples_radius;
 
   BOOST_LOG_TRIVIAL(debug)
       << "SeamPlacer: build AABB tree: start";
@@ -893,12 +961,14 @@ void compute_global_occlusion(GlobalModelInfo &result, const PrintObject *po,
   throw_if_canceled();
   BOOST_LOG_TRIVIAL(debug)
       << "SeamPlacer: build AABB tree: end";
-  result.mesh_samples_visibility = raycast_visibility(raycasting_tree, triangle_set, result.mesh_samples,
+  visibility->mesh_samples_visibility = raycast_visibility(raycasting_tree, triangle_set, visibility->mesh_samples,
                                                       negative_volumes_start_index, seam_position);
   throw_if_canceled();
+  result.visibility = std::move(visibility);
 #ifdef DEBUG_FILES
   result.debug_export(triangle_set);
 #endif
+  visibility_cache.add(std::move(triangle_set), negative_volumes_start_index, seam_position, result.visibility);
 }
 
 void gather_enforcers_blockers(GlobalModelInfo &result, const PrintObject *po) {
@@ -1708,6 +1778,7 @@ void SeamPlacer::init(const Print &print, std::function<void(void)> throw_if_can
   using namespace SeamPlacerImpl;
   m_seam_per_object.clear();
   OcclusionMeshCache source_mesh_cache;
+  VisibilityCache visibility_cache;
 
   for (const PrintObject *po : print.objects()) {
     throw_if_canceled_func();
@@ -1738,7 +1809,7 @@ void SeamPlacer::init(const Print &print, std::function<void(void)> throw_if_can
       gather_enforcers_blockers(global_model_info, po);
       throw_if_canceled_func();
       if (configured_seam_preference == spAligned || configured_seam_preference == spNearest || configured_seam_preference == spAlignedBack) {
-        compute_global_occlusion(global_model_info, po, throw_if_canceled_func, configured_seam_preference, source_mesh_cache);
+        compute_global_occlusion(global_model_info, po, throw_if_canceled_func, configured_seam_preference, source_mesh_cache, visibility_cache);
       }
       throw_if_canceled_func();
       BOOST_LOG_TRIVIAL(debug)
