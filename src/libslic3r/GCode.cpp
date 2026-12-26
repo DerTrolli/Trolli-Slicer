@@ -4997,20 +4997,45 @@ static std::unique_ptr<ExtrusionEntityCollection> clip_extrusion_collection_for_
     const LocalZMaskBoxes              include_boxes(include_masks);
 
     ExtrusionEntityCollection flattened = source.flatten(false);
+    // Trolli Slicer: the cutting itself knows nothing of the other paths, so it runs on all cores. Everything that depends on
+    // the order follows below, one after the other.
+    std::vector<const ExtrusionPath*> all_paths;
     for (const ExtrusionEntity* entity : flattened.entities) {
-        if (const auto* path = dynamic_cast<const ExtrusionPath*>(entity)) {
+        if (const auto* path = dynamic_cast<const ExtrusionPath*>(entity))
+            all_paths.emplace_back(path);
+        else if (const auto* multipath = dynamic_cast<const ExtrusionMultiPath*>(entity))
+            for (const ExtrusionPath& path : multipath->paths)
+                all_paths.emplace_back(&path);
+        else if (const auto* loop = dynamic_cast<const ExtrusionLoop*>(entity))
+            for (const ExtrusionPath& path : loop->paths)
+                all_paths.emplace_back(&path);
+    }
+    std::vector<std::vector<ExtrusionPath>> all_clipped(all_paths.size());
+    tbb::this_task_arena::isolate([&]() {
+        tbb::parallel_for(tbb::blocked_range<size_t>(0, all_paths.size()), [&](const tbb::blocked_range<size_t>& range) {
+            for (size_t i = range.begin(); i < range.end(); ++i)
+                append_clipped_path(*all_paths[i], include_masks, include_boxes, exclude_masks, flow_height_override, whole_layer, all_clipped[i]);
+        });
+    });
+    size_t next_path = 0;
+    const auto take_clipped = [&all_clipped, &next_path](std::vector<ExtrusionPath>& dst) {
+        std::vector<ExtrusionPath>& src = all_clipped[next_path++];
+        std::move(src.begin(), src.end(), std::back_inserter(dst));
+    };
+    for (const ExtrusionEntity* entity : flattened.entities) {
+        if (dynamic_cast<const ExtrusionPath*>(entity) != nullptr) {
             std::vector<ExtrusionPath> clipped_paths;
-            append_clipped_path(*path, include_masks, include_boxes, exclude_masks, flow_height_override, whole_layer, clipped_paths);
+            take_clipped(clipped_paths);
             append_clipped_paths(std::move(clipped_paths), *out);
         } else if (const auto* multipath = dynamic_cast<const ExtrusionMultiPath*>(entity)) {
             std::vector<ExtrusionPath> clipped_paths;
-            for (const ExtrusionPath& path : multipath->paths)
-                append_clipped_path(path, include_masks, include_boxes, exclude_masks, flow_height_override, whole_layer, clipped_paths);
+            for (size_t i = 0; i < multipath->paths.size(); ++i)
+                take_clipped(clipped_paths);
             append_clipped_paths(std::move(clipped_paths), *out);
         } else if (const auto* loop = dynamic_cast<const ExtrusionLoop*>(entity)) {
             std::vector<ExtrusionPath> clipped_paths;
-            for (const ExtrusionPath& path : loop->paths)
-                append_clipped_path(path, include_masks, include_boxes, exclude_masks, flow_height_override, whole_layer, clipped_paths);
+            for (size_t i = 0; i < loop->paths.size(); ++i)
+                take_clipped(clipped_paths);
             if (clipped_paths.empty())
                 continue;
             // Trolli Slicer: a loop that no border cuts stays a loop and gets its seam like any other wall. The idea is from

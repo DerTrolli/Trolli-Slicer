@@ -851,6 +851,8 @@ void groupingVolumesForBrim(PrintObject* object, LayerPtrs& layers, int firstLay
     auto partsObjSliceByVolume = findPartVolumes(object->firstLayerObjSliceMod(), object->model_object()->volumes);
     groupingVolumes(partsObjSliceByVolume, object->firstLayerObjGroupsMod(), scaled_resolution, firstLayerReplacedBy);
     applyNegtiveVolumes(object->model_object()->volumes, object->firstLayerObjSliceMod(), object->firstLayerObjGroupsMod(), scaled_resolution);
+    // Trolli Slicer: the slices of all layers of all parts are not needed any more.
+    std::vector<VolumeSlices>().swap(object->firstLayerObjSliceMod());
 
     // BBS: the actual first layer slices stored in layers are re-sorted by volume group and will be used to generate brim
     reGroupingLayerPolygons(object->firstLayerObjGroupsMod(), layers.front()->lslices, scaled_resolution);
@@ -2724,6 +2726,10 @@ static bool apply_mixed_region_surface_offsets(PrintObject &print_object)
 
 static void export_local_z_plan_debug(const PrintObject &print_object, coordf_t lower_bound, coordf_t upper_bound)
 {
+    // Trolli Slicer: thousands of pictures per slice that nobody reads. For developers only.
+    static const bool wanted = std::getenv("TROLLI_DEBUG_PLAN") != nullptr;
+    if (!wanted)
+        return;
     const std::vector<LocalZInterval> &intervals = print_object.local_z_intervals();
     const std::vector<SubLayerPlan>   &plans     = print_object.local_z_sublayer_plan();
     if (intervals.empty() || plans.empty())
