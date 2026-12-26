@@ -17,6 +17,51 @@ The internal compatibility version of the profiles and project files is still Sn
 
 **Installed versions (2026-12-25):** only 0.5.0 build 1 (branch `trolli`) is installed; the 0.4.0, 0.3.9, 0.3.7, 0.3.6, 0.3.5, 0.3.4, 0.3.3, 0.3.2, 0.3.1, 0.3.0, 0.2.0 and 0.1.5 installer bundles are kept locally, so each can be put back.
 
+## 0.5.1 (faster, less memory, the same G-code)
+
+No new settings and no other prints: this version does the same work in less time. The G-code is the same as in 0.5.0, command by command, except where 0.5.0 gave a different result by chance (see "Fixed").
+
+Time from the start of the command to the finished file, and the highest memory use. Average of three runs each, on the laptop server with 8 cores, without the window:
+
+| Project | 0.5.0 | 0.5.1 |
+|---|---|---|
+| Four gradient Benchies | 16.7 s, 730 MB | 8.0 s, 550 MB |
+| Six gradient cubes | 1.64 s, 225 MB | 1.05 s, 200 MB |
+| Large gradient Benchy with tree supports | 10.4 s, 815 MB | 8.7 s, 710 MB |
+| Ball with 2 million triangles | 17.2 s, 815 MB | 14.8 s, 715 MB |
+| Benchy for the Vyper, one color | 1.87 s, 215 MB | 1.55 s, 210 MB |
+
+Faster
+- **Gradients** are planned and cut on all cores instead of one, and the areas for lower edges, bridges and gradients are prepared for several layers at the same time.
+- **Copies of a model** share the check of where seams can hide, the outer hull and the shape of the shell, instead of repeating them.
+- **Tree supports:** the outlines are not calculated twice, and the branches of all trees are cut side by side.
+- **Writing the G-code:** lines that repeat 100,000 times are kept ready, settings are found without a search by name, heights of gradient lines are worked out once.
+- **Large models:** the edges of 2 million triangles are sorted in 0.18 instead of 0.48 s. Cutting outlines (Clipper) takes fewer steps.
+- **Start and end:** the filament library is only installed when it has changed, the "Compare presets" window is built when it is opened, and on the command line the program no longer waits 1.5 to 2 s at the end.
+- Snapmaker Orca writes debug pictures into the settings folder while it slices (`SVG`). That is off. The pictures that are already there stay.
+
+Less memory
+- Tables of the preview are smaller and are freed when the graphics card has them: 88 instead of 328 MB for the four Benchies. The font files are freed as well, about 70 MB, always.
+- Linux: two seconds after slicing, memory that is no longer used goes back to the system.
+
+Fixed (all of these are older than this fork)
+- **Supports and rafts were a matter of chance.** Slim, strong and hybrid trees, automatic supports with painted areas, and rafts could come out differently each time and on each computer. Now the same project gives the same supports, with one core or with many. Only fuzzy skin is still random, on purpose.
+- **Tiny crumbs in concentric infill.** In about one of 100 slicings, pieces of lines shorter than 0.1 mm were printed that should have been left out.
+- **Adaptive pressure advance** (off by default): after a filament change the slicer sometimes thought the right value was set when it was not. In one test project 40 places printed with the wrong value. Now 0 in seven projects.
+
+Tested
+- 182 original print tests and 125 tests of our own, no failures.
+- 109 projects against 0.5.0, every command and comment: gradients, mixes, supports, towers, print by object, other printers, painting. 91 are the same. 18 differ, all for the reasons under "Fixed" or because of random fuzzy skin.
+- All 109 a second time, and once on a single core: the same files, except the one with fuzzy skin.
+- In the hidden window, against 0.5.0: 20 pictures of the preview, all views and sliders, are the same pixel for pixel. Four Benchies sliced and sent to a simulated printer: the same file as from 0.5.0. Cut, sliced, undone and sliced again: the same file once more. Memory after slicing 3.8 instead of 4.5 GB (without a graphics card, whose memory counts here as well).
+- @PACKAGE@
+
+Known
+- Nothing of 0.5.1 has been printed. As the commands are the same as in 0.5.0, the prints should be the same too.
+- How much faster it is depends on the project. Prints in one color gain the least.
+- The check for steep overhangs stops after 30 seconds, as in the original. On a very slow computer such a huge project can still differ from one slicing to the next.
+- Tried and left out because it was not faster: another way to find curled edges.
+
 ## 0.5.0 (cleaner gradient tops, bridges in one color, fewer color changes)
 
 Everything marked "switch" is off by default and not printed yet. With all switches off, prints are the same as in 0.4.0 except for the points under "Fixed".

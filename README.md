@@ -68,6 +68,7 @@ The original can already mix filaments and print a simple gradient. That part co
 - **Fixed in 0.4.0: the object nearest to the prime tower is printed last**, so the way to the next change is shorter. The original read the position of the tower wrongly. This also counts for prints without gradients. (Same fix as in EdgeSlicer.)
 - **Changed: colours that are not painted anywhere are skipped** when slicing. How much time that saves was not measured.
 - **Changed in 0.4.0: less work and memory while slicing.** (OrcaSlicer 16065, 16113, 16137 and 16183; one check switched off as in OrcaSlicer-FullSpectrum.) 0.5.0 slices the plate with four Benchies about 10 % faster again.
+- **New in 0.5.1: twice as fast on gradients, less memory, the same G-code.** Four gradient Benchies need 8.0 instead of 16.7 seconds and 550 instead of 730 MB on an 8-core computer without the window; a one-color Benchy 1.55 instead of 1.87 seconds. The preview needs about a quarter of the memory. See the [measurements](trolli/docs/performance/PERFORMANCE-0.5.1.md).
 
 ### Printer connection and privacy
 
@@ -102,7 +103,9 @@ The original can already mix filaments and print a simple gradient. That part co
 
 ### Robustness
 
-- **Fixed in 0.5.0: the same project gives the same G-code every time.** Before, two slices could differ, in the original too. Only a raft with its supports and fuzzy skin can still come out slightly different.
+- **Fixed in 0.5.0: the same project gives the same G-code every time.** Before, two slices could differ, in the original too. Since 0.5.1 this also holds for rafts and for all kinds of tree supports, on every computer. Only fuzzy skin is random, on purpose.
+- **Fixed in 0.5.1: adaptive pressure advance** (off by default) could leave a wrong value in the printer after a filament change. The original has this too.
+- **Fixed in 0.5.1: tiny crumbs of plastic in concentric infill**, by chance in about one of 100 slicings, in the original too.
 - **Fixed in 0.5.0: opening the setup assistant again** no longer empties the filament list, which happened with two printers, in the original too.
 - **Fixed: a raft under an object in a mixed colour** crashed the slicer.
 - **Fixed: cancelling a single object** at the printer also stops the walls of its gradients.
@@ -130,7 +133,7 @@ The original can already mix filaments and print a simple gradient. That part co
 ## Not tested, known limits
 
 - **Only the Snapmaker U1 is used for real prints.** Other printers, including the repaired ones, are not tested on a real printer.
-- **0.5.0 on the real printer:** no print yet. All new switches are off until they are proven on a print.
+- **0.5.0 and 0.5.1 on the real printer:** no print yet. All new switches of 0.5.0 are off until they are proven on a print. 0.5.1 gives the same G-code as 0.5.0.
 - **Borders painted by hand over open air** stay where they are; only gradients and mixes keep bridges in one colour. The filling of a bridge keeps its own filament.
 - **Windows:** tested only on a rented Windows computer without a graphics card: setup, opening, slicing, same amounts as on Linux. Not yet on a normal PC, and nothing was sent to a printer from it.
 - **None of the Bambu Lab presets** is recorded as test-printed.

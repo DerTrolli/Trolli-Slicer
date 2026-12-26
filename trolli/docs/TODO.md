@@ -4,7 +4,7 @@ Last updated 2026-12-26. The source now lives in this private repository.
 
 ## 1. Current state
 
-Installed: 0.4.0 build 1 since 2026-12-24; see `CHANGELOG.md`. The gradient brush of 0.2.0 is gone. Section 2 below is history: the plan that counts has five steps.
+Installed: see the status line in the README and `CHANGELOG.md`. The gradient brush of 0.2.0 is gone. Section 2 below is history: the plan that counts has five steps.
 
 ### 0.4.0 (branch `color-core`), order of work on 2026-12-24
 
@@ -228,11 +228,14 @@ GPU slicing: dropped. No existing code makes slicing faster.
 
 ## Speed and memory, measured on 2026-12-26 (0.5.0)
 
-Flame graphs, layer map and all checked suggestions: `trolli/docs/performance/`. Nothing of this is in a release yet.
+Flame graphs, layer map and all checked suggestions: `trolli/docs/performance/`. Nearly all of it is in 0.5.1.
 
-- [x] Test build (branch `speed-proof`): gradient lines cut on all cores, no debug pictures, model shell calculated once, quick exit, layer outlines freed. Four Benchies 16.2 to 12.5 s, same commands in 38 projects. Waits for the owner's go.
-- [ ] Next, small and only faster: gradient plan on all cores, seam check once for equal models, rewrite of the file with fewer copies, faster settings lookup and text output, helper outlines of tree supports
-- [ ] Next, less RAM (about 550 MB by calculation): preview tables, free them after upload, smaller move entries, letter pictures and preset copies, unused tables
-- [ ] Two projects (`h-off`, `zshift-shapes-raft`) switch between two G-codes when sliced again; find out why
+- [x] Test build (branch `speed-proof`): gradient lines cut on all cores, no debug pictures, model shell calculated once, quick exit, layer outlines freed. Four Benchies 16.2 to 12.5 s, same commands in 38 projects. **0.5.1:** done.
+- [x] **0.5.1:** done, four Benchies 8.0 s. Small and only faster: gradient plan on all cores, seam check once for equal models, rewrite of the file with fewer copies, faster settings lookup and text output, helper outlines of tree supports
+- [x] **0.5.1:** done. Less RAM: preview tables, free them after upload, smaller move entries, letter pictures and preset copies, unused tables
+- [x] Two projects (`h-off`, `zshift-shapes-raft`) switch between two G-codes when sliced again **0.5.1:** settings of the first layer that came by were kept for all layers; fixed, also tree supports, concentric infill and adaptive pressure advance
+- [ ] `detect_overhangs` stops after 30 seconds: the result of a huge project can depend on the speed of the computer
+- [ ] The order of the objects in a saved project depends on memory addresses (`ObjectToObjectDataMap` in `bbs_3mf.cpp`); the contents are the same
+- Left out on purpose: measuring wall overhangs ahead, letter pictures beside the window, Clipper2 (changes the G-code; with the move to 2.5), curled edges with a search tree (U1 projects got slower: 8.29 instead of 8.18 s)
 - [ ] Command line only: a model slightly below the bed crashes in `PartPlate::check_outside`
 - The tree supports of the owner run as "organic" when the style is on default. The OrcaSlicer changes 17248 to 17252 were measured on other styles, so they are no proven gain here.

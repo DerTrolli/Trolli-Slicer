@@ -135,6 +135,18 @@ What was improved:
 
 There is also something you can save with settings alone. For four small boats, the well-known "Benchy" test model, less cleaning per change brought the tower from 42 g down to 22 g. That was only sliced. A print has to show whether the colours stay clean.
 
+## Why 0.5.1 is faster
+
+We recorded what the program does while it slices, in a picture called a **flame graph**: the wider a bar, the more time it takes. It showed three kinds of waste.
+
+- **One worker, seven waiting.** A modern processor has several cores, but the gradients were planned by one of them. Now all cores share the work.
+- **The same sum twice.** Four equal Benchies were checked four times for a good place for the seam. Now once.
+- **Things nobody needs**, such as debug pictures and copies of tables the graphics card already had.
+
+The plate with the four Benchies now takes 8 instead of nearly 17 seconds. The orders for the printer stayed the same: after every single change, about 110 projects were sliced again and compared line by line.
+
+That comparison also found three old faults, which the original has as well: some supports and rafts came out differently by chance, now and then a tiny crumb of plastic was printed inside, and one special setting ("adaptive pressure advance") sometimes used a wrong value.
+
 ## How we worked
 
 1. **Print** something small, mostly cubes.
@@ -165,6 +177,7 @@ Things we took back or got wrong:
 - **The solid body inside**, on a print. So far it was only sliced.
 - **All new switches of 0.5.0**, on a print. They are off until then.
 - **Other printers.** Only the Snapmaker U1 is really tested.
+- **0.5.1**, on a print. It gives the same orders as 0.5.0.
 - **Windows.** The program was made for Linux. The Windows version is new and was only tested by a script.
 
 ## Which version brought what
@@ -189,6 +202,7 @@ Things we took back or got wrong:
 | 0.3.9 | Fewer colour changes, see-through values, gradients across flat faces, security fixes | 47 automatic tests, eight projects checked move by move, ten upload cases with a simulated printer, hidden screen; not printed when its changelog entry was written |
 | 0.4.0 | Solid body inside (off by default), shorter ways, repaired profiles for other printers | 47 automatic tests, one independent check of all changes, 20 projects sliced and compared with 0.3.9, hidden screen; not printed when its changelog entry was written |
 | 0.5.0 | Bridges in one colour, repaired low towers; as switches: cleaner tops, fewer colour changes, better seams and supports; painting survives a cut; first Windows version | 125 automatic tests, 33 slices checked move by move, compared with 0.4.0, independent checks of the finished program, Windows version tried on a rented computer; not printed when its changelog entry was written |
+| 0.5.1 | Twice as fast on gradients, less memory, same G-code; supports, rafts and infill no longer depend on chance | 109 projects sliced with 0.5.0 and 0.5.1 and compared line by line, then a second time and on one core; 182 + 125 automatic tests, hidden screen; not printed when its changelog entry was written |
 
 ## Short answers to likely questions
 
