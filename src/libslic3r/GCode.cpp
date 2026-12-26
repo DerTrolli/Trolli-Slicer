@@ -2754,6 +2754,7 @@ void GCode::_do_export(Print& print, GCodeOutputStream& file, ThumbnailsGenerato
     m_fan_mover.reset();
     m_gcode_arena = GCodeString::make_arena();
     m_region_config_bindings.clear();
+    m_object_config_bindings.clear();
     clear_instance_name_cache();
     m_overhang_query_cache = {};
     PROFILE_FUNC();
@@ -6174,7 +6175,7 @@ LayerResult GCode::process_layer(const Print& print,
     unsigned int first_extruder_id = layer_tools.extruders.front();
 
     // Initialize config with the 1st object to be printed at this layer.
-    m_config.apply_only(layer.object()->config(), layer.object()->config().keys_ref(), true);
+    this->apply_object_config(layer.object()->config());
 
     // Check whether it is possible to apply the spiral vase logic for this layer.
     // Just a reminder: A spiral vase mode is allowed for a single object, single material print only.
@@ -7384,7 +7385,7 @@ LayerResult GCode::process_layer(const Print& print,
                 instance_to_print.print_object.slicing_parameters().raft_layers() == layer_to_print.object_layer->id();
 
             const auto& object_config = instance_to_print.print_object.config();
-            m_config.apply_only(object_config, object_config.keys_ref(), true);
+            this->apply_object_config(object_config);
             m_layer                  = layer_to_print.layer();
             m_object_layer_over_raft = object_layer_over_raft;
             const bool saved_reduce_crossing_wall = m_config.reduce_crossing_wall.value;
@@ -7896,7 +7897,7 @@ LayerResult GCode::process_layer(const Print& print,
                                               instance_to_print.print_object.slicing_parameters().raft_layers() ==
                                                   layer_to_print.object_layer->id();
                 const auto& object_config = instance_to_print.print_object.config();
-                m_config.apply_only(object_config, object_config.keys_ref(), true);
+                this->apply_object_config(object_config);
                 m_layer                  = layer_to_print.layer();
                 m_object_layer_over_raft = object_layer_over_raft;
                 // Several instances printed from the same Layer* repeat this init per instance;
@@ -8740,6 +8741,29 @@ void GCode::apply_region_config(const PrintRegionConfig& region_config)
             // Preserve apply_only's unknown/indexed-key handling at its original
             // position, after all preceding writes, rather than failing at plan construction.
             m_config.apply_only(region_config, {*binding.key});
+    }
+}
+
+void GCode::apply_object_config(const PrintObjectConfig& object_config)
+{
+    auto found = m_object_config_bindings.find(&object_config);
+    if (found == m_object_config_bindings.end()) {
+        static constexpr size_t MAX_OBJECT_CONFIG_PLANS = 64;
+        if (m_object_config_bindings.size() >= MAX_OBJECT_CONFIG_PLANS) {
+            m_config.apply_only(object_config, object_config.keys_ref(), true);
+            return;
+        }
+        std::vector<RegionConfigOptionBinding> bindings;
+        bindings.reserve(object_config.keys_ref().size());
+        for (const std::string& key : object_config.keys_ref())
+            bindings.push_back({m_config.option(key, true), object_config.option(key), &key});
+        found = m_object_config_bindings.emplace(&object_config, std::move(bindings)).first;
+    }
+    for (const RegionConfigOptionBinding& binding : found->second) {
+        if (binding.destination != nullptr && binding.source != nullptr)
+            binding.destination->set(binding.source);
+        else
+            m_config.apply_only(object_config, {*binding.key}, true);
     }
 }
 

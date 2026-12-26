@@ -558,6 +558,9 @@ private:
     };
     std::map<const PrintRegionConfig*, std::vector<RegionConfigOptionBinding>> m_region_config_bindings;
     void apply_region_config(const PrintRegionConfig& region_config);
+    // Trolli Slicer: the same for the settings of an object. They are copied for every object copy and every gradient pass.
+    std::map<const PrintObjectConfig*, std::vector<RegionConfigOptionBinding>> m_object_config_bindings;
+    void apply_object_config(const PrintObjectConfig& object_config);
     // Export-local final names; map nodes keep returned references stable.
     std::map<const PrintObject*, std::map<size_t, std::string>> m_instance_names;
     std::string m_uncached_instance_name;

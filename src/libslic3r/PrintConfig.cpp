@@ -7950,6 +7950,9 @@ bool is_machine_flow_variant_option(const std::string &key)
     return std::find(options.begin(), options.end(), key) != options.end();
 }
 
+static size_t get_config_idx(const ConfigOptionEnumsGeneric *volume_types, const ConfigOptionStrings *flow_support,
+                             const ConfigOptionInts *step_sizes, ConfigFlowDomain domain, unsigned int filament_id);
+
 size_t get_config_idx(const ConfigBase &config, ConfigFlowDomain domain, unsigned int filament_id)
 {
     // Cache only immutable option names; configuration values are read on every call.
@@ -7966,7 +7969,23 @@ size_t get_config_idx(const ConfigBase &config, ConfigFlowDomain domain, unsigne
     const ConfigOption* support_option = config.option(support_key);
     const ConfigOptionStrings* flow_support = support_option != nullptr && support_option->type() == coStrings ?
         static_cast<const ConfigOptionStrings*>(support_option) : nullptr;
+    const ConfigOption* step_option = domain == ConfigFlowDomain::Filament ? config.option(step_size_key) : nullptr;
+    const ConfigOptionInts* step_sizes = step_option != nullptr && step_option->type() == coInts ?
+        static_cast<const ConfigOptionInts*>(step_option) : nullptr;
+    return get_config_idx(volume_types, flow_support, step_sizes, domain, filament_id);
+}
 
+// Trolli Slicer: these settings always exist here, no search by name. The G-code export asks for them several times for every line.
+size_t get_config_idx(const GCodeConfig &config, ConfigFlowDomain domain, unsigned int filament_id)
+{
+    const ConfigOptionStrings &flow_support = domain == ConfigFlowDomain::Filament ? config.filament_flow_support :
+                                              domain == ConfigFlowDomain::Process  ? config.process_flow_support : config.printer_flow_support;
+    return get_config_idx(&config.filament_volume_type, &flow_support, &config.filament_flow_step_size, domain, filament_id);
+}
+
+static size_t get_config_idx(const ConfigOptionEnumsGeneric *volume_types, const ConfigOptionStrings *flow_support,
+                             const ConfigOptionInts *step_sizes, ConfigFlowDomain domain, unsigned int filament_id)
+{
     switch (domain) {
     case ConfigFlowDomain::Process:
     case ConfigFlowDomain::Printer: {
@@ -7980,9 +7999,6 @@ size_t get_config_idx(const ConfigBase &config, ConfigFlowDomain domain, unsigne
         return flow_variant_index(flow_support->values, flow_type);
     }
     case ConfigFlowDomain::Filament: {
-        const ConfigOption* step_option = config.option(step_size_key);
-        const ConfigOptionInts* step_sizes = step_option != nullptr && step_option->type() == coInts ?
-            static_cast<const ConfigOptionInts*>(step_option) : nullptr;
         if (step_sizes == nullptr || step_sizes->values.empty())
             return filament_id;
 
