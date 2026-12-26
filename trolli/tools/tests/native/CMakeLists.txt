@@ -36,7 +36,13 @@ set(TROLLI_PATHDATA_DIR "${CMAKE_SOURCE_DIR}/src/slic3r/GUI" CACHE PATH "folder 
 add_executable(trolli_preview_tables EXCLUDE_FROM_ALL preview_tables.cpp ${TROLLI_PATHDATA_DIR}/PathData.cpp ${CMAKE_SOURCE_DIR}/tests/nanosvg_impl.cpp)
 target_include_directories(trolli_preview_tables PRIVATE ${TROLLI_PATHDATA_DIR} ${CMAKE_SOURCE_DIR}/src/slic3r/GUI ${CMAKE_SOURCE_DIR}/src)
 
-foreach (target trolli_gradient_tests trolli_preset_dump trolli_preview_tables)
+# the original tests of tests/fff_print, with a stand-in for Catch2: cmake --build . --target trolli_print_tests
+file(GLOB TROLLI_PRINT_TESTS CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/tests/fff_print/test_*.cpp)
+add_executable(trolli_print_tests EXCLUDE_FROM_ALL section_main.cpp ${TROLLI_PRINT_TESTS} ${CMAKE_SOURCE_DIR}/tests/nanosvg_impl.cpp)
+target_include_directories(trolli_print_tests PRIVATE section_catch ${CMAKE_SOURCE_DIR}/tests)
+target_compile_definitions(trolli_print_tests PRIVATE TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/data" TEST_RESOURCES_DIR="${CMAKE_SOURCE_DIR}/resources")
+
+foreach (target trolli_gradient_tests trolli_preset_dump trolli_preview_tables trolli_print_tests)
     if (UNIX AND NOT APPLE)
         target_link_options(${target} PRIVATE "-Wl,--no-as-needed")
     endif()
