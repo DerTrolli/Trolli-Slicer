@@ -95,6 +95,13 @@ inline double FRound(double a)
 template<typename IType>
 inline IType Round(double val)
 {
+    // Trolli Slicer: the same without the call of floor(), which is a function of the C library on processors without SSE 4.1 (that is
+    // what the program is built for). Truncate and correct negative numbers; larger numbers go the old way.
+    if (std::abs(val) < 1073741824. && val != 0.49999999999999994) {
+        const double    up = val + 0.5;
+        const long long i  = static_cast<long long>(up);
+        return static_cast<IType>(i - (static_cast<double>(i) > up));
+    }
     double v = FRound(val);
 #if defined(CLIPPERLIB_INT32) && ! defined(NDEBUG)
     static_assert(sizeof(IType) == 4 || sizeof(IType) == 8, "IType must be int32 or int64");
@@ -2619,7 +2626,8 @@ void Clipper::ProcessEdgesAtTopOfScanbeam(const cInt topY)
       } 
       else
       {
-        e->Curr.x() = TopX( *e, topY );
+        // Trolli Slicer: BuildIntersectList() has set Curr.x() for this topY already, nothing has changed it since.
+        assert(e->Curr.x() == TopX(*e, topY));
         e->Curr.y() = topY;
 #ifdef CLIPPERLIB_USE_XYZ
         e->Curr.z() = topY == e->Top.y() ? e->Top.z() : (topY == e->Bot.y() ? e->Bot.z() : 0);
