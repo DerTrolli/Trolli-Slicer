@@ -48,13 +48,13 @@ public:
     GCodeString process_layer(GCodeString&& gcode);
 
     /**
-     * @brief Manually sets adaptive PA internal value.
+     * @brief Trolli Slicer: the value in the printer is not known, the next tag always writes its value.
      *
-     * This method manually sets the adaptive PA internally held value.
-     * Call this when changing tools or in any other case where the internally assumed last PA value may be incorrect
+     * Call this before the layers of an object if G-code was written that this class did not see. Do not call it while the layers are being
+     * written: this class works on a layer several layers behind the one that is written.
      */
-    void resetPreviousPA(double PA){ m_last_predicted_pa = PA; };
-    
+    void forget_last_pa() { m_last_extruder_id = -1; }
+
 private:
     GCode &m_gcodegen; ///< Reference to the GCode object.
     std::unordered_map<unsigned int, std::unique_ptr<AdaptivePAInterpolator>> m_AdaptivePAInterpolators; ///< Map between Interpolator objects and tool ID's

@@ -271,3 +271,28 @@ SCENARIO("AdaptivePAProcessor uses the bridge PA override", "[AdaptivePA]") {
         });
     }
 }
+
+// Trolli Slicer: a change of the filament writes its own value, the next tag has to compare with that one.
+TEST_CASE("AdaptivePA knows the pressure advance that the G-code sets itself", "[AdaptivePA]")
+{
+    const std::string print = "; PA_CHANGE:T0 MM3MM:0.005 ACCEL:5000 BR:0 RC:0 OV:0\nG1 F6000\nG1 X10 Y0 E1\n"; // 0.05
+    const auto        lines = [](const std::string& text) {
+        size_t count = 0;
+        for (size_t at = text.find("M900 K"); at != std::string::npos; at = text.find("M900 K", at + 1))
+            ++count;
+        return count;
+    };
+    with_processor(kModelCSV, 0.03, [&](AdaptivePAProcessor& processor) {
+        REQUIRE(lines(process_layer(processor, print)) == 1);
+        // the printer has another value now, also if it comes with an earlier layer
+        REQUIRE(lines(process_layer(processor, "M900 K0.03; Override pressure advance value\n" + print)) == 2);
+        REQUIRE(lines(process_layer(processor, "M900 K0.03; Override pressure advance value\n")) == 1);
+        REQUIRE(lines(process_layer(processor, print)) == 1);
+        // it has the right one already
+        REQUIRE(lines(process_layer(processor, "M900 K0.05; Override pressure advance value\n" + print)) == 1);
+        REQUIRE(lines(process_layer(processor, print)) == 0);
+        // G-code between two objects
+        processor.forget_last_pa();
+        REQUIRE(lines(process_layer(processor, print)) == 1);
+    });
+}

@@ -5,7 +5,10 @@
 
 #include "../GCode.hpp"
 #include "AdaptivePAProcessor.hpp"
+#include "../LocalesUtils.hpp"
 #include <cmath>
+#include <optional>
+#include <string_view>
 
 namespace Slic3r {
 
@@ -50,6 +53,19 @@ AdaptivePAInterpolator* AdaptivePAProcessor::getInterpolator(unsigned int tool_i
         return it->second.get();
     }
     return nullptr;  // Handle the case where the tool_id was not found
+}
+
+// Trolli Slicer: the value of a line of GCodeWriter::set_pressure_advance(), as every change of the filament writes one. Those lines used
+// to be reported by the code that writes the layers, which is several layers ahead of this one: the same project got other lines every
+// time, and where a value was taken for the one in the printer too early or too late, a line that was needed was left out.
+static std::optional<double> pressure_advance_of(std::string_view line)
+{
+    if (line.empty() || (line.front() != 'S' && line.front() != 'M') || line.find("; Override pressure advance value") == std::string_view::npos)
+        return {};
+    for (std::string_view command : {"SET_PRESSURE_ADVANCE ADVANCE=", "M900 K", "M572 D0 S"})
+        if (line.substr(0, command.size()) == command)
+            return string_to_double_decimal_point(line.substr(command.size()));
+    return {};
 }
 
 /**
@@ -100,6 +116,9 @@ GCodeString AdaptivePAProcessor::process_layer(GCodeString&& gcode)
         if (line.find("WIPE_END") != std::string_view::npos) {
             wipe_command = false;
         }
+
+        if (const std::optional<double> pa = pressure_advance_of(line))
+            m_last_predicted_pa = *pa;
 
         // Reset next feedrate to zero enable searching for the first encountered
         // feedrate change command after the PA change tag.
