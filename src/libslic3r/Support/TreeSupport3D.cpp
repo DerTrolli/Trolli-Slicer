@@ -3846,14 +3846,32 @@ void organic_draw_branches(
     MeshSlicingParams mesh_slicing_params;
     mesh_slicing_params.mode = MeshSlicingParams::SlicingMode::Positive;
 
-    tbb::parallel_for(tbb::blocked_range<size_t>(0, trees.size(), 1),
-        [&trees, &volumes, &config, &slicing_params, &move_bounds, &mesh_slicing_params, &throw_on_cancel](const tbb::blocked_range<size_t> &range) {
+    // Trolli Slicer: the branches of all trees are cut side by side, not only one tree beside the other: often there is just one big
+    // tree. They are put together below in the order of the branches.
+    struct BranchSlices {
+        std::vector<Polygons>   slices;
+        std::vector<Polygons>   bottom_contacts;
+        LayerIndex              layer_begin { 0 };
+        LayerIndex              layer_end { 0 };
+        size_t                  num_empty { 0 };
+    };
+    std::vector<const Branch*>  all_branches;
+    std::vector<size_t>         first_branch_of_tree;
+    for (const Tree &tree : trees) {
+        first_branch_of_tree.emplace_back(all_branches.size());
+        for (const Branch &branch : tree.branches)
+            all_branches.emplace_back(&branch);
+    }
+    std::vector<BranchSlices>   branch_slices(all_branches.size());
+
+    tbb::parallel_for(tbb::blocked_range<size_t>(0, all_branches.size(), 1),
+        [&all_branches, &branch_slices, &volumes, &config, &slicing_params, &move_bounds, &mesh_slicing_params, &throw_on_cancel](const tbb::blocked_range<size_t> &range) {
             indexed_triangle_set    partial_mesh;
             std::vector<float>      slice_z;
-            std::vector<Polygons>   bottom_contacts;
-            for (size_t tree_id = range.begin(); tree_id < range.end(); ++ tree_id) {
-                Tree &tree = trees[tree_id];
-                for (const Branch &branch : tree.branches) {
+            for (size_t branch_id = range.begin(); branch_id < range.end(); ++ branch_id) {
+                {   // for one branch
+                    const Branch          &branch          = *all_branches[branch_id];
+                    std::vector<Polygons> &bottom_contacts = branch_slices[branch_id].bottom_contacts;
                     // Triangulate the tube.
                     partial_mesh.clear();
                     std::pair<float, float> zspan = extrude_branch(branch.path, config, slicing_params, move_bounds, branch.has_root, partial_mesh);
@@ -3870,7 +3888,6 @@ void organic_draw_branches(
                         slice_z.emplace_back(float(0.5 * (bottom_z + print_z)));
                     }
                     std::vector<Polygons> slices = slice_mesh(partial_mesh, slice_z, mesh_slicing_params, throw_on_cancel);
-                    bottom_contacts.clear();
                     //FIXME parallelize?
                     for (LayerIndex i = 0; i < LayerIndex(slices.size()); ++i) {
                         slices[i] = diff_clipped(slices[i], volumes.getCollision(0, layer_begin + i, true)); // FIXME parent_uses_min || draw_area.element->state.use_min_xy_dist);
@@ -3963,6 +3980,21 @@ void organic_draw_branches(
                         slices.pop_back();
                         -- layer_end;
                     }
+                    BranchSlices &out = branch_slices[branch_id];
+                    out.slices      = std::move(slices);
+                    out.layer_begin = layer_begin;
+                    out.layer_end   = layer_end;
+                    out.num_empty   = num_empty;
+                }
+            }
+        }, tbb::simple_partitioner());
+
+    tbb::parallel_for(tbb::blocked_range<size_t>(0, trees.size(), 1),
+        [&trees, &first_branch_of_tree, &branch_slices](const tbb::blocked_range<size_t> &range) {
+            for (size_t tree_id = range.begin(); tree_id < range.end(); ++ tree_id) {
+                Tree &tree = trees[tree_id];
+                for (size_t branch_id = 0; branch_id < tree.branches.size(); ++ branch_id) {
+                    auto &[slices, bottom_contacts, layer_begin, layer_end, num_empty] = branch_slices[first_branch_of_tree[tree_id] + branch_id];
                     if (layer_begin < layer_end) {
                         LayerIndex new_begin = tree.first_layer_id == -1 ? layer_begin : std::min(tree.first_layer_id, layer_begin);
                         LayerIndex new_end   = tree.first_layer_id == -1 ? layer_end : std::max(tree.first_layer_id + LayerIndex(tree.slices.size()), layer_end);
@@ -4000,16 +4032,20 @@ void organic_draw_branches(
             }
         }, tbb::simple_partitioner());
 
-    tbb::parallel_for(tbb::blocked_range<size_t>(0, trees.size(), 1),
-        [&trees, &throw_on_cancel](const tbb::blocked_range<size_t> &range) {
-        for (size_t tree_id = range.begin(); tree_id < range.end(); ++ tree_id) {
-            Tree &tree = trees[tree_id];
-            for (Slice &slice : tree.slices)
-                if (slice.num_branches > 1) {
-                    slice.polygons        = union_(slice.polygons);
-                    slice.bottom_contacts = union_(slice.bottom_contacts);
-                    slice.num_branches = 1;
-                }
+    std::vector<BranchSlices>().swap(branch_slices);
+
+    std::vector<Slice*> slices_to_merge;
+    for (Tree &tree : trees)
+        for (Slice &slice : tree.slices)
+            if (slice.num_branches > 1)
+                slices_to_merge.emplace_back(&slice);
+    tbb::parallel_for(tbb::blocked_range<size_t>(0, slices_to_merge.size(), 1),
+        [&slices_to_merge, &throw_on_cancel](const tbb::blocked_range<size_t> &range) {
+        for (size_t slice_id = range.begin(); slice_id < range.end(); ++ slice_id) {
+            Slice &slice = *slices_to_merge[slice_id];
+            slice.polygons        = union_(slice.polygons);
+            slice.bottom_contacts = union_(slice.bottom_contacts);
+            slice.num_branches = 1;
             throw_on_cancel();
         }
     }, tbb::simple_partitioner());
