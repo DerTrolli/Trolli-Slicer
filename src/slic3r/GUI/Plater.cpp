@@ -51,6 +51,9 @@
 #include <boost/uuid/uuid_generators.hpp>
 #include <boost/uuid/uuid_io.hpp>
 
+#ifdef __GLIBC__
+#include <malloc.h>
+#endif
 #include <wx/sizer.h>
 #include <wx/stattext.h>
 #include <wx/button.h>
@@ -10411,6 +10414,20 @@ struct Plater::priv
     std::string                 delayed_error_message;
 
     wxTimer                     background_process_timer;
+    // Trolli Slicer: slicing needs far more memory than its result. On Linux the freed rest stays with the program until it is
+    // given back; two seconds after the last plate, when the preview has loaded, and not while the next slicing runs.
+    struct FreeMemoryTimer : wxTimer
+    {
+        explicit FreeMemoryTimer(const BackgroundSlicingProcess &process) : m_process(process) {}
+        void Notify() override
+        {
+#ifdef __GLIBC__
+            if (!m_process.running())
+                malloc_trim(0);
+#endif
+        }
+        const BackgroundSlicingProcess &m_process;
+    }                           free_memory_timer { background_process };
 
     std::string                 label_btn_export;
     std::string                 label_btn_send;
@@ -16059,6 +16076,7 @@ void Plater::priv::on_process_completed(SlicingProcessCompletedEvent &evt)
             this->main_frame->update_slice_print_status(MainFrame::eEventSliceUpdate, true, true);
         }
         this->preview->reload_print(false);
+        free_memory_timer.Start(2000, wxTIMER_ONE_SHOT);
         /* BBS if in publishing progress */
         if (m_is_publishing) {
             if (m_publish_dlg && !m_publish_dlg->was_cancelled()) {
