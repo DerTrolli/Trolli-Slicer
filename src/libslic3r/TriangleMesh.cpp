@@ -532,17 +532,14 @@ struct EdgeToFace {
     bool operator<(const EdgeToFace &other) const { return vertex_low < other.vertex_low || (vertex_low == other.vertex_low && vertex_high < other.vertex_high); }
 };
 
-template<typename FaceFilter, typename ThrowOnCancelCallback>
-static std::vector<EdgeToFace> create_edge_map(
-    const indexed_triangle_set &its, FaceFilter face_filter, ThrowOnCancelCallback throw_on_cancel)
+// Calls fn for the three edges of each triangle.
+template<typename FaceFilter, typename EdgeFn>
+static void for_each_edge(const indexed_triangle_set &its, FaceFilter face_filter, EdgeFn fn)
 {
-    std::vector<EdgeToFace> edges_map;
-    edges_map.reserve(its.indices.size() * 3);
     for (uint32_t facet_idx = 0; facet_idx < its.indices.size(); ++ facet_idx)
         if (face_filter(facet_idx))
             for (int i = 0; i < 3; ++ i) {
-                edges_map.push_back({});
-                EdgeToFace &e2f = edges_map.back();
+                EdgeToFace e2f;
                 e2f.vertex_low  = its.indices[facet_idx][i];
                 e2f.vertex_high = its.indices[facet_idx][(i + 1) % 3];
                 e2f.face        = facet_idx;
@@ -554,7 +551,55 @@ static std::vector<EdgeToFace> create_edge_map(
                     // and make the face_edge negative to indicate a flipped edge.
                     e2f.face_edge = - e2f.face_edge;
                 }
+                fn(e2f);
             }
+}
+
+// Trolli Slicer: sorts by putting each edge into the drawer of its lower vertex, a drawer holds a few edges only. An edge of a clean mesh
+// has two triangles, whose order does not matter: they get the same number. Where more triangles meet the order does matter: this gives
+// up with false, and std::sort() sorts such a mesh as it always did.
+template<typename FaceFilter>
+static bool create_edge_map_by_vertex(const indexed_triangle_set &its, FaceFilter face_filter, std::vector<EdgeToFace> &edges_map)
+{
+    const size_t          num_vertices = its.vertices.size();
+    std::vector<uint32_t> begin(num_vertices + 2, 0);
+    bool                  valid = its.indices.size() < std::numeric_limits<uint32_t>::max() / 3;
+    for_each_edge(its, face_filter, [&](const EdgeToFace &edge) {
+        if (edge.vertex_low >= 0 && size_t(edge.vertex_low) < num_vertices)
+            ++ begin[size_t(edge.vertex_low) + 2];
+        else
+            valid = false;
+    });
+    if (! valid)
+        return false;
+    for (size_t i = 2; i < begin.size(); ++ i)
+        begin[i] += begin[i - 1];
+    // begin[v + 1] is the next free place of vertex v, at the end it is where v + 1 begins.
+    edges_map.resize(begin.back());
+    for_each_edge(its, face_filter, [&](const EdgeToFace &edge) { edges_map[begin[size_t(edge.vertex_low) + 1] ++] = edge; });
+    for (size_t v = 0; v < num_vertices; ++ v) {
+        std::sort(edges_map.begin() + begin[v], edges_map.begin() + begin[v + 1]);
+        for (size_t i = size_t(begin[v]) + 2; i < begin[v + 1]; ++ i)
+            if (edges_map[i] == edges_map[i - 2])
+                return false;
+    }
+    return true;
+}
+
+template<typename FaceFilter, typename ThrowOnCancelCallback>
+static std::vector<EdgeToFace> create_edge_map(
+    const indexed_triangle_set &its, FaceFilter face_filter, ThrowOnCancelCallback throw_on_cancel)
+{
+    std::vector<EdgeToFace> edges_map;
+    if (its.indices.size() > 1024) {
+        if (create_edge_map_by_vertex(its, face_filter, edges_map)) {
+            throw_on_cancel();
+            return edges_map;
+        }
+        edges_map.clear();
+    }
+    edges_map.reserve(its.indices.size() * 3);
+    for_each_edge(its, face_filter, [&edges_map](const EdgeToFace &edge) { edges_map.emplace_back(edge); });
     throw_on_cancel();
     std::sort(edges_map.begin(), edges_map.end());
 
