@@ -44,10 +44,12 @@ struct PathNode
 // All nodes produced by one move. A straight move contributes a single node;
 // an arc move contributes its interpolation-point chain followed by the end
 // position. Wipe moves lift their nodes by half the wipe height.
+// Trolli Slicer: the nodes of a group are always consecutive, so the first one
+// is enough. The group ends where the next one starts.
 struct MoveNodeGroup
 {
-    uint32_t moveIndex{ 0 };             // index into GCodeProcessorResult::moves
-    std::vector<uint32_t> nodeIndices{}; // indices into PathLayerData nodes
+    uint32_t moveIndex{ 0 }; // index into GCodeProcessorResult::moves
+    uint32_t firstNode{ 0 }; // index into the nodes of the layer
 };
 
 // One drawable step of a path: the node groups it connects plus the
@@ -71,6 +73,8 @@ struct PathStep
 // the last move sid). The sequential slider endpoints are selected from
 // these records with the legacy first-pass rules, so the slider numbers
 // match the legacy pipeline by construction.
+// Trolli Slicer: only what is read later is stored. The attributes that decide
+// whether a run goes on are kept for the open run only (BuildLegacyPaths).
 struct LegacyPathRecord
 {
     uint32_t firstSid{ 0 };
@@ -78,18 +82,9 @@ struct LegacyPathRecord
     EMoveType type{ EMoveType::Noop };
     ExtrusionRole role{ erNone };
     uint8_t extruderId{ 0 };
-    uint8_t cpColorId{ 0 };
-    // grouping attributes (Path::matches comparisons against the run start)
-    float feedrate{ 0.0f };
-    float fanSpeed{ 0.0f };
-    float heightBin{ 0.0f };
-    float widthBin{ 0.0f };
-    float volumetricRate{ 0.0f };
-    float layerTime{ 0.0f };
-    float zRef{ 0.0f }; // z of the move before the run start
-    // chain connectivity (is_travel_in_layers_range compares these)
-    Vec3f startPosition{ Vec3f::Zero() };
-    Vec3f endPosition{ Vec3f::Zero() };
+    // travel only: starts where the previous travel record ended
+    // (is_travel_in_layers_range walks along these)
+    bool chained{ false };
 };
 
 // Data tables of one printable layer: the raw path data (nodes, per-move
@@ -108,13 +103,10 @@ public:
     // same range as the rendering tables
     uint32_t LegacyLastSid() const { return _lastSid; }
 
-    const std::vector<PathNode>& Nodes() const { return _nodes; }
-    const std::vector<MoveNodeGroup>& Groups() const { return _groups; }
-    const std::vector<PathStep>& Steps() const { return _steps; }
-
-    // Number of path / marker step records currently stored (one vec4 each).
-    size_t PathStepRecordCount() const { return _pathStepRecords.size() / 4; }
-    size_t MarkerStepRecordCount() const { return _markerStepRecords.size() / 4; }
+    // Number of path / marker step records of the current visibility.
+    // The records themselves are freed after the upload, their sids stay.
+    size_t PathStepRecordCount() const { return _pathRecordSids.size(); }
+    size_t MarkerStepRecordCount() const { return _markerRecordSids.size(); }
     // Number of path step records whose sid is <= sidLast. The records are
     // ordered by sid, so this is the instance count for the sequential
     // playback window (a binary search, no table rebuild).
@@ -132,7 +124,8 @@ public:
     void RefreshVisibleSteps(const PathLayerStack& stack);
     // Rebuilds the per-move attribute table for the current view type.
     void RefreshMoveAttributes(const GCodeProcessorResult& result, unsigned int viewType);
-    // Uploads dirty tables; must be called with an active GL context.
+    // Uploads dirty tables and frees them afterwards, the graphics card has its
+    // own copy; must be called with an active GL context.
     void UploadTables(const GCodeProcessorResult& result);
 
     void Reset();
@@ -143,13 +136,14 @@ private:
 
     uint32_t AddMoveNodeGroup(uint32_t moveIndex, const GCodeProcessorResult::MoveVertex& move);
     void AppendStep(const PathStep& step) { _steps.push_back(step); }
-    uint32_t AddNode(const Vec3f& position, float zOffset, MoveNodeGroup& group);
+    void AddNode(const Vec3f& position, float zOffset);
 
     float _z{ 0.0f };
     uint32_t _firstSid{ 0 };
     uint32_t _lastSid{ 0 };
 
-    std::vector<PathNode> _nodes;
+    std::vector<PathNode> _nodes; // empty after the upload
+    uint32_t _nodeCount{ 0 };
     std::vector<MoveNodeGroup> _groups;
     std::vector<PathStep> _steps;
 
@@ -285,10 +279,8 @@ private:
     // sid -> move index, and the seam moves sorted by their sid
     std::vector<uint32_t> _sidToMoveIndex;
     std::vector<std::pair<uint32_t, uint32_t>> _seamMovesBySid;
-    // legacy render-path records (for the sequential-slider endpoints) and
-    // the indices of the travel records within them (for chain walks)
+    // legacy render-path records (for the sequential-slider endpoints)
     std::vector<LegacyPathRecord> _legacyPaths;
-    std::vector<uint32_t> _travelPathIndices;
     // raw move lookup for the endpoint instance scan (not owned)
     const GCodeProcessorResult* _result{ nullptr };
 };

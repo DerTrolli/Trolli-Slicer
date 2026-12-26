@@ -27,8 +27,24 @@ float RoundToBin(const float value)
     return std::round(value * scale[i]) * invscale[i];
 }
 
-// Path::matches() against a record's stored (run-start) attributes
-bool LegacyPathMatches(const LegacyPathRecord& path, const GCodeProcessorResult::MoveVertex& move)
+// attributes of the run that is still open (Path::matches comparisons
+// against the run start)
+struct OpenLegacyPath
+{
+    ExtrusionRole role{ erNone };
+    uint8_t extruderId{ 0 };
+    uint8_t cpColorId{ 0 };
+    float feedrate{ 0.0f };
+    float fanSpeed{ 0.0f };
+    float heightBin{ 0.0f };
+    float widthBin{ 0.0f };
+    float volumetricRate{ 0.0f };
+    float layerTime{ 0.0f };
+    float zRef{ 0.0f }; // z of the move before the run start
+};
+
+// Path::matches() against the stored (run-start) attributes
+bool LegacyPathMatches(const OpenLegacyPath& path, const GCodeProcessorResult::MoveVertex& move)
 {
     switch (move.type)
     {
@@ -96,13 +112,15 @@ float ViewValueOfMove(unsigned int viewType, const GCodeProcessorResult::MoveVer
 // interpolation segment.
 void AppendPathStepRecords(const PathStep& step,
                            const std::vector<MoveNodeGroup>& groups,
+                           uint32_t nodeCount,
                            std::vector<float>& records,
                            std::vector<uint32_t>& recordSids,
                            uint32_t& prevRecordIndex)
 {
-    const auto& firstGroup = groups[step.firstGroup];
-    const auto& secondGroup = groups[step.secondGroup];
-    const uint32_t firstNode = firstGroup.nodeIndices.back();
+    const auto nodeEnd = [&](uint32_t group) { return group + 1 < groups.size() ? groups[group + 1].firstNode : nodeCount; };
+    const uint32_t firstNode = nodeEnd(step.firstGroup) - 1; // the last node of the first group
+    const uint32_t secondBegin = groups[step.secondGroup].firstNode;
+    const uint32_t secondEnd = nodeEnd(step.secondGroup);
 
     bool hasPrev = false;
     uint32_t prevFirstNode = 0;
@@ -122,12 +140,12 @@ void AppendPathStepRecords(const PathStep& step,
         recordSids.push_back(step.secondSid);
     };
 
-    appendRecord(firstNode, secondGroup.nodeIndices.front(), hasPrev, prevFirstNode);
+    appendRecord(firstNode, secondBegin, hasPrev, prevFirstNode);
     prevRecordIndex = static_cast<uint32_t>(records.size() / 4 - 1);
 
-    for (size_t k = 1; k < secondGroup.nodeIndices.size(); ++k) {
+    for (uint32_t node = secondBegin + 1; node < secondEnd; ++node) {
         const uint32_t prevRecordFirst = static_cast<uint32_t>(records[prevRecordIndex * 4 + 0]);
-        appendRecord(secondGroup.nodeIndices[k - 1], secondGroup.nodeIndices[k], hasPrev, prevRecordFirst);
+        appendRecord(node - 1, node, hasPrev, prevRecordFirst);
         ++prevRecordIndex;
     }
 }
@@ -137,7 +155,7 @@ void AppendMarkerStepRecords(const PathStep& step,
                              std::vector<float>& records,
                              std::vector<uint32_t>& recordSids)
 {
-    const uint32_t node = groups[step.secondGroup].nodeIndices.front();
+    const uint32_t node = groups[step.secondGroup].firstNode;
     records.push_back(float(node));
     records.push_back(float(node));
     records.push_back(0.0f);
@@ -145,38 +163,41 @@ void AppendMarkerStepRecords(const PathStep& step,
     recordSids.push_back(step.secondSid);
 }
 
+// gives the memory back (clear() keeps it)
+template<class T> void Free(std::vector<T>& v) { std::vector<T>().swap(v); }
+
 } // namespace
 
 // ----------------------------------------------------------------------------
 // PathLayerData
 // ----------------------------------------------------------------------------
 
-uint32_t PathLayerData::AddNode(const Vec3f& position, float zOffset, MoveNodeGroup& group)
+void PathLayerData::AddNode(const Vec3f& position, float zOffset)
 {
     PathNode node;
     node.position = position;
     node.position.z() += zOffset;
     node.groupIndex = static_cast<uint32_t>(_groups.size());
     _nodes.push_back(node);
-    group.nodeIndices.push_back(static_cast<uint32_t>(_nodes.size() - 1));
-    return group.nodeIndices.back();
+    ++_nodeCount;
 }
 
 uint32_t PathLayerData::AddMoveNodeGroup(uint32_t moveIndex, const GCodeProcessorResult::MoveVertex& move)
 {
     MoveNodeGroup group;
     group.moveIndex = moveIndex;
+    group.firstNode = _nodeCount;
 
     // wipe blobs are lifted above the path by half their height
     const float zOffset = (move.type == EMoveType::Wipe) ? 0.5f * GCodeProcessor::Wipe_Height : 0.0f;
 
     if (move.is_arc_move_with_interpolation_points())
         for (const Vec3f& point : move.interpolation_points)
-            AddNode(point, zOffset, group);
+            AddNode(point, zOffset);
 
-    AddNode(move.position, zOffset, group);
+    AddNode(move.position, zOffset);
 
-    _groups.push_back(std::move(group));
+    _groups.push_back(group);
     return static_cast<uint32_t>(_groups.size() - 1);
 }
 
@@ -204,7 +225,7 @@ void PathLayerData::RefreshVisibleSteps(const PathLayerStack& stack)
         if (IsOptionMove(step.type))
             AppendMarkerStepRecords(step, _groups, _markerStepRecords, _markerRecordSids);
         else
-            AppendPathStepRecords(step, _groups, _pathStepRecords, _pathRecordSids, prevRecordIndex);
+            AppendPathStepRecords(step, _groups, _nodeCount, _pathStepRecords, _pathRecordSids, prevRecordIndex);
     }
     _stepTablesDirty = true;
 }
@@ -274,6 +295,7 @@ void PathLayerData::UploadTables(const GCodeProcessorResult& result)
         }
         _nodeTable.Upload(data, BufferTexture::EFormat::RGBA32F);
         _nodesDirty = false;
+        Free(_nodes); // the nodes of a layer never change
     }
 
     // width/height table, per group
@@ -293,6 +315,7 @@ void PathLayerData::UploadTables(const GCodeProcessorResult& result)
     if (_attributesDirty && !_attributeRecords.empty()) {
         _attributeTable.Upload(_attributeRecords, BufferTexture::EFormat::RGBA32F);
         _attributesDirty = false;
+        Free(_attributeRecords); // made again for another view type
     }
 
     if (_stepTablesDirty) {
@@ -301,6 +324,8 @@ void PathLayerData::UploadTables(const GCodeProcessorResult& result)
         if (!_markerStepRecords.empty())
             _markerStepTable.Upload(_markerStepRecords, BufferTexture::EFormat::RGBA32F);
         _stepTablesDirty = false;
+        Free(_pathStepRecords); // made again when the visibility changes
+        Free(_markerStepRecords);
     }
 }
 
@@ -310,6 +335,7 @@ void PathLayerData::Reset()
     _firstSid = 0;
     _lastSid = 0;
     _nodes.clear();
+    _nodeCount = 0;
     _groups.clear();
     _steps.clear();
     _pathStepRecords.clear();
@@ -458,6 +484,22 @@ void PathLayerStack::AssembleSteps(const GCodeProcessorResult& result)
         size_t seamCursor = std::lower_bound(_seamMovesBySid.begin(), _seamMovesBySid.end(),
             std::make_pair(layer->_firstSid, 0u)) - _seamMovesBySid.begin();
 
+        // Trolli Slicer: the sizes are known, so the tables get exactly the memory
+        // they need
+        {
+            const size_t seamCount = std::lower_bound(_seamMovesBySid.begin(), _seamMovesBySid.end(),
+                std::make_pair(layer->_lastSid + 1, 0u)) - _seamMovesBySid.begin() - seamCursor;
+            size_t nodeCount = sidSpan + seamCount;
+            for (uint32_t sid = layer->_firstSid; sid <= layer->_lastSid; ++sid) {
+                const GCodeProcessorResult::MoveVertex& move = result.moves[_sidToMoveIndex[sid]];
+                if (move.is_arc_move_with_interpolation_points())
+                    nodeCount += move.interpolation_points.size();
+            }
+            layer->_groups.reserve(sidSpan + seamCount);
+            layer->_steps.reserve(sidSpan + seamCount);
+            layer->_nodes.reserve(nodeCount);
+        }
+
         // node groups, in sid order; the seam groups of a sid follow its own
         for (uint32_t sid = layer->_firstSid, offset = 0; sid <= layer->_lastSid; ++sid, ++offset) {
             const uint32_t moveIndex = _sidToMoveIndex[sid];
@@ -530,7 +572,6 @@ void PathLayerStack::Reset()
     _sidToMoveIndex.clear();
     _seamMovesBySid.clear();
     _legacyPaths.clear();
-    _travelPathIndices.clear();
     _result = nullptr;
 }
 
@@ -613,10 +654,13 @@ void PathLayerStack::SetViewType(unsigned int viewType)
 void PathLayerStack::BuildLegacyPaths(const GCodeProcessorResult& result)
 {
     _legacyPaths.clear();
-    _travelPathIndices.clear();
     const auto& moves = result.moves;
     if (moves.size() < 2)
         return;
+
+    OpenLegacyPath open;                        // attributes of _legacyPaths.back()
+    bool hasTravel = false;
+    Vec3f lastTravelEnd{ Vec3f::Zero() };       // end of the last travel record
 
     uint32_t seamsCount = 0;
     // legacy counts the seam of the very first move too (its seam counting
@@ -634,7 +678,7 @@ void PathLayerStack::BuildLegacyPaths(const GCodeProcessorResult& result)
 
         const bool opensNewRun = _legacyPaths.empty()
             || prev.type != move.type
-            || !LegacyPathMatches(_legacyPaths.back(), move);
+            || !LegacyPathMatches(open, move);
 
         if (opensNewRun) {
             if (IsOptionMove(move.type) || move.type == EMoveType::Noop)
@@ -646,26 +690,31 @@ void PathLayerStack::BuildLegacyPaths(const GCodeProcessorResult& result)
             record.type = move.type;
             record.role = move.extrusion_role;
             record.extruderId = move.extruder_id;
-            record.cpColorId = move.cp_color_id;
-            record.feedrate = move.feedrate;
-            record.fanSpeed = move.fan_speed;
-            record.heightBin = RoundToBin(move.height);
-            record.widthBin = RoundToBin(move.width);
-            record.volumetricRate = move.volumetric_rate();
-            record.layerTime = move.layer_duration;
-            record.zRef = prev.position.z();
-            record.startPosition = prev.position;
-            record.endPosition = move.position;
-            if (move.type == EMoveType::Travel)
-                _travelPathIndices.push_back(static_cast<uint32_t>(_legacyPaths.size()));
+            if (move.type == EMoveType::Travel) {
+                record.chained = hasTravel && prev.position.isApprox(lastTravelEnd);
+                hasTravel = true;
+            }
             _legacyPaths.push_back(record);
+
+            open.role = move.extrusion_role;
+            open.extruderId = move.extruder_id;
+            open.cpColorId = move.cp_color_id;
+            open.feedrate = move.feedrate;
+            open.fanSpeed = move.fan_speed;
+            open.heightBin = RoundToBin(move.height);
+            open.widthBin = RoundToBin(move.width);
+            open.volumetricRate = move.volumetric_rate();
+            open.layerTime = move.layer_duration;
+            open.zRef = prev.position.z();
         }
-        else {
-            LegacyPathRecord& open = _legacyPaths.back();
-            open.lastSid = sid;
-            open.endPosition = move.position;
-        }
+        else
+            _legacyPaths.back().lastSid = sid;
+
+        // the open record has the type of this move
+        if (move.type == EMoveType::Travel)
+            lastTravelEnd = move.position;
     }
+    _legacyPaths.shrink_to_fit();
 }
 
 // Sequential-slider endpoints of a layer, replicating the legacy first-pass
@@ -700,28 +749,17 @@ std::pair<uint32_t, uint32_t> PathLayerStack::ComputeSliderEndpoints(uint32_t la
             // (chains run through the travel paths only, comparing shared
             // end positions)
             size_t chainIdx = i;
-            while (chainIdx > 0) {
-                // the previous travel record in move order
-                size_t prev = chainIdx - 1;
-                while (prev != 0 && _legacyPaths[prev].type != EMoveType::Travel)
-                    --prev;
-                if (_legacyPaths[prev].type != EMoveType::Travel)
-                    break;
-                if (!_legacyPaths[chainIdx].startPosition.isApprox(_legacyPaths[prev].endPosition))
-                    break;
-                chainIdx = prev;
-            }
+            while (_legacyPaths[chainIdx].chained) // so there is a travel record before it
+                do
+                    --chainIdx;
+                while (_legacyPaths[chainIdx].type != EMoveType::Travel);
             size_t chainEnd = i;
-            while (chainEnd + 1 < _legacyPaths.size()) {
-                size_t next = chainEnd + 1;
-                while (next + 1 < _legacyPaths.size() && _legacyPaths[next].type != EMoveType::Travel)
-                    ++next;
-                if (_legacyPaths[next].type != EMoveType::Travel)
-                    break;
-                if (!_legacyPaths[chainEnd].endPosition.isApprox(_legacyPaths[next].startPosition))
-                    break;
-                chainEnd = next;
-            }
+            for (size_t next = i + 1; next < _legacyPaths.size(); ++next)
+                if (_legacyPaths[next].type == EMoveType::Travel) {
+                    if (!_legacyPaths[next].chained)
+                        break;
+                    chainEnd = next;
+                }
             const uint32_t chainFirstSid = _legacyPaths[chainIdx].firstSid;
             const uint32_t chainLastSid = _legacyPaths[chainEnd].lastSid;
             // legacy uses AND: BOTH chain endpoints must lie inside the

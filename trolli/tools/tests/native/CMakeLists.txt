@@ -31,7 +31,12 @@ target_include_directories(trolli_gradient_tests PRIVATE mini_catch)
 # writes all presets as the program loads them, not part of the tests: cmake --build . --target trolli_preset_dump
 add_executable(trolli_preset_dump EXCLUDE_FROM_ALL preset_dump.cpp ${CMAKE_SOURCE_DIR}/tests/nanosvg_impl.cpp)
 
-foreach (target trolli_gradient_tests trolli_preset_dump)
+# writes the tables of the preview, to compare two versions of PathData.cpp
+set(TROLLI_PATHDATA_DIR "${CMAKE_SOURCE_DIR}/src/slic3r/GUI" CACHE PATH "folder with the PathData.cpp to test")
+add_executable(trolli_preview_tables EXCLUDE_FROM_ALL preview_tables.cpp ${TROLLI_PATHDATA_DIR}/PathData.cpp ${CMAKE_SOURCE_DIR}/tests/nanosvg_impl.cpp)
+target_include_directories(trolli_preview_tables PRIVATE ${TROLLI_PATHDATA_DIR} ${CMAKE_SOURCE_DIR}/src/slic3r/GUI ${CMAKE_SOURCE_DIR}/src)
+
+foreach (target trolli_gradient_tests trolli_preset_dump trolli_preview_tables)
     if (UNIX AND NOT APPLE)
         target_link_options(${target} PRIVATE "-Wl,--no-as-needed")
     endif()
