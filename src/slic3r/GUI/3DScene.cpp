@@ -447,12 +447,13 @@ bool GLVolume::SimplifyMesh(const indexed_triangle_set& its, std::shared_ptr<GUI
         }
     }
 
-    TriangleMesh originMesh(*itsCopy);
+    // Trolli Slicer: only the outer box is needed, a TriangleMesh would calculate volume, neighbours and parts as well
+    const BoundingBoxf3 originBox = Slic3r::bounding_box(its);
 
     // Run simplification in background thread (async, detached)
     // Ref: https://people.eecs.berkeley.edu/~jrs/meshpapers/GarlandHeckbert2.pdf
     std::thread worker = std::thread(
-        [model, readyFlag, maxError, originMesh](std::unique_ptr<indexed_triangle_set> itsPtr) {
+        [model, readyFlag, maxError, originBox](std::unique_ptr<indexed_triangle_set> itsPtr) {
             int      initFaceCount  = itsPtr->indices.size();
             uint32_t triangleCount  = 0;
             float    maxErrCopy     = maxError;
@@ -468,8 +469,8 @@ bool GLVolume::SimplifyMesh(const indexed_triangle_set& its, std::shared_ptr<GUI
             }
 
             TriangleMesh simplifiedMesh(*itsPtr);
-            Vec3f        originMin  = originMesh.stats().min - Vec3f(AABB_RANGE_EPSILON, AABB_RANGE_EPSILON, AABB_RANGE_EPSILON);
-            Vec3f        originMax  = originMesh.stats().max + Vec3f(AABB_RANGE_EPSILON, AABB_RANGE_EPSILON, AABB_RANGE_EPSILON);
+            Vec3f        originMin  = originBox.min.cast<float>() - Vec3f(AABB_RANGE_EPSILON, AABB_RANGE_EPSILON, AABB_RANGE_EPSILON);
+            Vec3f        originMax  = originBox.max.cast<float>() + Vec3f(AABB_RANGE_EPSILON, AABB_RANGE_EPSILON, AABB_RANGE_EPSILON);
 
             // Ensure simplified mesh stays within original bounding box
             if (originMin.x() < simplifiedMesh.stats().min.x() &&
