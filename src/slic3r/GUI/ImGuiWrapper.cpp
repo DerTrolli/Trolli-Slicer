@@ -2799,6 +2799,15 @@ void ImGuiWrapper::init_font(bool compress)
 
     // Restore state
     glsafe(::glBindTexture(GL_TEXTURE_2D, last_texture));
+
+    // Trolli Slicer: the graphics card has the picture now. Neither the picture nor the font files are read again,
+    // the next init_font() starts with Clear() and loads them anew.
+    io.Fonts->ClearTexData();
+    for (ImFontConfig& font_config : io.Fonts->ConfigData)
+        if (font_config.FontData != nullptr && font_config.FontDataOwnedByAtlas) {
+            IM_FREE(font_config.FontData);
+            font_config.FontData = nullptr;
+        }
 }
 
 void ImGuiWrapper::load_fonts_texture()
