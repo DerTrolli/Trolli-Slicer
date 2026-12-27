@@ -1,0 +1,3063 @@
+{
+"layer_height": {
+"t": "coFloat",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "Quality",
+"lab": "Layer height"
+},
+"initial_layer_print_height": {
+"t": "coFloat",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "Quality",
+"lab": "Initial layer height"
+},
+"wall_loops": {
+"t": "coInt",
+"enum": [],
+"mn": "0",
+"mx": "1000",
+"cat": "Strength",
+"lab": "Wall loops"
+},
+"alternate_extra_wall": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "Strength",
+"lab": "Alternate extra wall"
+},
+"slice_closing_radius": {
+"t": "coFloat",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "Quality",
+"lab": "Slice gap closing radius"
+},
+"spiral_mode": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "",
+"lab": "Spiral vase"
+},
+"spiral_mode_smooth": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "",
+"lab": "Smooth Spiral"
+},
+"spiral_mode_max_xy_smoothing": {
+"t": "coFloatOrPercent",
+"enum": [],
+"mn": "0",
+"mx": "1000",
+"cat": "",
+"lab": "Max XY Smoothing"
+},
+"spiral_starting_flow_ratio": {
+"t": "coFloat",
+"enum": [],
+"mn": "0",
+"mx": "1",
+"cat": "",
+"lab": "Spiral starting flow ratio"
+},
+"spiral_finishing_flow_ratio": {
+"t": "coFloat",
+"enum": [],
+"mn": "0",
+"mx": "1",
+"cat": "",
+"lab": "Spiral finishing flow ratio"
+},
+"slicing_mode": {
+"t": "coEnum",
+"enum": [
+"regular",
+"even_odd",
+"close_holes"
+],
+"mn": null,
+"mx": null,
+"cat": "Other",
+"lab": "Slicing Mode"
+},
+"top_shell_layers": {
+"t": "coInt",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "Strength",
+"lab": "Top shell layers"
+},
+"top_shell_thickness": {
+"t": "coFloat",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "Strength",
+"lab": "Top shell thickness"
+},
+"top_surface_density": {
+"t": "coPercent",
+"enum": [],
+"mn": "0",
+"mx": "100",
+"cat": "Strength",
+"lab": "Top surface density"
+},
+"bottom_surface_density": {
+"t": "coPercent",
+"enum": [],
+"mn": "10",
+"mx": "100",
+"cat": "Strength",
+"lab": "Bottom surface density"
+},
+"bottom_shell_layers": {
+"t": "coInt",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "Strength",
+"lab": "Bottom shell layers"
+},
+"bottom_shell_thickness": {
+"t": "coFloat",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "Strength",
+"lab": "Bottom shell thickness"
+},
+"top_color_penetration_layers": {
+"t": "coInt",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "Strength",
+"lab": "Top paint penetration layers"
+},
+"bottom_color_penetration_layers": {
+"t": "coInt",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "Strength",
+"lab": "Bottom paint penetration layers"
+},
+"extra_perimeters_on_overhangs": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "Quality",
+"lab": "Extra perimeters on overhangs"
+},
+"ensure_vertical_shell_thickness": {
+"t": "coEnum",
+"enum": [
+"none",
+"ensure_critical_only",
+"ensure_moderate",
+"ensure_all"
+],
+"mn": null,
+"mx": null,
+"cat": "Strength",
+"lab": "Ensure vertical shell thickness"
+},
+"reduce_crossing_wall": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "Quality",
+"lab": "Avoid crossing walls"
+},
+"detect_thin_wall": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "Strength",
+"lab": "Detect thin wall"
+},
+"detect_overhang_wall": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "Quality",
+"lab": "Detect overhang wall"
+},
+"overhang_reverse": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "Quality",
+"lab": "Reverse on even"
+},
+"overhang_reverse_threshold": {
+"t": "coFloatOrPercent",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "Quality",
+"lab": "Reverse threshold"
+},
+"overhang_reverse_internal_only": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "Quality",
+"lab": "Reverse only internal perimeters"
+},
+"wall_direction": {
+"t": "coEnum",
+"enum": [
+"auto",
+"ccw",
+"cw"
+],
+"mn": null,
+"mx": null,
+"cat": "Quality",
+"lab": "Wall loop direction"
+},
+"seam_position": {
+"t": "coEnum",
+"enum": [
+"nearest",
+"aligned",
+"aligned_back",
+"back",
+"random"
+],
+"mn": null,
+"mx": null,
+"cat": "Quality",
+"lab": "Seam position"
+},
+"staggered_inner_seams": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "",
+"lab": "Staggered inner seams"
+},
+"wall_sequence": {
+"t": "coEnum",
+"enum": [
+"inner wall/outer wall",
+"outer wall/inner wall",
+"inner-outer-inner wall"
+],
+"mn": null,
+"mx": null,
+"cat": "Quality",
+"lab": "Walls printing order"
+},
+"is_infill_first": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "Quality",
+"lab": "Print infill first"
+},
+"sparse_infill_density": {
+"t": "coPercent",
+"enum": [],
+"mn": "0",
+"mx": "100",
+"cat": "Strength",
+"lab": "Sparse infill density"
+},
+"fill_multiline": {
+"t": "coInt",
+"enum": [],
+"mn": "1",
+"mx": "5",
+"cat": "",
+"lab": "Fill Multiline"
+},
+"sparse_infill_pattern": {
+"t": "coEnum",
+"enum": [
+"rectilinear",
+"alignedrectilinear",
+"zigzag",
+"crosszag",
+"lockedzag",
+"line",
+"grid",
+"triangles",
+"tri-hexagon",
+"cubic",
+"adaptivecubic",
+"quartercubic",
+"supportcubic",
+"lightning",
+"honeycomb",
+"3dhoneycomb",
+"lateral-honeycomb",
+"lateral-lattice",
+"crosshatch",
+"tpmsd",
+"tpmsfk",
+"gyroid",
+"concentric",
+"hilbertcurve",
+"archimedeanchords",
+"octagramspiral"
+],
+"mn": null,
+"mx": null,
+"cat": "Strength",
+"lab": "Sparse infill pattern"
+},
+"lateral_lattice_angle_1": {
+"t": "coFloat",
+"enum": [],
+"mn": "-75",
+"mx": "75",
+"cat": "Strength",
+"lab": "Lateral lattice angle 1"
+},
+"lateral_lattice_angle_2": {
+"t": "coFloat",
+"enum": [],
+"mn": "-75",
+"mx": "75",
+"cat": "Strength",
+"lab": "Lateral lattice angle 2"
+},
+"infill_overhang_angle": {
+"t": "coFloat",
+"enum": [],
+"mn": "15",
+"mx": "75",
+"cat": "Strength",
+"lab": "Infill overhang angle"
+},
+"top_surface_pattern": {
+"t": "coEnum",
+"enum": [
+"monotonic",
+"monotonicline",
+"rectilinear",
+"alignedrectilinear",
+"concentric",
+"hilbertcurve",
+"archimedeanchords",
+"octagramspiral"
+],
+"mn": null,
+"mx": null,
+"cat": "Strength",
+"lab": "Top surface pattern"
+},
+"bottom_surface_pattern": {
+"t": "coEnum",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "Strength",
+"lab": "Bottom surface pattern"
+},
+"infill_direction": {
+"t": "coFloat",
+"enum": [],
+"mn": "0",
+"mx": "360",
+"cat": "Strength",
+"lab": "Sparse infill direction"
+},
+"solid_infill_direction": {
+"t": "coFloat",
+"enum": [],
+"mn": "0",
+"mx": "360",
+"cat": "Strength",
+"lab": "Solid infill direction"
+},
+"counterbore_hole_bridging": {
+"t": "coEnum",
+"enum": [
+"none",
+"partiallybridge",
+"sacrificiallayer"
+],
+"mn": null,
+"mx": null,
+"cat": "Quality",
+"lab": "Bridge counterbore holes"
+},
+"infill_shift_step": {
+"t": "coFloat",
+"enum": [],
+"mn": "0",
+"mx": "10",
+"cat": "Strength",
+"lab": "Infill shift step"
+},
+"sparse_infill_rotate_template": {
+"t": "coString",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "Strength",
+"lab": "Sparse infill rotation template"
+},
+"solid_infill_rotate_template": {
+"t": "coString",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "Strength",
+"lab": "Solid infill rotation template"
+},
+"symmetric_infill_y_axis": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "Strength",
+"lab": "Symmetric infill Y axis"
+},
+"skeleton_infill_density": {
+"t": "coPercent",
+"enum": [],
+"mn": "0",
+"mx": "100",
+"cat": "Strength",
+"lab": "Skeleton infill density"
+},
+"infill_lock_depth": {
+"t": "coFloat",
+"enum": [],
+"mn": "0",
+"mx": "100",
+"cat": "Strength",
+"lab": "Infill lock depth"
+},
+"skin_infill_depth": {
+"t": "coFloat",
+"enum": [],
+"mn": "0",
+"mx": "100",
+"cat": "Strength",
+"lab": "Skin infill depth"
+},
+"skin_infill_density": {
+"t": "coPercent",
+"enum": [],
+"mn": "0",
+"mx": "100",
+"cat": "Strength",
+"lab": "Skin infill density"
+},
+"align_infill_direction_to_model": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "Strength",
+"lab": "Align infill direction to model"
+},
+"extra_solid_infills": {
+"t": "coString",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "Strength",
+"lab": "Insert solid layers"
+},
+"minimum_sparse_infill_area": {
+"t": "coFloat",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "Strength",
+"lab": "Minimum sparse infill threshold"
+},
+"reduce_infill_retraction": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "",
+"lab": "Reduce infill retraction"
+},
+"internal_solid_infill_pattern": {
+"t": "coEnum",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "",
+"lab": "Internal solid infill pattern"
+},
+"gap_fill_target": {
+"t": "coEnum",
+"enum": [
+"everywhere",
+"topbottom",
+"nowhere"
+],
+"mn": null,
+"mx": null,
+"cat": "Strength",
+"lab": "Apply gap fill"
+},
+"ironing_type": {
+"t": "coEnum",
+"enum": [
+"no ironing",
+"top",
+"topmost",
+"solid"
+],
+"mn": null,
+"mx": null,
+"cat": "Quality",
+"lab": "Ironing Type"
+},
+"ironing_pattern": {
+"t": "coEnum",
+"enum": [
+"rectilinear",
+"concentric"
+],
+"mn": null,
+"mx": null,
+"cat": "",
+"lab": "Ironing Pattern"
+},
+"ironing_flow": {
+"t": "coPercent",
+"enum": [],
+"mn": "0",
+"mx": "100",
+"cat": "Quality",
+"lab": "Ironing flow"
+},
+"ironing_speed": {
+"t": "coFloats",
+"enum": [],
+"mn": "1",
+"mx": null,
+"cat": "Quality",
+"lab": "Ironing speed"
+},
+"ironing_spacing": {
+"t": "coFloat",
+"enum": [],
+"mn": "0",
+"mx": "1",
+"cat": "Quality",
+"lab": "Ironing line spacing"
+},
+"ironing_angle": {
+"t": "coFloat",
+"enum": [],
+"mn": "-1",
+"mx": "359",
+"cat": "Quality",
+"lab": "Ironing angle"
+},
+"ironing_inset": {
+"t": "coFloat",
+"enum": [],
+"mn": "0",
+"mx": "100",
+"cat": "Quality",
+"lab": "Ironing inset"
+},
+"support_ironing": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "Support",
+"lab": "Ironing Support Interface"
+},
+"support_ironing_pattern": {
+"t": "coEnum",
+"enum": [
+"rectilinear",
+"concentric"
+],
+"mn": null,
+"mx": null,
+"cat": "",
+"lab": "Support Ironing Pattern"
+},
+"support_ironing_flow": {
+"t": "coPercent",
+"enum": [],
+"mn": "0",
+"mx": "100",
+"cat": "Support",
+"lab": "Support Ironing flow"
+},
+"support_ironing_spacing": {
+"t": "coFloat",
+"enum": [],
+"mn": "0",
+"mx": "1",
+"cat": "Support",
+"lab": "Support Ironing line spacing"
+},
+"max_travel_detour_distance": {
+"t": "coFloatOrPercent",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "Quality",
+"lab": "Avoid crossing walls - Max detour length"
+},
+"fuzzy_skin": {
+"t": "coEnum",
+"enum": [
+"none",
+"external",
+"all",
+"allwalls"
+],
+"mn": null,
+"mx": null,
+"cat": "Others",
+"lab": "Fuzzy Skin"
+},
+"fuzzy_skin_thickness": {
+"t": "coFloat",
+"enum": [],
+"mn": "0",
+"mx": "1",
+"cat": "Others",
+"lab": "Fuzzy skin thickness"
+},
+"fuzzy_skin_point_distance": {
+"t": "coFloat",
+"enum": [],
+"mn": "0",
+"mx": "5",
+"cat": "Others",
+"lab": "Fuzzy skin point distance"
+},
+"fuzzy_skin_first_layer": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "Others",
+"lab": "Apply fuzzy skin to first layer"
+},
+"fuzzy_skin_noise_type": {
+"t": "coEnum",
+"enum": [
+"classic",
+"perlin",
+"billow",
+"ridgedmulti",
+"voronoi"
+],
+"mn": null,
+"mx": null,
+"cat": "Others",
+"lab": "Fuzzy skin noise type"
+},
+"fuzzy_skin_mode": {
+"t": "coEnum",
+"enum": [
+"displacement",
+"extrusion",
+"combined"
+],
+"mn": null,
+"mx": null,
+"cat": "Others",
+"lab": "Fuzzy skin generator mode"
+},
+"fuzzy_skin_scale": {
+"t": "coFloat",
+"enum": [],
+"mn": "0.1",
+"mx": "500",
+"cat": "Others",
+"lab": "Fuzzy skin feature size"
+},
+"fuzzy_skin_octaves": {
+"t": "coInt",
+"enum": [],
+"mn": "1",
+"mx": "10",
+"cat": "Others",
+"lab": "Fuzzy Skin Noise Octaves"
+},
+"fuzzy_skin_persistence": {
+"t": "coFloat",
+"enum": [],
+"mn": "0.01",
+"mx": "1",
+"cat": "Others",
+"lab": "Fuzzy skin noise persistence"
+},
+"max_volumetric_extrusion_rate_slope": {
+"t": "coFloats",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "",
+"lab": "Extrusion rate smoothing"
+},
+"max_volumetric_extrusion_rate_slope_segment_length": {
+"t": "coFloats",
+"enum": [],
+"mn": "0.5",
+"mx": "5",
+"cat": "",
+"lab": "Smoothing segment length"
+},
+"extrusion_rate_smoothing_external_perimeter_only": {
+"t": "coBools",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "",
+"lab": "Apply only on external features"
+},
+"inner_wall_speed": {
+"t": "coFloats",
+"enum": [],
+"mn": "1",
+"mx": null,
+"cat": "Speed",
+"lab": "Inner wall"
+},
+"outer_wall_speed": {
+"t": "coFloats",
+"enum": [],
+"mn": "1",
+"mx": null,
+"cat": "Speed",
+"lab": "Outer wall"
+},
+"sparse_infill_speed": {
+"t": "coFloats",
+"enum": [],
+"mn": "1",
+"mx": null,
+"cat": "Speed",
+"lab": "Sparse infill"
+},
+"internal_solid_infill_speed": {
+"t": "coFloats",
+"enum": [],
+"mn": "1",
+"mx": null,
+"cat": "Speed",
+"lab": "Internal solid infill"
+},
+"top_surface_speed": {
+"t": "coFloats",
+"enum": [],
+"mn": "1",
+"mx": null,
+"cat": "Speed",
+"lab": "Top surface"
+},
+"support_speed": {
+"t": "coFloats",
+"enum": [],
+"mn": "1",
+"mx": null,
+"cat": "Speed",
+"lab": "Support"
+},
+"support_object_xy_distance": {
+"t": "coFloat",
+"enum": [],
+"mn": "0",
+"mx": "10",
+"cat": "Support",
+"lab": "Support/object xy distance"
+},
+"support_object_first_layer_gap": {
+"t": "coFloat",
+"enum": [],
+"mn": "0",
+"mx": "10",
+"cat": "Support",
+"lab": "Support/object first layer gap"
+},
+"support_interface_speed": {
+"t": "coFloats",
+"enum": [],
+"mn": "1",
+"mx": null,
+"cat": "Speed",
+"lab": "Support interface"
+},
+"bridge_speed": {
+"t": "coFloats",
+"enum": [],
+"mn": "1",
+"mx": null,
+"cat": "Speed",
+"lab": "External"
+},
+"internal_bridge_speed": {
+"t": "coFloatsOrPercents",
+"enum": [],
+"mn": "1",
+"mx": null,
+"cat": "Speed",
+"lab": "Internal"
+},
+"gap_infill_speed": {
+"t": "coFloats",
+"enum": [],
+"mn": "1",
+"mx": null,
+"cat": "Speed",
+"lab": "Gap infill"
+},
+"travel_speed": {
+"t": "coFloats",
+"enum": [],
+"mn": "1",
+"mx": null,
+"cat": "",
+"lab": "Travel"
+},
+"travel_speed_z": {
+"t": "coFloat",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "",
+"lab": "Z travel"
+},
+"initial_layer_speed": {
+"t": "coFloats",
+"enum": [],
+"mn": "1",
+"mx": null,
+"cat": "",
+"lab": "Initial layer"
+},
+"outer_wall_acceleration": {
+"t": "coFloats",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "",
+"lab": "Outer wall"
+},
+"initial_layer_acceleration": {
+"t": "coFloats",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "",
+"lab": "Initial layer"
+},
+"top_surface_acceleration": {
+"t": "coFloats",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "",
+"lab": "Top surface"
+},
+"default_acceleration": {
+"t": "coFloats",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "",
+"lab": "Normal printing"
+},
+"skirt_type": {
+"t": "coEnum",
+"enum": [
+"combined",
+"perobject"
+],
+"mn": null,
+"mx": null,
+"cat": "",
+"lab": "Skirt type"
+},
+"skirt_loops": {
+"t": "coInt",
+"enum": [],
+"mn": "0",
+"mx": "10",
+"cat": "",
+"lab": "Skirt loops"
+},
+"skirt_speed": {
+"t": "coFloat",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "",
+"lab": "Skirt speed"
+},
+"min_skirt_length": {
+"t": "coFloat",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "",
+"lab": "Skirt minimum extrusion length"
+},
+"skirt_distance": {
+"t": "coFloat",
+"enum": [],
+"mn": "0",
+"mx": "60",
+"cat": "",
+"lab": "Skirt distance"
+},
+"skirt_start_angle": {
+"t": "coFloat",
+"enum": [],
+"mn": "-180",
+"mx": "180",
+"cat": "",
+"lab": "Skirt start point"
+},
+"skirt_height": {
+"t": "coInt",
+"enum": [],
+"mn": null,
+"mx": "10000",
+"cat": "",
+"lab": "Skirt height"
+},
+"single_loop_draft_shield": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "",
+"lab": "Single loop after first layer"
+},
+"draft_shield": {
+"t": "coEnum",
+"enum": [
+"disabled",
+"enabled"
+],
+"mn": null,
+"mx": null,
+"cat": "",
+"lab": "Draft shield"
+},
+"brim_width": {
+"t": "coFloat",
+"enum": [],
+"mn": "0",
+"mx": "100",
+"cat": "Support",
+"lab": "Brim width"
+},
+"brim_object_gap": {
+"t": "coFloat",
+"enum": [],
+"mn": "0",
+"mx": "2",
+"cat": "Support",
+"lab": "Brim-object gap"
+},
+"brim_type": {
+"t": "coEnum",
+"enum": [
+"auto_brim",
+"brim_ears",
+"painted",
+"outer_only",
+"inner_only",
+"outer_and_inner",
+"no_brim"
+],
+"mn": null,
+"mx": null,
+"cat": "Support",
+"lab": "Brim type"
+},
+"brim_ears_max_angle": {
+"t": "coFloat",
+"enum": [],
+"mn": "0",
+"mx": "180",
+"cat": "Support",
+"lab": "Brim ear max angle"
+},
+"brim_ears_detection_length": {
+"t": "coFloat",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "Support",
+"lab": "Brim ear detection radius"
+},
+"enable_support": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "Support",
+"lab": "Enable support"
+},
+"support_type": {
+"t": "coEnum",
+"enum": [
+"normal(auto)",
+"tree(auto)",
+"normal(manual)",
+"tree(manual)"
+],
+"mn": null,
+"mx": null,
+"cat": "Support",
+"lab": "Type"
+},
+"support_threshold_angle": {
+"t": "coInt",
+"enum": [],
+"mn": "1",
+"mx": "90",
+"cat": "Support",
+"lab": "Threshold angle"
+},
+"support_threshold_overlap": {
+"t": "coFloatOrPercent",
+"enum": [],
+"mn": "0",
+"mx": "100",
+"cat": "Support",
+"lab": "Threshold overlap"
+},
+"enforce_support_layers": {
+"t": "coInt",
+"enum": [],
+"mn": "0",
+"mx": "5000",
+"cat": "Support",
+"lab": "Enforce support for the first"
+},
+"raft_layers": {
+"t": "coInt",
+"enum": [],
+"mn": "0",
+"mx": "100",
+"cat": "Support",
+"lab": "Raft layers"
+},
+"raft_first_layer_density": {
+"t": "coPercent",
+"enum": [],
+"mn": "10",
+"mx": "100",
+"cat": "Support",
+"lab": "Initial layer density"
+},
+"raft_first_layer_expansion": {
+"t": "coFloat",
+"enum": [],
+"mn": "-1",
+"mx": null,
+"cat": "Support",
+"lab": "Initial layer expansion"
+},
+"raft_contact_distance": {
+"t": "coFloat",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "Support",
+"lab": "Raft contact Z distance"
+},
+"raft_expansion": {
+"t": "coFloat",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "Support",
+"lab": "Raft expansion"
+},
+"support_base_pattern": {
+"t": "coEnum",
+"enum": [
+"default",
+"rectilinear",
+"rectilinear-grid",
+"honeycomb",
+"lightning",
+"hollow"
+],
+"mn": null,
+"mx": null,
+"cat": "Support",
+"lab": "Base pattern"
+},
+"support_base_pattern_spacing": {
+"t": "coFloat",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "Support",
+"lab": "Base pattern spacing"
+},
+"support_expansion": {
+"t": "coFloat",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "Support",
+"lab": "Normal Support expansion"
+},
+"support_style": {
+"t": "coEnum",
+"enum": [
+"default",
+"grid",
+"snug",
+"organic",
+"tree_slim",
+"tree_strong",
+"tree_hybrid"
+],
+"mn": null,
+"mx": null,
+"cat": "Support",
+"lab": "Style"
+},
+"independent_support_layer_height": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "Support",
+"lab": "Independent support layer height"
+},
+"support_angle": {
+"t": "coFloat",
+"enum": [],
+"mn": "0",
+"mx": "359",
+"cat": "Support",
+"lab": "Pattern angle"
+},
+"support_interface_top_layers": {
+"t": "coInt",
+"enum": [
+"0",
+"1",
+"2",
+"3"
+],
+"mn": "0",
+"mx": null,
+"cat": "Support",
+"lab": "Top interface layers"
+},
+"support_interface_bottom_layers": {
+"t": "coInt",
+"enum": [
+"-1"
+],
+"mn": "-1",
+"mx": null,
+"cat": "Support",
+"lab": "Bottom interface layers"
+},
+"support_interface_pattern": {
+"t": "coEnum",
+"enum": [
+"auto",
+"rectilinear",
+"concentric",
+"rectilinear_interlaced",
+"grid"
+],
+"mn": null,
+"mx": null,
+"cat": "Support",
+"lab": "Interface pattern"
+},
+"support_interface_spacing": {
+"t": "coFloat",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "Support",
+"lab": "Top interface spacing"
+},
+"support_interface_loop_pattern": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "Support",
+"lab": "Interface use loop pattern"
+},
+"support_interface_min_area": {
+"t": "coFloat",
+"enum": [
+"0",
+"0.25",
+"0.64",
+"1"
+],
+"mn": "0",
+"mx": null,
+"cat": "Support",
+"lab": "Minimum Support Contact Area"
+},
+"support_top_z_distance": {
+"t": "coFloat",
+"enum": [
+"0",
+"0.1",
+"0.2"
+],
+"mn": "0",
+"mx": null,
+"cat": "Support",
+"lab": "Top Z distance"
+},
+"support_on_build_plate_only": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "Support",
+"lab": "On build plate only"
+},
+"support_critical_regions_only": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "Support",
+"lab": "Support critical regions only"
+},
+"bridge_no_support": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "Support",
+"lab": "Don't support bridges"
+},
+"thick_bridges": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "Quality",
+"lab": "Thick external bridges"
+},
+"thick_internal_bridges": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "Quality",
+"lab": "Thick internal bridges"
+},
+"dont_filter_internal_bridges": {
+"t": "coEnum",
+"enum": [
+"disabled",
+"limited",
+"nofilter"
+],
+"mn": null,
+"mx": null,
+"cat": "Quality",
+"lab": "Filter out small internal bridges"
+},
+"enable_extra_bridge_layer": {
+"t": "coEnum",
+"enum": [
+"disabled",
+"external_bridge_only",
+"internal_bridge_only",
+"apply_to_all"
+],
+"mn": null,
+"mx": null,
+"cat": "Quality",
+"lab": "Extra bridge layers (beta)"
+},
+"max_bridge_length": {
+"t": "coFloat",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "Support",
+"lab": "Max bridge length"
+},
+"print_sequence": {
+"t": "coEnum",
+"enum": [
+"by layer",
+"by object"
+],
+"mn": null,
+"mx": null,
+"cat": "",
+"lab": "Print sequence"
+},
+"print_order": {
+"t": "coEnum",
+"enum": [
+"default",
+"as_obj_list"
+],
+"mn": null,
+"mx": null,
+"cat": "",
+"lab": "Intra-layer order"
+},
+"support_remove_small_overhang": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "Support",
+"lab": "Remove small overhangs"
+},
+"filename_format": {
+"t": "coString",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "",
+"lab": "Filename format"
+},
+"wall_filament": {
+"t": "coInt",
+"enum": [],
+"mn": "1",
+"mx": null,
+"cat": "Extruders",
+"lab": "Walls"
+},
+"support_bottom_z_distance": {
+"t": "coFloat",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "Support",
+"lab": "Bottom Z distance"
+},
+"color_face_layers": {
+"t": "coInt",
+"enum": [],
+"mn": "0",
+"mx": "20",
+"cat": "Strength",
+"lab": "Solid layers in the color of the face (experimental)"
+},
+"gradient_face_layers": {
+"t": "coInt",
+"enum": [],
+"mn": "0",
+"mx": "6",
+"cat": "Strength",
+"lab": "Plan top and bottom layers of gradients together (experimental)"
+},
+"gradient_face_blend": {
+"t": "coFloat",
+"enum": [],
+"mn": "0",
+"mx": "20",
+"cat": "Strength",
+"lab": "Length of the color transitions"
+},
+"gradient_face_travel": {
+"t": "coFloat",
+"enum": [],
+"mn": "0",
+"mx": "10",
+"cat": "Strength",
+"lab": "No retraction on gradient faces up to"
+},
+"retract_after_outer_wall": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "Quality",
+"lab": "Retract after outer wall"
+},
+"top_surface_expansion": {
+"t": "coFloat",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "Strength",
+"lab": "Top surface expansion"
+},
+"top_surface_expansion_margin": {
+"t": "coFloat",
+"enum": [],
+"mn": "0",
+"mx": "10",
+"cat": "Strength",
+"lab": "Top expansion wall margin"
+},
+"top_surface_expansion_direction": {
+"t": "coEnum",
+"enum": [
+"inward_and_outward",
+"inward",
+"outward"
+],
+"mn": null,
+"mx": null,
+"cat": "Strength",
+"lab": "Top expansion direction"
+},
+"zaa_enabled": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "Quality",
+"lab": "Smoother slopes (experimental)"
+},
+"zaa_min_z": {
+"t": "coFloat",
+"enum": [],
+"mn": "0",
+"mx": "1",
+"cat": "Quality",
+"lab": "Thinnest line"
+},
+"zaa_minimize_perimeter_height": {
+"t": "coFloat",
+"enum": [],
+"mn": "0",
+"mx": "90",
+"cat": "Quality",
+"lab": "Lower the walls on slopes over"
+},
+"brick_layers": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "Strength",
+"lab": "Brick layers (experimental)"
+},
+"brick_layers_flow_ratio": {
+"t": "coFloat",
+"enum": [],
+"mn": "0",
+"mx": "2",
+"cat": "Strength",
+"lab": "Flow of the raised walls"
+},
+"small_support_perimeter_speed": {
+"t": "coFloatsOrPercents",
+"enum": [],
+"mn": "1",
+"mx": null,
+"cat": "Speed",
+"lab": "Small support lines"
+},
+"small_support_perimeter_threshold": {
+"t": "coFloats",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "Speed",
+"lab": "Small support lines threshold"
+},
+"seam_embedded_headroom": {
+"t": "coFloat",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "Quality",
+"lab": "Hidden wall after the seam"
+},
+"gradient_fewer_tool_changes": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "Material",
+"lab": "Fewer tool changes in gradients (experimental)"
+},
+"wipe_tower_retract_on_crossing": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "Extruders",
+"lab": "Pull back when crossing the tower"
+},
+"sparse_infill_filament": {
+"t": "coInt",
+"enum": [],
+"mn": "1",
+"mx": null,
+"cat": "Extruders",
+"lab": "Infill"
+},
+"solid_infill_filament": {
+"t": "coInt",
+"enum": [],
+"mn": "1",
+"mx": null,
+"cat": "Extruders",
+"lab": "Solid infill"
+},
+"color_core": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "Extruders",
+"lab": "Solid body inside (experimental)"
+},
+"color_core_filament": {
+"t": "coInt",
+"enum": [],
+"mn": "1",
+"mx": null,
+"cat": "Extruders",
+"lab": "Filament of the body"
+},
+"color_core_layers": {
+"t": "coInt",
+"enum": [],
+"mn": "0",
+"mx": "50",
+"cat": "Extruders",
+"lab": "Colored layers over the body"
+},
+"color_core_walls": {
+"t": "coInt",
+"enum": [],
+"mn": "1",
+"mx": "5",
+"cat": "Extruders",
+"lab": "Walls of the body"
+},
+"color_core_shell_layers": {
+"t": "coInt",
+"enum": [],
+"mn": "1",
+"mx": "10",
+"cat": "Extruders",
+"lab": "Top and bottom layers of the body"
+},
+"color_core_infill": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "Extruders",
+"lab": "Fill the body with its own filament"
+},
+"support_filament": {
+"t": "coInt",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "Support",
+"lab": "Support/raft base"
+},
+"support_interface_filament": {
+"t": "coInt",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "Support",
+"lab": "Support/raft interface"
+},
+"support_interface_not_for_body": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "Support",
+"lab": "Avoid interface filament for base"
+},
+"ooze_prevention": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "",
+"lab": "Enable"
+},
+"standby_temperature_delta": {
+"t": "coInt",
+"enum": [],
+"mn": "-",
+"mx": null,
+"cat": "",
+"lab": "Temperature variation"
+},
+"preheat_time": {
+"t": "coFloat",
+"enum": [],
+"mn": "0",
+"mx": "120",
+"cat": "",
+"lab": "Preheat time"
+},
+"delta_temperature": {
+"t": "coInt",
+"enum": [],
+"mn": "-50",
+"mx": "50",
+"cat": "",
+"lab": "Preheat delta temperature"
+},
+"preheat_steps": {
+"t": "coInt",
+"enum": [],
+"mn": "1",
+"mx": "10",
+"cat": "",
+"lab": "Preheat steps"
+},
+"interface_shells": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "Quality",
+"lab": "Interface shells"
+},
+"line_width": {
+"t": "coFloatOrPercent",
+"enum": [],
+"mn": "0",
+"mx": "1000",
+"cat": "Quality",
+"lab": "Default"
+},
+"initial_layer_line_width": {
+"t": "coFloatOrPercent",
+"enum": [],
+"mn": "0",
+"mx": "1000",
+"cat": "Quality",
+"lab": "Initial layer"
+},
+"inner_wall_line_width": {
+"t": "coFloatOrPercent",
+"enum": [],
+"mn": "0",
+"mx": "1000",
+"cat": "Quality",
+"lab": "Inner wall"
+},
+"outer_wall_line_width": {
+"t": "coFloatOrPercent",
+"enum": [],
+"mn": "0",
+"mx": "1000",
+"cat": "Quality",
+"lab": "Outer wall"
+},
+"sparse_infill_line_width": {
+"t": "coFloatOrPercent",
+"enum": [],
+"mn": "0",
+"mx": "1000",
+"cat": "Quality",
+"lab": "Sparse infill"
+},
+"internal_solid_infill_line_width": {
+"t": "coFloatOrPercent",
+"enum": [],
+"mn": "0",
+"mx": "1000",
+"cat": "Quality",
+"lab": "Internal solid infill"
+},
+"skin_infill_line_width": {
+"t": "coFloatOrPercent",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "Strength",
+"lab": "Skin line width"
+},
+"skeleton_infill_line_width": {
+"t": "coFloatOrPercent",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "Strength",
+"lab": "Skeleton line width"
+},
+"top_surface_line_width": {
+"t": "coFloatOrPercent",
+"enum": [],
+"mn": "0",
+"mx": "1000",
+"cat": "Quality",
+"lab": "Top surface"
+},
+"support_line_width": {
+"t": "coFloatOrPercent",
+"enum": [],
+"mn": "0",
+"mx": "1000",
+"cat": "Quality",
+"lab": "Support"
+},
+"infill_wall_overlap": {
+"t": "coPercent",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "Strength",
+"lab": "Infill/Wall overlap"
+},
+"top_bottom_infill_wall_overlap": {
+"t": "coPercent",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "Strength",
+"lab": "Top/Bottom solid infill/wall overlap"
+},
+"external_infill_margin": {
+"t": "coFloatOrPercent",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "Strength",
+"lab": "Anchor solid infill by X mm"
+},
+"bridge_flow": {
+"t": "coFloat",
+"enum": [],
+"mn": "0",
+"mx": "2.0",
+"cat": "Quality",
+"lab": "Bridge flow ratio"
+},
+"internal_bridge_flow": {
+"t": "coFloat",
+"enum": [],
+"mn": "0",
+"mx": "2.0",
+"cat": "Quality",
+"lab": "Internal bridge flow ratio"
+},
+"elefant_foot_compensation": {
+"t": "coFloat",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "Quality",
+"lab": "Elephant foot compensation"
+},
+"elefant_foot_compensation_layers": {
+"t": "coInt",
+"enum": [],
+"mn": "1",
+"mx": null,
+"cat": "Quality",
+"lab": "Elephant foot compensation layers"
+},
+"xy_contour_compensation": {
+"t": "coFloat",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "Quality",
+"lab": "X-Y contour compensation"
+},
+"xy_hole_compensation": {
+"t": "coFloat",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "Quality",
+"lab": "X-Y hole compensation"
+},
+"resolution": {
+"t": "coFloat",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "",
+"lab": "Resolution"
+},
+"enable_prime_tower": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "",
+"lab": "Enable"
+},
+"prime_tower_width": {
+"t": "coFloat",
+"enum": [],
+"mn": "2.0",
+"mx": null,
+"cat": "",
+"lab": "Width"
+},
+"prime_tower_brim_width": {
+"t": "coFloat",
+"enum": [],
+"mn": "0.",
+"mx": null,
+"cat": "",
+"lab": "Brim width"
+},
+"prime_volume": {
+"t": "coFloat",
+"enum": [],
+"mn": "1.0",
+"mx": null,
+"cat": "",
+"lab": "Prime volume"
+},
+"prime_tower_brim_chamfer": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "",
+"lab": "Brim chamfer"
+},
+"prime_tower_brim_chamfer_max_width": {
+"t": "coFloat",
+"enum": [],
+"mn": "0.",
+"mx": null,
+"cat": "",
+"lab": "Max chamfer width"
+},
+"enable_tower_interface_features": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "",
+"lab": "Enable tower interface features"
+},
+"enable_tower_interface_cooldown_during_tower": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "",
+"lab": "Cool down from interface boost during prime tower"
+},
+"wipe_tower_no_sparse_layers": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "",
+"lab": "No sparse layers (beta)"
+},
+"compatible_printers": {
+"t": "coStrings",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "",
+"lab": "Select printers"
+},
+"compatible_printers_condition": {
+"t": "coString",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "",
+"lab": "Condition"
+},
+"inherits": {
+"t": "coString",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "",
+"lab": "Inherits profile"
+},
+"flush_into_infill": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "Flush options",
+"lab": "Flush into objects' infill"
+},
+"flush_into_objects": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "Flush options",
+"lab": "Flush into this object"
+},
+"flush_into_support": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "Flush options",
+"lab": "Flush into objects' support"
+},
+"tree_support_branch_angle": {
+"t": "coFloat",
+"enum": [],
+"mn": "0",
+"mx": "60",
+"cat": "Support",
+"lab": "Tree support branch angle"
+},
+"tree_support_angle_slow": {
+"t": "coFloat",
+"enum": [],
+"mn": "10",
+"mx": "85",
+"cat": "Support",
+"lab": "Preferred Branch Angle"
+},
+"tree_support_wall_count": {
+"t": "coInt",
+"enum": [],
+"mn": "0",
+"mx": "2",
+"cat": "Support",
+"lab": "Support wall loops"
+},
+"tree_support_top_rate": {
+"t": "coPercent",
+"enum": [],
+"mn": "5",
+"mx": null,
+"cat": "Support",
+"lab": "Branch Density"
+},
+"tree_support_branch_distance": {
+"t": "coFloat",
+"enum": [],
+"mn": "1.0",
+"mx": "10",
+"cat": "Support",
+"lab": "Tree support branch distance"
+},
+"tree_support_tip_diameter": {
+"t": "coFloat",
+"enum": [],
+"mn": "0.1",
+"mx": "100.",
+"cat": "Support",
+"lab": "Tip Diameter"
+},
+"tree_support_branch_diameter": {
+"t": "coFloat",
+"enum": [],
+"mn": "1.0",
+"mx": "10",
+"cat": "Support",
+"lab": "Tree support branch diameter"
+},
+"tree_support_branch_diameter_angle": {
+"t": "coFloat",
+"enum": [],
+"mn": "0",
+"mx": "15",
+"cat": "Support",
+"lab": "Branch Diameter Angle"
+},
+"detect_narrow_internal_solid_infill": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "Strength",
+"lab": "Detect narrow internal solid infill"
+},
+"gcode_add_line_number": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "",
+"lab": "Add line number"
+},
+"enable_arc_fitting": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "",
+"lab": "Arc fitting"
+},
+"precise_z_height": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "",
+"lab": "Precise Z height"
+},
+"infill_combination": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "Strength",
+"lab": "Infill combination"
+},
+"infill_combination_max_layer_height": {
+"t": "coFloatOrPercent",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "Strength",
+"lab": "Infill combination - Max layer height"
+},
+"adaptive_layer_height": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "Quality",
+"lab": "Adaptive layer height"
+},
+"support_bottom_interface_spacing": {
+"t": "coFloat",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "Support",
+"lab": "Bottom interface spacing"
+},
+"enable_overhang_speed": {
+"t": "coBools",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "Speed",
+"lab": "Slow down for overhang"
+},
+"slowdown_for_curled_perimeters": {
+"t": "coBools",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "Speed",
+"lab": "Slow down for curled perimeters"
+},
+"overhang_1_4_speed": {
+"t": "coFloatsOrPercents",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "Speed",
+"lab": ""
+},
+"overhang_2_4_speed": {
+"t": "coFloatsOrPercents",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "Speed",
+"lab": ""
+},
+"overhang_3_4_speed": {
+"t": "coFloatsOrPercents",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "Speed",
+"lab": ""
+},
+"overhang_4_4_speed": {
+"t": "coFloatsOrPercents",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "Speed",
+"lab": ""
+},
+"overhang_totally_speed": {
+"t": "coFloatsOrPercents",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "Speed",
+"lab": ""
+},
+"initial_layer_infill_speed": {
+"t": "coFloats",
+"enum": [],
+"mn": "1",
+"mx": null,
+"cat": "",
+"lab": "Initial layer infill"
+},
+"only_one_wall_top": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "Quality",
+"lab": "Only one wall on top surfaces"
+},
+"timelapse_type": {
+"t": "coEnum",
+"enum": [
+"0",
+"1"
+],
+"mn": null,
+"mx": null,
+"cat": "",
+"lab": "Timelapse"
+},
+"wall_generator": {
+"t": "coEnum",
+"enum": [
+"classic",
+"arachne"
+],
+"mn": null,
+"mx": null,
+"cat": "Quality",
+"lab": "Wall generator"
+},
+"wall_transition_length": {
+"t": "coPercent",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "Quality",
+"lab": "Wall transition length"
+},
+"wall_transition_filter_deviation": {
+"t": "coPercent",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "Quality",
+"lab": "Wall transitioning filter margin"
+},
+"wall_transition_angle": {
+"t": "coFloat",
+"enum": [],
+"mn": "1.",
+"mx": "59.",
+"cat": "Quality",
+"lab": "Wall transitioning threshold angle"
+},
+"wall_distribution_count": {
+"t": "coInt",
+"enum": [],
+"mn": "1",
+"mx": null,
+"cat": "Quality",
+"lab": "Wall distribution count"
+},
+"min_feature_size": {
+"t": "coPercent",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "Quality",
+"lab": "Minimum feature size"
+},
+"min_bead_width": {
+"t": "coPercent",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "Quality",
+"lab": "Minimum wall width"
+},
+"post_process": {
+"t": "coStrings",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "",
+"lab": "Post-processing Scripts"
+},
+"min_length_factor": {
+"t": "coFloat",
+"enum": [],
+"mn": "0.0",
+"mx": "25.0",
+"cat": "Quality",
+"lab": "Minimum wall length"
+},
+"small_perimeter_speed": {
+"t": "coFloatsOrPercents",
+"enum": [],
+"mn": "1",
+"mx": null,
+"cat": "Speed",
+"lab": "Small perimeters"
+},
+"small_perimeter_threshold": {
+"t": "coFloats",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "Speed",
+"lab": "Small perimeters threshold"
+},
+"bridge_angle": {
+"t": "coFloat",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "Strength",
+"lab": "External bridge infill direction"
+},
+"internal_bridge_angle": {
+"t": "coFloat",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "Strength",
+"lab": "Internal bridge infill direction"
+},
+"filter_out_gap_fill": {
+"t": "coFloat",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "Layers and Perimeters",
+"lab": "Filter out tiny gaps"
+},
+"travel_acceleration": {
+"t": "coFloats",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "",
+"lab": "Travel"
+},
+"first_layer_travel_acceleration": {
+"t": "coFloatOrPercent",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "",
+"lab": "First layer travel"
+},
+"travel_short_distance_acceleration": {
+"t": "coFloats",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "",
+"lab": "Short travel"
+},
+"inner_wall_acceleration": {
+"t": "coFloats",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "",
+"lab": "Inner wall"
+},
+"min_width_top_surface": {
+"t": "coFloatOrPercent",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "Quality",
+"lab": "One wall threshold"
+},
+"default_jerk": {
+"t": "coFloats",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "",
+"lab": "Default"
+},
+"outer_wall_jerk": {
+"t": "coFloats",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "",
+"lab": "Outer wall"
+},
+"inner_wall_jerk": {
+"t": "coFloats",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "",
+"lab": "Inner wall"
+},
+"infill_jerk": {
+"t": "coFloats",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "",
+"lab": "Infill"
+},
+"top_surface_jerk": {
+"t": "coFloats",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "",
+"lab": "Top surface"
+},
+"initial_layer_jerk": {
+"t": "coFloats",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "",
+"lab": "Initial layer"
+},
+"travel_jerk": {
+"t": "coFloats",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "",
+"lab": "Travel"
+},
+"first_layer_travel_jerk": {
+"t": "coFloatOrPercent",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "",
+"lab": "First layer travel"
+},
+"default_junction_deviation": {
+"t": "coFloats",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "",
+"lab": "Junction Deviation"
+},
+"top_solid_infill_flow_ratio": {
+"t": "coFloat",
+"enum": [],
+"mn": "0",
+"mx": "2",
+"cat": "Advanced",
+"lab": "Top surface flow ratio"
+},
+"bottom_solid_infill_flow_ratio": {
+"t": "coFloat",
+"enum": [],
+"mn": "0",
+"mx": "2",
+"cat": "Advanced",
+"lab": "Bottom surface flow ratio"
+},
+"only_one_wall_first_layer": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "Quality",
+"lab": "Only one wall on first layer"
+},
+"print_flow_ratio": {
+"t": "coFloat",
+"enum": [],
+"mn": "0.01",
+"mx": "2",
+"cat": "",
+"lab": "Flow ratio"
+},
+"seam_gap": {
+"t": "coFloatOrPercent",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "",
+"lab": "Seam gap"
+},
+"role_based_wipe_speed": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "",
+"lab": "Role base wipe speed"
+},
+"wipe_speed": {
+"t": "coFloatOrPercent",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "",
+"lab": "Wipe speed"
+},
+"accel_to_decel_enable": {
+"t": "coBools",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "",
+"lab": "Enable accel_to_decel"
+},
+"accel_to_decel_factor": {
+"t": "coPercents",
+"enum": [],
+"mn": "1",
+"mx": "100",
+"cat": "",
+"lab": "accel_to_decel"
+},
+"wipe_on_loops": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "",
+"lab": "Wipe on loops"
+},
+"wipe_before_external_loop": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "",
+"lab": "Wipe before external loop"
+},
+"bridge_density": {
+"t": "coPercent",
+"enum": [],
+"mn": "10",
+"mx": "120",
+"cat": "Strength",
+"lab": "External bridge density"
+},
+"internal_bridge_density": {
+"t": "coPercent",
+"enum": [],
+"mn": "10",
+"mx": "100",
+"cat": "Strength",
+"lab": "Internal bridge density"
+},
+"precise_outer_wall": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "Quality",
+"lab": "Precise wall"
+},
+"bridge_acceleration": {
+"t": "coFloatsOrPercents",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "",
+"lab": "Bridge"
+},
+"sparse_infill_acceleration": {
+"t": "coFloatsOrPercents",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "",
+"lab": "Sparse infill"
+},
+"internal_solid_infill_acceleration": {
+"t": "coFloatsOrPercents",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "",
+"lab": "Internal solid infill"
+},
+"tree_support_adaptive_layer_height": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "Quality",
+"lab": "Adaptive layer height"
+},
+"tree_support_auto_brim": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "Quality",
+"lab": "Auto brim width"
+},
+"tree_support_brim_width": {
+"t": "coFloat",
+"enum": [],
+"mn": "0.0",
+"mx": null,
+"cat": "Quality",
+"lab": "Tree support brim width"
+},
+"gcode_comments": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "",
+"lab": "Verbose G-code"
+},
+"gcode_label_objects": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "",
+"lab": "Label objects"
+},
+"initial_layer_travel_speed": {
+"t": "coFloatsOrPercents",
+"enum": [],
+"mn": "1",
+"mx": null,
+"cat": "Speed",
+"lab": "Initial layer travel speed"
+},
+"exclude_object": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "",
+"lab": "Exclude objects"
+},
+"slow_down_layers": {
+"t": "coInts",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "Speed",
+"lab": "Number of slow layers"
+},
+"infill_anchor": {
+"t": "coFloatOrPercent",
+"enum": [
+"0",
+"1",
+"2",
+"5",
+"10",
+"1000"
+],
+"mn": null,
+"mx": null,
+"cat": "Strength",
+"lab": "Sparse infill anchor length"
+},
+"infill_anchor_max": {
+"t": "coFloatOrPercent",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "Strength",
+"lab": "Maximum length of the infill anchor"
+},
+"initial_layer_min_bead_width": {
+"t": "coPercent",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "Quality",
+"lab": "First layer minimum wall width"
+},
+"make_overhang_printable": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "Quality",
+"lab": "Make overhangs printable"
+},
+"make_overhang_printable_angle": {
+"t": "coFloat",
+"enum": [],
+"mn": "0.",
+"mx": "90.",
+"cat": "Quality",
+"lab": "Make overhangs printable - Maximum angle"
+},
+"make_overhang_printable_hole_size": {
+"t": "coFloat",
+"enum": [],
+"mn": "0.",
+"mx": null,
+"cat": "Quality",
+"lab": "Make overhangs printable - Hole area"
+},
+"notes": {
+"t": "coString",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "",
+"lab": "Configuration notes"
+},
+"wipe_tower_cone_angle": {
+"t": "coFloat",
+"enum": [],
+"mn": "0.",
+"mx": "90.",
+"cat": "",
+"lab": "Stabilization cone apex angle"
+},
+"wipe_tower_extra_spacing": {
+"t": "coPercent",
+"enum": [],
+"mn": "100.",
+"mx": "300.",
+"cat": "",
+"lab": "Wipe tower purge lines spacing"
+},
+"wipe_tower_max_purge_speed": {
+"t": "coFloat",
+"enum": [],
+"mn": "10",
+"mx": null,
+"cat": "",
+"lab": "Max speed"
+},
+"local_z_wipe_tower_purge_lines": {
+"t": "coFloat",
+"enum": [],
+"mn": "1.0",
+"mx": null,
+"cat": "",
+"lab": "Local-Z mini wipe lines"
+},
+"wipe_tower_wall_type": {
+"t": "coEnum",
+"enum": [
+"rectangle",
+"cone",
+"rib"
+],
+"mn": null,
+"mx": null,
+"cat": "",
+"lab": "Wall type"
+},
+"wipe_tower_extra_rib_length": {
+"t": "coFloat",
+"enum": [],
+"mn": null,
+"mx": "300",
+"cat": "",
+"lab": "Extra rib length"
+},
+"wipe_tower_rib_width": {
+"t": "coFloat",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "",
+"lab": "Rib width"
+},
+"wipe_tower_fillet_wall": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "",
+"lab": "Fillet wall"
+},
+"wipe_tower_filament": {
+"t": "coInt",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "Extruders",
+"lab": "Wipe tower"
+},
+"wiping_volumes_extruders": {
+"t": "coFloats",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "",
+"lab": "Purging volumes - load/unload volumes"
+},
+"wipe_tower_bridging": {
+"t": "coFloat",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "",
+"lab": "Maximal bridging distance"
+},
+"wipe_tower_extra_flow": {
+"t": "coPercent",
+"enum": [],
+"mn": "100.",
+"mx": "300.",
+"cat": "",
+"lab": "Extra flow for purging"
+},
+"single_extruder_multi_material_priming": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "",
+"lab": "Prime all printing extruders"
+},
+"wipe_tower_rotation_angle": {
+"t": "coFloat",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "",
+"lab": "Wipe tower rotation angle"
+},
+"wipe_tower_wall_gap": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "",
+"lab": "Wall gap"
+},
+"prime_tower_enable_framework": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "",
+"lab": "Internal ribs"
+},
+"tree_support_branch_distance_organic": {
+"t": "coFloat",
+"enum": [],
+"mn": "1.0",
+"mx": "10",
+"cat": "Support",
+"lab": "Tree support branch distance"
+},
+"tree_support_branch_diameter_organic": {
+"t": "coFloat",
+"enum": [],
+"mn": "1.0",
+"mx": "10",
+"cat": "Support",
+"lab": "Tree support branch diameter"
+},
+"tree_support_branch_angle_organic": {
+"t": "coFloat",
+"enum": [],
+"mn": "0",
+"mx": "60",
+"cat": "Support",
+"lab": "Tree support branch angle"
+},
+"tree_support_transition_layers": {
+"t": "coInt",
+"enum": [],
+"mn": "0",
+"mx": "3",
+"cat": "Support",
+"lab": "Tree support transition layers"
+},
+"support_transition_perimeter": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "Support",
+"lab": "Support transition perimeter"
+},
+"support_transition_speed": {
+"t": "coFloats",
+"enum": [],
+"mn": "1",
+"mx": null,
+"cat": "Speed",
+"lab": "Support transition speed"
+},
+"support_transition_flow_ratio": {
+"t": "coFloatOrPercent",
+"enum": [],
+"mn": "0.1",
+"mx": "2.0",
+"cat": "Support",
+"lab": "Support transition flow ratio"
+},
+"hole_to_polyhole": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "Quality",
+"lab": "Convert holes to polyholes"
+},
+"hole_to_polyhole_threshold": {
+"t": "coFloatOrPercent",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "Quality",
+"lab": "Polyhole detection margin"
+},
+"hole_to_polyhole_twisted": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "Quality",
+"lab": "Polyhole twist"
+},
+"mmu_segmented_region_max_width": {
+"t": "coFloat",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "Advanced",
+"lab": "Maximum width of a segmented region"
+},
+"mmu_segmented_region_interlocking_depth": {
+"t": "coFloat",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "Advanced",
+"lab": "Interlocking depth of a segmented region"
+},
+"small_area_infill_flow_compensation": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "",
+"lab": "Small area flow compensation (beta)"
+},
+"small_area_infill_flow_compensation_model": {
+"t": "coStrings",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "",
+"lab": "Flow Compensation Model"
+},
+"seam_slope_type": {
+"t": "coEnum",
+"enum": [
+"none",
+"external",
+"all"
+],
+"mn": null,
+"mx": null,
+"cat": "",
+"lab": "Scarf joint seam (beta)"
+},
+"seam_slope_conditional": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "",
+"lab": "Conditional scarf joint"
+},
+"scarf_angle_threshold": {
+"t": "coInt",
+"enum": [],
+"mn": "0",
+"mx": "180",
+"cat": "",
+"lab": "Conditional angle threshold"
+},
+"scarf_joint_speed": {
+"t": "coFloatOrPercent",
+"enum": [],
+"mn": "1",
+"mx": null,
+"cat": "Quality",
+"lab": "Scarf joint speed"
+},
+"scarf_joint_flow_ratio": {
+"t": "coFloat",
+"enum": [],
+"mn": null,
+"mx": "2",
+"cat": "",
+"lab": "Scarf joint flow ratio"
+},
+"seam_slope_start_height": {
+"t": "coFloatOrPercent",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "",
+"lab": "Scarf start height"
+},
+"seam_slope_entire_loop": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "",
+"lab": "Scarf around entire wall"
+},
+"seam_slope_min_length": {
+"t": "coFloat",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "",
+"lab": "Scarf length"
+},
+"seam_slope_steps": {
+"t": "coInt",
+"enum": [],
+"mn": "1",
+"mx": null,
+"cat": "",
+"lab": "Scarf steps"
+},
+"seam_slope_inner_walls": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "",
+"lab": "Scarf joint for inner walls"
+},
+"scarf_overhang_threshold": {
+"t": "coPercent",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "Quality",
+"lab": "Conditional overhang threshold"
+},
+"interlocking_beam": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "Advanced",
+"lab": "Use beam interlocking"
+},
+"interlocking_orientation": {
+"t": "coFloat",
+"enum": [],
+"mn": "0",
+"mx": "360",
+"cat": "Advanced",
+"lab": "Interlocking direction"
+},
+"interlocking_beam_layer_count": {
+"t": "coInt",
+"enum": [],
+"mn": "1",
+"mx": null,
+"cat": "Advanced",
+"lab": "Interlocking beam layers"
+},
+"interlocking_depth": {
+"t": "coInt",
+"enum": [],
+"mn": "1",
+"mx": null,
+"cat": "Advanced",
+"lab": "Interlocking depth"
+},
+"interlocking_boundary_avoidance": {
+"t": "coInt",
+"enum": [],
+"mn": "0",
+"mx": null,
+"cat": "Advanced",
+"lab": "Interlocking boundary avoidance"
+},
+"interlocking_beam_width": {
+"t": "coFloat",
+"enum": [],
+"mn": "0.01",
+"mx": null,
+"cat": "Advanced",
+"lab": "Interlocking beam width"
+},
+"dithering_local_z_mode": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "Material",
+"lab": "Subdivide Mix Layer"
+},
+"dithering_local_z_whole_objects": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "Others",
+"lab": "Full domain"
+},
+"dithering_local_z_infill": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "Material",
+"lab": "Apply subdivision to infill"
+},
+"calib_flowrate_topinfill_special_order": {
+"t": "coBool",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "",
+"lab": ""
+},
+"process_flow_support": {
+"t": "coStrings",
+"enum": [],
+"mn": null,
+"mx": null,
+"cat": "",
+"lab": "Process flow support"
+}
+}

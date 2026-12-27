@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Slicer speed comparison</title>
+<meta name="claude:search" content="Interactive comparison of slicing speed and memory use for six 3D printing slicers: Trolli Slicer, Snapmaker Orca, OrcaSlicer, Bambu Studio, PrusaSlicer and Cura. Pick polygons, copies, print type and processor cores and see time and memory as bars. Also shows what makes slicing slow, the cost of every setting and how it was measured. A benchmark dashboard.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..112,400..800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#151314);--ink:light-dark(#171415,#f4f0f1);--soft:light-dark(#625a5c,#b3a9ac);--line:light-dark(#ddd6d8,#3a3436);--us:light-dark(#c4005f,#ff5c9f);--them:light-dark(#a79ea1,#7b7275);--tint:light-dark(#fbe9f1,#33141f);--field:light-dark(#f5f1f2,#211d1f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}.band>*{max-width:1200px;margin-inline:auto}
+.first{background:var(--tint)}
+h1{font-size:clamp(32px,5vw,52px);line-height:1.05;font-weight:800;margin:0 auto 10px;text-wrap:balance}
+h2{font-size:clamp(24px,3vw,34px);line-height:1.1;font-weight:800;margin:0 auto 8px}
+h3{font-size:18px;margin:0 0 4px}p{max-width:70ch;margin:0 0 14px}.band>p{max-width:1200px}.band>p>span{display:block;max-width:70ch}
+.soft{color:var(--soft)}small,.small{font-size:14px;color:var(--soft)}
+.picks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px;margin-block:22px 26px}
+fieldset{border:0;padding:0;margin:0}legend{padding:0;font-weight:700;margin-bottom:6px}
+.seg{display:flex;flex-wrap:wrap;gap:4px}.seg label{flex:1 1 auto;position:relative}
+.seg input{position:absolute;inset:0;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
+.seg span{display:grid;place-items:center;min-height:44px;padding:4px 10px;background:var(--bg);border:1px solid var(--line);border-radius:6px;font-weight:600;font-size:15px;text-align:center;line-height:1.15}
+.seg input:checked+span{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.seg input:focus-visible+span,button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--us);outline-offset:2px}
+.say{font-size:clamp(19px,2.2vw,25px);line-height:1.3;font-weight:700;margin-bottom:18px;min-height:2.6em}
+.two{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:clamp(20px,4vw,56px)}
+.row{display:grid;grid-template-columns:118px minmax(0,1fr);gap:10px;align-items:center;min-height:38px}
+.row b{font-weight:600;font-size:15px;line-height:1.15}.row.us b{font-weight:800}
+.bar{display:flex;align-items:center;gap:8px}.bar i{height:22px;background:var(--them);border-radius:0 4px 4px 0;flex:none;min-width:2px;transition:width .25s}.us .bar i{background:var(--us)}
+.bar span{white-space:nowrap;font-variant-numeric:tabular-nums;font-size:15px}.us .bar span{font-weight:800}
+@media(prefers-reduced-motion:reduce){.bar i{transition:none}}
+.claims{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px clamp(20px,3vw,44px);margin-top:22px}
+.claims>div{border-top:3px solid var(--ink);padding-top:12px}.claims strong{display:block;font-size:clamp(38px,4.6vw,58px);line-height:1;font-weight:800;color:var(--us);letter-spacing:-.02em;margin-bottom:8px}.claims p{margin-bottom:6px;font-weight:600}
+nav{display:flex;gap:6px;flex-wrap:wrap;margin-block:14px 18px!important}
+button,select,input[type=search]{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:6px;min-height:44px;padding:6px 14px;font-size:16px}
+button{font-weight:600;cursor:pointer;font-size:15px}button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.grey{background:var(--field)}
+svg{display:block;width:100%;height:340px;overflow:visible}svg text{font:14px Archivo,system-ui,sans-serif;fill:var(--soft)}svg .k{font-weight:700;fill:var(--ink)}
+.tools{display:flex;gap:10px;flex-wrap:wrap;margin-block:14px!important}.tools input{flex:1 1 240px}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:14px;color:var(--soft);font-weight:600}td.n,th.n{text-align:right;white-space:nowrap}td.win{font-weight:800;color:var(--us)}td.lose{font-weight:800}
+.tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);padding:7px 10px;border-radius:6px;font-size:14px;line-height:1.35;opacity:0;max-width:240px}.plot{position:relative}
+dl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,3fr);gap:0}dt,dd{margin:0;padding:12px 0;border-top:1px solid var(--line)}dt{font-weight:700;padding-right:16px}dd{max-width:75ch}
+@media(max-width:860px){.picks{grid-template-columns:1fr 1fr}.claims{grid-template-columns:1fr 1fr}.two{grid-template-columns:1fr}}
+@media(max-width:600px){table{font-size:13px}th{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td,.stack td.n{display:flow-root;border:0;padding:3px 0;padding-inline-start:9em;text-align:start;white-space:normal}.stack td::before{content:attr(data-l);float:inline-start;width:8.5em;margin-inline-start:-9em;color:var(--soft);font-weight:400}.stack td:empty{display:none}.claims{grid-template-columns:1fr}.picks{gap:14px}.row{grid-template-columns:100px minmax(0,1fr)}dl{grid-template-columns:1fr}dt{padding-bottom:0}dd{border:0;padding-top:2px}}
+</style></head><body>
+<section class="band first">
+<h1 id="head">How fast is your slicer?</h1>
+<p><span>Pick a model and a computer. Every combination was really sliced with all six programs, using the same model and matched settings.</span></p>
+<form class="picks" id="picks"></form>
+<p class="say" id="say" aria-live="polite"></p>
+<div class="two"><div><h3>Time to slice</h3><div id="time"></div></div><div><h3>Memory used</h3><div id="ram"></div></div></div>
+<p class="small" id="note" style="margin-top:16px"></p>
+</section>
+<section class="band" id="claims"><h2>The short version</h2><p><span>Each number comes with the tests behind it. “Typical” is the middle value, not the best one.</span></p><div class="claims" id="cl"></div></section>
+<section class="band grey"><h2>What makes slicing slow</h2><p><span>One thing changed at a time, everything else stays the same. Original Snapmaker Orca 2.4.3 against Trolli Slicer 0.5.2, 8 cores.</span></p>
+<nav id="tabs"></nav><h3 id="ct"></h3><div class="plot"><svg id="plot" role="img"></svg><div class="tip" id="tip"></div></div><p id="cs" style="margin-top:12px"></p></section>
+<section class="band"><h2>Every setting, one by one</h2><p><span id="si"></span></p>
+<div class="tools"><input type="search" id="q" placeholder="Search a setting or project" aria-label="Search"><select id="grp" aria-label="Group"></select><select id="sort" aria-label="Sort"><option value="save">Most time saved</option><option value="least">Least time saved</option><option value="cost">Slows slicing most</option><option value="slow">Longest slicing time</option></select></div>
+<div class="scroll"><table class="stack"><thead><tr><th>Test</th><th class="n">Original</th><th class="n">Trolli Slicer</th><th class="n">Less time</th><th class="n">Memory</th><th class="n">Setting costs</th><th>G-code after the speed work</th></tr></thead><tbody id="tb"></tbody></table></div>
+<p style="margin-top:14px"><button id="more" type="button">Show more</button> <span class="small" id="cnt"></span></p></section>
+<section class="band grey"><h2>Where we are not better</h2><p><span>The honest part. These come straight from the same measurements.</span></p><div class="two" id="bad"></div></section>
+<section class="band"><h2>How it was measured</h2><dl id="how"></dl></section>
+<script id="data" type="application/json">/*DATA*/</script>
+<script>{
+new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])'))c.dataset.l=c.closest('table').rows[0].cells[c.cellIndex]?.textContent||''}).observe(document,{childList:true,subtree:true});
+const D=JSON.parse(document.getElementById('data').textContent),$=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const med=a=>{a=[...a].sort((x,y)=>x-y);const n=a.length;return n?n%2?a[n>>1]:(a[n/2-1]+a[n/2])/2:NaN},pc=x=>Math.round(x*100)+'%',sec=s=>s<10?s.toFixed(1)+' s':s<100?Math.round(s)+' s':Math.floor(s/60)+' min '+Math.round(s%60)+' s',mb=m=>m<1000?m+' MB':(m/1024).toFixed(1)+' GB';
+const S=[['trolli','Trolli Slicer'],['original','Snapmaker Orca'],['orca','OrcaSlicer'],['bambu','Bambu Studio'],['prusa','PrusaSlicer'],['cura','Cura']],NM=Object.fromEntries(S);
+const P=[['l','Polygons',[[0,'53k'],[1,'211k'],[2,'843k'],[3,'3.4M']],1],['c','Copies',[[1,'1'],[5,'5'],[25,'25']],5],['k','Print type',[['standard','Standard'],['supports','Tree supports'],['strong','Strong, fine layers']],'standard'],['p','Processor cores',[[1,'1'],[2,'2'],[4,'4'],[8,'8']],8]];
+$('picks').innerHTML=P.map(([k,t,o,d])=>`<fieldset><legend>${t}</legend><div class="seg">${o.map(([v,n])=>`<label><input type="radio" id="p-${k}-${v}" name="${k}" value="${v}"${v===d?' checked':''}><span>${n}</span></label>`).join('')}</div></fieldset>`).join('');
+const why=v=>!v?'not measured yet':v[3]==='time'?'over 5 minutes':'stopped without a result';
+function pick(){const f=new FormData($('picks')),g=D.grid[[f.get('l'),f.get('c'),f.get('k'),f.get('p')].join('-')]||{},val=i=>S.map(([s,n])=>[s,n,g[s]&&g[s][i],g[s]]),bars=(i,fmt)=>{const a=val(i).sort((x,y)=>(x[2]??1e9)-(y[2]??1e9)),m=Math.max(...a.map(x=>x[2]||0));return a.map(([s,n,v,q])=>`<div class="row${s==='trolli'?' us':''}"><b>${n}</b><div class="bar">${v==null?`<span class="soft">${why(q)}</span>`:`<i style="width:calc((100% - 92px)*${(v/m).toFixed(4)})"></i><span>${fmt(v)}</span>`}</div></div>`).join('')};
+$('time').innerHTML=bars(0,sec);$('ram').innerHTML=bars(1,mb);
+const us=g.trolli&&g.trolli[0],o=S.slice(1).map(([s,n])=>[n,g[s]&&g[s][0]]).filter(x=>x[1]).sort((a,b)=>a[1]-b[1]);let t='';
+if(us&&o.length){const b=o[0],r=1-us/b[1];t=r>.02?`Trolli Slicer is the fastest here: ${pc(r)} less time than ${b[0]}, the next one.`:r<-.02?`${b[0]} is faster here: Trolli Slicer needs ${sec(us)}, ${b[0]} ${sec(b[1])}.`:`Trolli Slicer and ${b[0]} are equally fast here.`}else t='This combination has no result for Trolli Slicer.';$('say').textContent=t;
+const w=S.map(([s,n])=>g[s]&&g[s][2]?`${n} ${g[s][2].toFixed(0)} g`:'').filter(Boolean).join(', ');$('note').textContent=w?`Filament in the finished file, as a check that all print about the same: ${w}.`:''}
+$('picks').addEventListener('change',pick);pick();
+// ---- all tests
+const tests=D.tests,ok=t=>t.o&&t.t&&t.o.s&&t.t.s,sv=t=>1-t.t.s/t.o.s,base={};tests.forEach(t=>{if(t.n.startsWith('c-')&&t.t?.s)base[t.y]=t});
+// ---- claims
+const G=Object.entries(D.grid).map(([k,v])=>[k.split('-'),v]),vs=(s,f=()=>1)=>G.filter(([k,v])=>f(k)&&v.trolli?.[0]&&v[s]?.[0]).map(([k,v])=>1-v.trolli[0]/v[s][0]),rng=a=>`${pc(Math.min(...a))} to ${pc(Math.max(...a))}`,C=[],add=(a,txt,foot)=>{if(a.length>2&&med(a)>.03)C.push([med(a),pc(med(a)),txt,foot(a)])};
+const ser=(y,f)=>tests.filter(t=>t.y===y&&ok(t)&&(!f||f(t))).map(sv);
+add(ser('copies',t=>t.x>=10),'less time for many copies of the same model',a=>`Compared with Snapmaker Orca 2.4.3. 10 to 100 Benchies on one plate, ${rng(a)}.`);
+add([...ser('tri-same',t=>t.x>=9e5),...ser('tri-detail',t=>t.x>=9e5)],'less time for models with about a million polygons or more',a=>`Compared with Snapmaker Orca 2.4.3. ${a.length} models with 0.9 to 4 million triangles, ${rng(a)}.`);
+add([...ser('holes',t=>t.x>=64),...ser('holesar',t=>t.x>=64)],'less time for plates with many holes',a=>`Compared with Snapmaker Orca 2.4.3. 64 to 400 holes, ${a.length} tests, ${rng(a)}.`);
+for(const s of['original','orca','bambu','prusa','cura']){const a=vs(s,k=>+k[1]>1),b=G.filter(([k,v])=>+k[1]>1&&v.trolli?.[0]&&v[s]?.[0]).length;add(a,`less time than ${NM[s]} with several copies on the plate`,a=>`5 and 25 copies, ${b} combinations of polygons, print type and cores, ${rng(a)}.`)}
+{const a=tests.filter(t=>ok(t)&&t.n.startsWith('s-')).map(sv);add(a,'less time on a plate of five Benchies, whatever you set',a=>`Compared with Snapmaker Orca 2.4.3. ${a.length} settings changed one at a time, ${rng(a)}.`)}
+{const a=tests.filter(t=>ok(t)).map(t=>1-t.t.r/t.o.r);add(a,'less memory',a=>`Compared with Snapmaker Orca 2.4.3. All ${a.length} projects, ${rng(a)}.`)}
+$('cl').innerHTML=C.sort((a,b)=>b[0]-a[0]).map(([,n,t,f])=>`<div><strong>${n}*</strong><p>${t}</p><small>* Typical value. ${f}</small></div>`).join('')||'<p>Measurements are still running.</p>';
+// ---- what makes it slow
+const full=D.cores.filter(q=>[1,2,4,8].every(c=>q.c[c]?.[0]&&q.c[c]?.[1])),all=[...tests,...(full.length>4?[1,2,4,8].map(c=>({n:'cores',y:'cores',x:c,o:{s:full.reduce((p,q)=>p+q.c[c][0],0)},t:{s:full.reduce((p,q)=>p+q.c[c][1],0)}})):[])];
+const Y=[['copies','Equal copies','Benchies on the plate','copies'],['cores','Processor cores',`Cores the program may use, sum of ${full.length} projects`,'cores'],['tri-detail','Polygons, fine detail','Triangles in the model','triangles',1],['tri-same','Polygons, same shape','Triangles in the model','triangles',1],['size','Model size','Size of the Benchy in percent','%'],['holes','Holes','Holes in the plate','holes'],['layer','Layer height','Layer height in mm','mm'],['fill','Infill','Infill in percent','%'],['walls','Walls','Number of walls','walls'],['files','Same model, separate files','Benchies loaded from their own files','files'],['scaled','Copies in other sizes','Benchies, each another size','copies'],['turned','Copies, each turned','Benchies, each turned','copies'],['gears','Small gears','Gears on the plate','gears'],['colors','Colors','Colors on the plate','colors']].filter(y=>all.filter(t=>t.y===y[0]&&ok(t)).length>1);let cur=Y[0];
+$('tabs').innerHTML=Y.map((y,i)=>`<button type="button" data-i="${i}" aria-pressed="${!i}">${y[1]}</button>`).join('');
+const num=x=>x>=1e6?+(x/1e6).toFixed(1)+' M':x>=1e4?Math.round(x/1e3)+' k':String(x);
+function draw(){if(!cur)return;const a=all.filter(t=>t.y===cur[0]&&ok(t)).sort((p,q)=>p.x-q.x),v=$('plot'),W=v.clientWidth||600,H=340,L=52,R=W<560?16:150,B=44,T=16,xm=Math.max(...a.map(t=>t.x)),xn=cur[0]==='layer'?Math.min(...a.map(t=>t.x)):0,ym=Math.max(...a.map(t=>t.o.s))*1.08,X=x=>L+(x-xn)/(xm-xn)*(W-L-R),Yy=s=>H-B-s/ym*(H-B-T),st=[1,2,5,10,20,25,50,100].map(q=>[.1*q,q,10*q]).flat().find(q=>ym/q<=5)||ym/4;let h='';
+for(let s=0;s<=ym;s+=st)h+=`<line x1="${L}" x2="${W-R}" y1="${Yy(s)}" y2="${Yy(s)}" stroke="var(--line)"/><text x="${L-8}" y="${Yy(s)+5}" text-anchor="end">${+s.toFixed(1)} s</text>`;
+let lx=-99;a.forEach(t=>{const x=X(t.x);if(x-lx>46){h+=`<text x="${x}" y="${H-B+20}" text-anchor="middle">${num(t.x)}</text>`;lx=x}});h+=`<text x="${(L+W-R)/2}" y="${H-4}" text-anchor="middle">${cur[2]}</text>`;
+for(const [k,c,n] of[['o','var(--them)','Snapmaker Orca'],['t','var(--us)','Trolli Slicer']]){h+=`<polyline fill="none" stroke="${c}" stroke-width="2.5" points="${a.map(t=>X(t.x)+','+Yy(t[k].s)).join(' ')}"/>`+a.map(t=>`<circle cx="${X(t.x)}" cy="${Yy(t[k].s)}" r="4.5" fill="${c}" stroke="var(--field)" stroke-width="2"/>`).join('');const e=a[a.length-1];if(R>100){let y=Yy(e[k].s)+5;const g=Yy(e.t.s)-Yy(e.o.s);if(g<18)y+=k==='o'?-(18-g)/2:(18-g)/2;h+=`<text class="k" x="${X(e.x)+12}" y="${y}">${n}</text>`}}
+if(R<100)h+=`<rect x="${L+8}" y="2" width="12" height="12" fill="var(--them)"/><text x="${L+25}" y="13">Snapmaker Orca</text><rect x="${L+140}" y="2" width="12" height="12" fill="var(--us)"/><text x="${L+157}" y="13">Trolli Slicer</text>`;
+v.innerHTML=h;v.setAttribute('aria-label',a.map(t=>`${t.x}: ${t.o.s} s and ${t.t.s} s`).join('; '));$('ct').textContent=cur[1];const f=a[0],e=a[a.length-1],s=a.map(sv);$('cs').textContent=`${num(f.x)} → ${num(e.x)} ${cur[3]}: Trolli Slicer goes from ${sec(f.t.s)} to ${sec(e.t.s)}, Snapmaker Orca from ${sec(f.o.s)} to ${sec(e.o.s)}. Trolli Slicer needs ${rng(s)} less time.`;
+v.onpointermove=ev=>{const r=v.getBoundingClientRect(),x=ev.clientX-r.left,t=a.reduce((p,q)=>Math.abs(X(q.x)-x)<Math.abs(X(p.x)-x)?q:p),tp=$('tip');tp.innerHTML=`<b>${num(t.x)} ${cur[3]}</b><br>Snapmaker Orca ${sec(t.o.s)}<br>Trolli Slicer ${sec(t.t.s)}<br>${pc(sv(t))} less time`;tp.style.opacity=1;tp.style.left=Math.max(0,Math.min(W-190,X(t.x)+12))+'px';tp.style.top=Math.max(0,Yy(t.o.s)-40)+'px'};v.onpointerleave=()=>$('tip').style.opacity=0}
+$('tabs').onclick=e=>{const b=e.target.closest('button');if(!b)return;cur=Y[b.dataset.i];for(const q of $('tabs').children)q.setAttribute('aria-pressed',q===b);draw()};const ro=new ResizeObserver(draw);ro.observe($('plot'));
+// ---- table
+const GC={identical:'Identical',digits:'Same, last digit differs in a few lines',moved:'A few lines differ','only new':'Only the new version finishes','no file':'No file'},gc=t=>!t.same?'':t.same[0]==='moved'&&/fuzzy|lightning/.test(t.n)?'Random on purpose or in the old version':GC[t.same[0]]+(t.same[0]==='moved'?` (${t.same[1]} places)`:'');
+const label=t=>t.key?`<b>${esc(t.label||t.key)}</b><br><span class="small">${esc(t.key)} = ${esc(t.x)}${t.default?', normally '+esc(t.default):''}</span>`:`<b>${esc(t.g)}</b><br><span class="small">${esc(t.n.slice(2))}, ${t.ob} model${t.ob>1?'s':''}, ${t.tri.toLocaleString('en')} triangles</span>`;
+const cost=t=>t.n.startsWith('s-')&&base[t.y]&&t.t?.s?t.t.s/base[t.y].t.s-1:null,list=tests.filter(t=>!t.n.startsWith('c-')&&(t.o||t.t));let show=20;
+$('grp').innerHTML='<option value="">All tests</option>'+[...new Set(list.map(t=>t.g))].map(g=>`<option>${esc(g)}</option>`).join('');if([...$('grp').options].some(o=>o.value==='Setting'))$('grp').value='Setting';
+$('si').textContent=`${new Set(tests.filter(t=>t.n.startsWith('s-')).map(t=>t.key)).size} settings changed one at a time on a plate of five Benchies, plus ${list.filter(t=>!t.n.startsWith('s-')).length} other projects. “Setting costs” is how much longer Trolli Slicer takes with that setting than without it.`;
+const cell=(b)=>b?b.s?sec(b.s):b.e==='time'?'over 5 min':'no result':'–';
+function table(){const q=$('q').value.toLowerCase().trim(),g=$('grp').value,k={save:t=>-(ok(t)?sv(t):-9),least:t=>ok(t)?sv(t):9,cost:t=>-(cost(t)??-9),slow:t=>-(t.o?.s||t.t?.s||0)}[$('sort').value],a=list.filter(t=>(!g||t.g===g)&&(!q||(t.n+' '+(t.label||'')+' '+t.g+' '+(t.key||'')).toLowerCase().includes(q))).sort((x,y)=>k(x)-k(y));
+$('tb').innerHTML=a.slice(0,show).map(t=>{const c=cost(t),s=ok(t)?sv(t):null;return`<tr><td>${label(t)}</td><td class="n">${cell(t.o)}</td><td class="n">${cell(t.t)}</td><td class="n ${s>.05?'win':s<0?'lose':''}">${s==null?'':s<0?pc(-s)+' more':pc(s)}</td><td class="n">${ok(t)?t.o.r+' → '+t.t.r+' MB':''}</td><td class="n">${c==null?'':(c>=0?'+':'−')+pc(Math.abs(c))}</td><td>${gc(t)}</td></tr>`}).join('');$('cnt').textContent=`${Math.min(show,a.length)} of ${a.length}`;$('more').hidden=show>=a.length}
+for(const i of['q','grp','sort'])$(i).addEventListener('input',()=>{show=20;table()});$('more').onclick=()=>{show+=60;table()};table();
+// ---- where we are not better
+{const n=k=>`${P[0][2][k[0]][1]} polygons, ${k[1]} cop${k[1]==='1'?'y':'ies'}, ${P[2][2].find(q=>q[0]===k[2])[1].toLowerCase()}, ${k[3]} core${k[3]==='1'?'':'s'}`,r=[];let lost=0,all=0;for(const [k,v] of G){if(!v.trolli?.[0])continue;all++;let w=0;for(const [s] of S.slice(1))if(v[s]?.[0]&&v.trolli[0]/v[s][0]>1.02){r.push([v.trolli[0]/v[s][0]-1,k,s,v]);w=1}lost+=w}r.sort((a,b)=>b[0]-a[0]);
+const by={};r.forEach(q=>(by[q[2]]??=[]).push(q));const low=tests.filter(t=>ok(t)&&sv(t)<.1&&!t.n.startsWith('s-')).sort((a,b)=>sv(a)-sv(b));
+$('bad').innerHTML=`<div><h3>Another slicer is faster in ${lost} of ${all} combinations</h3>${Object.entries(by).map(([s,q])=>`<p><b>${NM[s]}: ${q.length}</b>. Largest difference: Trolli Slicer needs ${pc(q[0][0])} more time (${n(q[0][1])}: ${sec(q[0][3].trolli[0])} against ${sec(q[0][3][s][0])}).</p>`).join('')||'<p>None so far.</p>'}</div><div><h3>Projects with less than 10% saved</h3>${low.length?low.slice(0,8).map(t=>`<p>${esc(t.g)}, ${esc(t.n.slice(2))}: ${sec(t.o.s)} → ${sec(t.t.s)}, ${sv(t)<0?pc(-sv(t))+' more':pc(sv(t))+' less'}</p>`).join('')+(low.length>8?`<p class="small">and ${low.length-8} more, see the table above</p>`:''):'<p>None. Every project is at least 10% faster than with Snapmaker Orca.</p>'}</div>`}
+$('how').innerHTML=[['Amount',`${D.files.toLocaleString('en')} test files, ${D.runs.toLocaleString('en')} slicing runs. The fastest run of each counts, for every program.`],['Computer','Laptop with an Intel Core i9-9880H (8 cores) and 32 GB of memory, no graphics card used. Fewer cores means the program was only allowed to use that many; it does not imitate an older processor.'],['Versions','Trolli Slicer 0.5.2, Snapmaker Orca 2.4.3, OrcaSlicer 2.5.5, Bambu Studio 2.9.2, PrusaSlicer 2.9.8, CuraEngine 5.14.1. All ran without a window and without internet, one at a time.'],['Time','From starting the program until the G-code file is complete. That includes loading the model. Opening a window and drawing the preview are not included.'],['Same settings','Official 0.20 mm profile for the Snapmaker U1. Layer height, line widths, walls, infill and top and bottom layers were set to the same values in every program. OrcaSlicer, Bambu Studio and PrusaSlicer draw outer walls of the same length as ours to within 0.1%. Cura uses its own formula and books about 10% more filament per line. Tree supports look different in every slicer.'],['Cura','Only its slicing engine was measured, with settings worked out from the official definition. The Cura program around it needs extra time that is not counted here.'],['Same G-code','Our speed work must not change the print. Every project was also sliced with Trolli Slicer 0.5.0, from before the speed work, and compared line by line.'],['Who measured','The makers of Trolli Slicer. The tools and all raw numbers belong to this page, so anyone can repeat it.']].map(([a,b])=>`<dt>${a}</dt><dd>${b}</dd>`).join('');
+{const a=vs('original'),b=vs('orca');if(a.length>20)$('head').textContent=`${pc(med(a))} less slicing time than Snapmaker Orca, ${pc(med(b))} less than OrcaSlicer`}
+}</script></body></html>
