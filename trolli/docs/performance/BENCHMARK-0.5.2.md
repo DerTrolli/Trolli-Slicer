@@ -1,6 +1,6 @@
 # 145 difficult projects: 0.5.0, 0.5.1 and 0.5.2
 
-Measured on 2026-12-27 on the laptop server (Core i9-9880H, 8 cores, no graphics card), without the window. Every project was sliced at least twice with every version; the fastest run counts. All raw values: [benchmark-0.5.2.db](benchmark-0.5.2.db) (SQLite: `tests`, `runs`, `steps`, `compared`) and [benchmark-0.5.2.csv](benchmark-0.5.2.csv). The scripts are in `trolli/tools/bench/`.
+Measured on 2026-12-27 on the laptop server (Core i9-9880H, 8 cores, no graphics card), without the window. Every project was sliced at least twice with every version; the fastest run counts. All raw values: [benchmark-0.5.2.db](benchmark-0.5.2.db) (SQLite: `tests`, `runs`, `steps`, `compared`; the version `original` is Snapmaker Orca 2.4.3, `0.5.2pkg` the finished package) and [benchmark-0.5.2.csv](benchmark-0.5.2.csv). The scripts are in `trolli/tools/bench/`.
 
 The 0.5.2 column was measured a few hours after the other two, on a server that was a little slower by then. Six infill tests, one with adaptive layers and one with a modifier were therefore repeated with 0.5.1 and 0.5.2 in turns: the difference was 0 to 1 %. So the infill and support tests, where 0.5.2 looks a little slower, are really the same.
 
@@ -25,6 +25,38 @@ The 0.5.2 column was measured a few hours after the other two, on a server that 
 | Very detailed | 3 | 150 s | 69 s | 65 s | 57 % |
 | Walls and seams | 12 | 43 s | 31 s | 30 s | 30 % |
 | **All** | 138 | 1877 s | 1243 s | 997 s | 47 % |
+
+## Compared with the original
+
+22 projects without gradients, because the original has none. The original Snapmaker Orca 2.4.3 and the finished 0.5.2 package were run in turns, twice each, on the same server. The original had been measured twice more shortly before; the fastest run counts.
+
+| Test | Snapmaker Orca 2.4.3 | Trolli Slicer 0.5.2 | Less time | Memory |
+|---|---|---|---|---|
+| t-size-1 | 2.0 s | 1.6 s | 21 % | 207 → 195 MB |
+| t-size-4 | 8.6 s | 7.0 s | 19 % | 489 → 419 MB |
+| t-sizes-mix | 12.1 s | 9.7 s | 20 % | 591 → 460 MB |
+| t-layer-0.12 | 3.8 s | 3.0 s | 22 % | 302 → 285 MB |
+| t-wall-classic | 2.8 s | 1.7 s | 40 % | 244 → 212 MB |
+| t-wall-arachne | 3.6 s | 2.4 s | 33 % | 268 → 238 MB |
+| t-fill-cubic | 5.6 s | 4.8 s | 14 % | 332 → 301 MB |
+| t-fill-gyroid | 7.0 s | 6.3 s | 10 % | 580 → 509 MB |
+| t-sup-bunny-grid | 5.0 s | 4.5 s | 12 % | 299 → 275 MB |
+| t-sup-bunny-strong | 11.4 s | 10.3 s | 10 % | 579 → 528 MB |
+| t-sup-bunny-organic | 6.5 s | 5.6 s | 14 % | 472 → 457 MB |
+| t-multi-stripes | 9.2 s | 7.9 s | 14 % | 450 → 416 MB |
+| t-mech-plate | 27.8 s | 18.9 s | 32 % | 881 → 819 MB |
+| t-mech-helical | 7.6 s | 2.3 s | 70 % | 261 → 237 MB |
+| t-mech-lattice | 6.4 s | 4.6 s | 28 % | 376 → 308 MB |
+| t-mech-tower | 4.0 s | 2.7 s | 34 % | 241 → 208 MB |
+| t-mech-gears9 | 27.1 s | 12.3 s | 55 % | 813 → 663 MB |
+| t-detail-ball | 16.7 s | 14.5 s | 13 % | 782 → 680 MB |
+| t-vyper-benchy | 2.6 s | 2.2 s | 17 % | 268 → 256 MB |
+| q-s1 | 2.1 s | 1.6 s | 21 % | 198 → 188 MB |
+| q-s10 | 5.3 s | 3.2 s | 39 % | 470 → 381 MB |
+| q-s100 | 44.5 s | 20.0 s | 55 % | 2983 → 2226 MB |
+| **All 22** | 222 s | 147 s | 34 % | 12.1 → 10.3 GB |
+
+The G-code of the two is not the same on purpose: Trolli Slicer has other fixes and shorter ways. The original is also not always the same as itself: of 31 projects sliced two to four times, 8 gave different files (among them simple ones in one color). 0.5.2 gave the same file every time in the 22 projects above.
 
 ## One, ten and a hundred Benchies
 
