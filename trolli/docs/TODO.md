@@ -246,6 +246,7 @@ Results: `trolli/docs/performance/BENCHMARK-0.5.2.md`.
 
 - [x] Endless loop with staggered inner seams, random lightning infill, speed with many copies and holes
 - [x] Build and release 0.5.2 (Linux and Windows), tried in the hidden window
+- [ ] Next version: own direction and density for top and bottom are written (2026-12-27, asked for by the owner). Still to do once the speed comparison has finished: keep the 0.5.2 build folder, compile, run `trolli/tools/tests/layer_direction.py` (make, slice, check), compare G-code with the defaults against 0.5.2 (must be the same moves), look at simple and advanced view in the hidden window
 - [ ] Recognise equal models from separate files (ten Benchies: about 10 to 3 s)
 - [ ] Share cutting and walls between equal models with other colors
 - [ ] Gradients: cutting the lines at color borders is still the largest part

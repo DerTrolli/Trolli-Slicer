@@ -932,9 +932,19 @@ std::vector<SurfaceFill> group_fills(const Layer &layer, LockRegionParam &lock_p
                                                                    region_config.sparse_infill_rotate_template.value);
                     params.is_using_template_angle = !region_config.sparse_infill_rotate_template.value.empty();
                 } else {
-                    params.angle = calculate_infill_rotation_angle(layer.object(), layer.id(), region_config.solid_infill_direction.value,
-                                                                   region_config.solid_infill_rotate_template.value);
-                    params.is_using_template_angle = !region_config.solid_infill_rotate_template.value.empty();
+                    // Trolli Slicer: own directions for the top and the bottom. From OrcaSlicer 2.5.5, AGPL-3.0. A set direction is
+                    // the same on every layer, so it must not alternate by 90 degrees.
+                    const bool top_direction_set    = surface.is_top() && region_config.top_layer_direction.value >= 0.;
+                    const bool bottom_direction_set = surface.is_bottom() && region_config.bottom_layer_direction.value >= 0.;
+                    if (top_direction_set || bottom_direction_set) {
+                        params.angle = Geometry::deg2rad(top_direction_set ? region_config.top_layer_direction.value :
+                                                                             region_config.bottom_layer_direction.value);
+                        params.is_using_template_angle = true;
+                    } else {
+                        params.angle = calculate_infill_rotation_angle(layer.object(), layer.id(), region_config.solid_infill_direction.value,
+                                                                       region_config.solid_infill_rotate_template.value);
+                        params.is_using_template_angle = !region_config.solid_infill_rotate_template.value.empty();
+                    }
                 }
                 params.bridge_angle = float(surface.bridge_angle);
                 
@@ -2024,6 +2034,8 @@ void Layer::make_ironing()
 		double 		speed;
 		double 		angle;
         double 		inset;
+        // Trolli Slicer: the angle is the same on every layer.
+        bool 		fixed_angle = false;
 
 		bool operator<(const IroningParams &rhs) const {
 			if (this->extruder < rhs.extruder)
@@ -2054,12 +2066,15 @@ void Layer::make_ironing()
                 return true;
             if (this->inset > rhs.inset)
                 return false;
+            if (this->fixed_angle != rhs.fixed_angle)
+                return rhs.fixed_angle;
 			return false;
 		}
 
 		bool operator==(const IroningParams &rhs) const {
 			return this->extruder == rhs.extruder && this->just_infill == rhs.just_infill &&
-				   this->line_spacing == rhs.line_spacing && this->height == rhs.height && this->speed == rhs.speed && this->angle == rhs.angle && this->pattern == rhs.pattern && this->inset == rhs.inset;
+				   this->line_spacing == rhs.line_spacing && this->height == rhs.height && this->speed == rhs.speed && this->angle == rhs.angle && this->pattern == rhs.pattern && this->inset == rhs.inset &&
+				   this->fixed_angle == rhs.fixed_angle;
 		}
 
 		LayerRegion *layerm		= nullptr;
@@ -2107,6 +2122,15 @@ void Layer::make_ironing()
 				ironing_params.height 		= default_layer_height * 0.01 * config.ironing_flow;
 				ironing_params.speed 		= config.ironing_speed.values.front();
                 ironing_params.angle        = (config.ironing_angle >= 0 ? config.ironing_angle : config.infill_direction) * M_PI / 180.;
+                // Trolli Slicer: without an ironing angle of its own, ironing follows the direction set for the top.
+                ironing_params.fixed_angle  = config.ironing_angle < 0 && config.top_layer_direction >= 0;
+                if (ironing_params.fixed_angle) {
+                    ironing_params.angle = Geometry::deg2rad(config.top_layer_direction.value);
+                    if (config.align_infill_direction_to_model) {
+                        auto m = this->object()->trafo().matrix();
+                        ironing_params.angle += atan2(m(1, 0), m(0, 0));
+                    }
+                }
 				ironing_params.pattern      = config.ironing_pattern;
 				ironing_params.layerm 		= layerm;
 				by_extruder.emplace_back(ironing_params);
@@ -2202,6 +2226,7 @@ void Layer::make_ironing()
         // Create the filler object.
         f->spacing = ironing_params.line_spacing;
         f->angle = float(ironing_params.angle);
+        f->is_using_template_angle = ironing_params.fixed_angle;
         f->link_max_length = (coord_t) scale_(3. * f->spacing);
 		double  extrusion_height = ironing_params.height * f->spacing / nozzle_dmr;
 		float  extrusion_width  = Flow::rounded_rectangle_extrusion_width_from_spacing(float(nozzle_dmr), float(extrusion_height));

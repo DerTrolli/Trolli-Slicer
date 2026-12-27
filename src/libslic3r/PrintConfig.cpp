@@ -2606,6 +2606,27 @@ void PrintConfigDef::init_fff_params()
     def->mode = comAdvanced;
     def->set_default_value(new ConfigOptionFloat(45));
 
+    // Trolli Slicer: own directions for the top and the bottom. From OrcaSlicer 2.5.5, AGPL-3.0; there also in the simple view.
+    def = this->add("top_layer_direction", coFloat);
+    def->label = L("Top layer direction");
+    def->category = L("Strength");
+    def->tooltip = L("Fixed angle for the top solid infill and ironing lines.\nSet to -1 to follow the default solid infill direction.");
+    def->sidetext = "°";	// degrees, don't need translation
+    def->min = -1;
+    def->max = 360;
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionFloat(-1));
+
+    def = this->add("bottom_layer_direction", coFloat);
+    def->label = L("Bottom layer direction");
+    def->category = L("Strength");
+    def->tooltip = L("Fixed angle for the bottom solid infill lines.\nSet to -1 to follow the default solid infill direction.");
+    def->sidetext = "°";	// degrees, don't need translation
+    def->min = -1;
+    def->max = 360;
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionFloat(-1));
+
     def = this->add("sparse_infill_density", coPercent);
     def->label = L("Sparse infill density");
     def->category = L("Strength");
@@ -6479,6 +6500,7 @@ void PrintConfigDef::init_fff_params()
     def->sidetext = ("%");
     def->min = 0;
     def->max = 100;
+    def->mode     = comAdvanced; // Trolli Slicer: keeps the simple view short
     def->set_default_value(new ConfigOptionPercent(100));
 
     def           = this->add("bottom_surface_density", coPercent);
@@ -6490,6 +6512,7 @@ void PrintConfigDef::init_fff_params()
     def->sidetext = ("%");
     def->min      = 10;
     def->max      = 100;
+    def->mode     = comAdvanced; // Trolli Slicer: keeps the simple view short
     def->set_default_value(new ConfigOptionPercent(100));
 
 

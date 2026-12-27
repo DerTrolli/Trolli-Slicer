@@ -35,3 +35,5 @@ for lv in range(4):
             nm='g-%d-%d-%s'%(lv,cp,kd); objs=[ob(n) for _ in range(cp)]; _make(nm,'Comparison',objs,cfg,bed=0); T[-1].update(level=lv,copies=cp,kind=kd,size=w)
     print(n,len(t),'triangles',[round(q,1) for q in w],flush=True)
 json.dump(T,open(P+'grid.json','w'),indent=1)
+
+import subprocess; subprocess.run([sys.executable,HERE+'/place.py',P],check=True)   # 25 copies: positions as in the plain file

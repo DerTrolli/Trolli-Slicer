@@ -17,6 +17,20 @@ The internal compatibility version of the profiles and project files is still Sn
 
 **Installed versions (2026-12-27):** only 0.5.2 build 1 (branch `trolli`) is installed; the 0.5.1, 0.5.0, 0.4.0, 0.3.9, 0.3.7, 0.3.6, 0.3.5, 0.3.4, 0.3.3, 0.3.2, 0.3.1, 0.3.0, 0.2.0 and 0.1.5 installer bundles are kept locally, so each can be put back.
 
+## Next version (written, not compiled or tested yet)
+
+New, under Strength > Top/bottom shells, in the advanced view:
+- **Top layer direction, bottom layer direction:** an angle of their own for the lines of the top and the bottom. The infill and the solid layers inside keep theirs. -1 (the default) means as before. Ironing follows the top direction, unless an ironing angle is set. (From OrcaSlicer 2.5.5.)
+- **Top surface density, bottom surface density** are back in the menu. The function was always there, but Snapmaker's merge of November 2025 lost the two fields.
+
+The simple view stays as short as it was: OrcaSlicer shows these four there too, here they need the advanced view.
+
+Fixed on the way
+- Changing the top surface density from or to 0 % did not renew the top surface expansion.
+- The flow calibration ignores a top direction from the preset, so its test pattern stays the same.
+
+To print more plastic on purpose, use Quality > Top/bottom surface flow ratio (up to 2). Density only goes up to 100 %.
+
 ## 0.5.2 (no more freezing, faster with many copies and holes)
 
 Built, tested and installed on 2026-12-27, for Linux and Windows. No new settings.
