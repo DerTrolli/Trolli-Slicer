@@ -17,6 +17,48 @@ The internal compatibility version of the profiles and project files is still Sn
 
 **Installed versions (2026-12-27):** only 0.5.1 build 1 (branch `trolli`) is installed; the 0.5.0, 0.4.0, 0.3.9, 0.3.7, 0.3.6, 0.3.5, 0.3.4, 0.3.3, 0.3.2, 0.3.1, 0.3.0, 0.2.0 and 0.1.5 installer bundles are kept locally, so each can be put back.
 
+## 0.5.2 (no more freezing, faster with many copies and holes)
+
+Source finished on 2026-12-27, not built as a package and not installed yet. No new settings.
+
+Time until the file is finished, fastest run, on the laptop server with 8 cores, without the window. All 145 test projects: [BENCHMARK-0.5.2.md](trolli/docs/performance/BENCHMARK-0.5.2.md).
+
+| Project | 0.5.0 | 0.5.1 | 0.5.2 |
+|---|---|---|---|
+| 1 Benchy with a gradient | 4.0 s | 2.2 s | 2.1 s |
+| 100 equal Benchies, one color | 44.7 s | 40.0 s | 20.0 s |
+| 100 equal Benchies with a gradient | 211.5 s | 124.1 s | 48.1 s |
+| Plate with 256 holes, one color | 26.4 s | 24.6 s | 19.2 s |
+| Plate with 256 holes, gradient | 150.2 s | 47.3 s | 26.6 s |
+| Ball with 2 million triangles, gradient | 109.2 s | 33.4 s | 28.9 s |
+| All 138 projects that every version can slice | 1877 s | 1243 s | 997 s |
+
+Fixed (all of these are older than this fork)
+- **Slicing could go on forever.** With "Staggered inner seams" switched on, the slicer got stuck at walls that fold back on themselves. In the tests this happened with five projects painted in patches, in 0.5.0 and 0.5.1. (OrcaSlicer PR 17731.)
+- **Lightning infill was a matter of chance.** The same project gave another infill each time. Two causes: random numbers shared by all cores (OrcaSlicer PR 15311), and a distance measured from a point that was not set yet (repaired as in CuraEngine 5.0.0). Now it is always the same: 26 of 26 repeats.
+- Lightning infill: a second place where slicing could have gone on forever (OrcaSlicer PR 17066).
+- Tree supports and painted surfaces: checks against reading outside of tables (OrcaSlicer PR 16061).
+
+Faster
+- **Many copies:** the hull of a model is shared by its copies, and the brim only looks at neighbours that are close enough to touch.
+- **Many holes:** where a wall starts and ends is found without building a search table for every single wall.
+- **Gradients on models with many outlines:** lines are only cut with the outlines beside them. Where a line comes back to one of its own points, all outlines are used as before, because the order of the pieces depends on them.
+
+What is different in the G-code from 0.5.1
+- 63 of 145 projects: nothing.
+- 58: a few lines differ by at most 0.002 mm, from the repair of the seams.
+- 5: some inner walls start somewhere else, with the same amount of filament.
+- 2 with lightning infill: another infill, see above. 10 with fuzzy skin: random on purpose; with fixed random numbers only the last digit differs.
+- 5 got stuck before and now finish. 2 cannot be sliced in any version because of mistakes in the tests.
+- The speed changes alone change nothing.
+
+Tested
+- 182 original print tests, no failures. 145 difficult projects, each twice: sizes, 1 to 100 copies, all infills, supports, seams, fuzzy skin, beam interlocking, painting, mechanical parts, 2 million triangles, Vyper. Another 76 projects from earlier versions with and without the speed changes: 68 give the same G-code, one has random fuzzy skin, 7 cannot be sliced in either.
+
+Known
+- Not tried in the window, not on Windows, nothing printed.
+- Equal models from separate files are sliced one by one. Copying a model inside the slicer is faster: 3.2 instead of 10.1 s for ten Benchies.
+
 ## 0.5.1 (faster, less memory, the same G-code)
 
 No new settings and no other prints: this version does the same work in less time. The G-code is the same as in 0.5.0, command by command, except where 0.5.0 gave a different result by chance (see "Fixed").
@@ -45,7 +87,7 @@ Less memory
 - Linux: two seconds after slicing, memory that is no longer used goes back to the system.
 
 Fixed (all of these are older than this fork)
-- **Tree supports were a matter of chance.** Slim, strong and hybrid trees, and automatic supports with painted areas, came out differently each time or with another number of processor cores: one project sliced eleven times with 0.5.0 gave eleven different files with 1529 to 2225 mm of support filament. Now it is always the same (1578 mm; 0.5.0 on a single core: 1579 mm). Only fuzzy skin is still random, on purpose.
+- **Tree supports were a matter of chance.** Slim, strong and hybrid trees, and automatic supports with painted areas, came out differently each time or with another number of processor cores: one project sliced eleven times with 0.5.0 gave eleven different files with 1529 to 2225 mm of support filament. Now it is always the same (1578 mm; 0.5.0 on a single core: 1579 mm). Only fuzzy skin is still random, on purpose (corrected later: lightning infill was random too, see 0.5.2).
 - **Rafts and normal supports:** the limits for joining their lines were taken from whichever layer came first and used for all others. Now every layer uses its own. In some projects the result depended on the number of cores, in others it was always the same and is now slightly different (raft test: 1 mm of filament more of 1166 mm).
 - **Tiny crumbs in concentric infill.** In about one of 100 slicings, pieces of lines shorter than 0.1 mm were printed that should have been left out.
 - **Adaptive pressure advance** (off by default): after a filament change the slicer sometimes thought the right value was set when it was not. In one test project 40 places printed with the wrong value. Now 0 in seven projects.

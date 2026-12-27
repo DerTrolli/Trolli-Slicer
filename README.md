@@ -12,7 +12,7 @@ Not affiliated with Snapmaker. Licensed under AGPL-3.0, like the projects it is 
 - To-do list and research: [trolli/docs](trolli/docs)
 - Build and test scripts: [trolli/tools](trolli/tools)
 
-**Status:** 0.5.1 is installed on the PC of the owner (Linux) and ready for Windows as a ZIP under Releases (both 2026-12-27). Nothing of 0.5.0 and 0.5.1 has been printed yet.
+**Status:** 0.5.1 is installed on the PC of the owner (Linux) and ready for Windows as a ZIP under Releases (both 2026-12-27). Nothing of 0.5.0 and 0.5.1 has been printed yet. 0.5.2 is finished in the source, but not built as a package yet.
 
 ---
 
@@ -69,6 +69,7 @@ The original can already mix filaments and print a simple gradient. That part co
 - **Changed: colours that are not painted anywhere are skipped** when slicing. How much time that saves was not measured.
 - **Changed in 0.4.0: less work and memory while slicing.** (OrcaSlicer 16065, 16113, 16137 and 16183; one check switched off as in OrcaSlicer-FullSpectrum.) 0.5.0 slices the plate with four Benchies about 10 % faster again.
 - **New in 0.5.1: twice as fast on gradients, less memory, the same G-code.** Four gradient Benchies need 8.0 instead of 16.7 seconds and 550 instead of 730 MB on an 8-core computer without the window; a one-color Benchy 1.55 instead of 1.87 seconds. The preview needs about a quarter of the memory. See the [measurements](trolli/docs/performance/PERFORMANCE-0.5.1.md).
+- **New in 0.5.2: faster with many copies and many holes.** 100 equal Benchies with a gradient need 48 instead of 124 seconds (0.5.0: 212), a plate with 256 holes and a gradient 27 instead of 47 (0.5.0: 150). See the [145 test projects](trolli/docs/performance/BENCHMARK-0.5.2.md).
 
 ### Printer connection and privacy
 
@@ -103,7 +104,8 @@ The original can already mix filaments and print a simple gradient. That part co
 
 ### Robustness
 
-- **Fixed in 0.5.0: the same project gives the same G-code every time.** Before, two slices could differ, in the original too. Since 0.5.1 this also holds for rafts and for all kinds of tree supports, on every computer. Only fuzzy skin is random, on purpose.
+- **Fixed in 0.5.0: the same project gives the same G-code every time.** Before, two slices could differ, in the original too. Since 0.5.1 this also holds for rafts and for all kinds of tree supports, on every computer, and since 0.5.2 for lightning infill. Only fuzzy skin is random, on purpose.
+- **Fixed in 0.5.2: slicing could go on forever** with "Staggered inner seams" at walls that fold back on themselves, for example on models painted in patches. The original has this too.
 - **Fixed in 0.5.1: adaptive pressure advance** (off by default) could leave a wrong value in the printer after a filament change. The original has this too.
 - **Fixed in 0.5.1: tiny crumbs of plastic in concentric infill**, by chance in about one of 100 slicings, in the original too.
 - **Fixed in 0.5.0: opening the setup assistant again** no longer empties the filament list, which happened with two printers, in the original too.
@@ -133,7 +135,7 @@ The original can already mix filaments and print a simple gradient. That part co
 ## Not tested, known limits
 
 - **Only the Snapmaker U1 is used for real prints.** Other printers, including the repaired ones, are not tested on a real printer.
-- **0.5.0 and 0.5.1 on the real printer:** no print yet. All new switches of 0.5.0 are off until they are proven on a print. 0.5.1 gives the same G-code as 0.5.0.
+- **0.5.0 and 0.5.1 on the real printer:** no print yet. All new switches of 0.5.0 are off until they are proven on a print. 0.5.1 gives the same G-code as 0.5.0, apart from some supports, rafts and pressure advance values. 0.5.2 has not been tried in the window or on Windows either.
 - **Borders painted by hand over open air** stay where they are; only gradients and mixes keep bridges in one colour. The filling of a bridge keeps its own filament.
 - **Windows:** tested only on a rented Windows computer without a graphics card: setup, opening, slicing, same amounts as on Linux. Not yet on a normal PC, and nothing was sent to a printer from it.
 - **None of the Bambu Lab presets** is recorded as test-printed.

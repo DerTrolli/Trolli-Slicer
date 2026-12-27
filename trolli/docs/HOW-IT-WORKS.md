@@ -147,6 +147,17 @@ The plate with the four Benchies now takes 8 instead of nearly 17 seconds. The o
 
 That comparison also found three old faults, which the original has as well: some supports and rafts came out differently by chance, now and then a tiny crumb of plastic was printed inside, and one special setting ("adaptive pressure advance") sometimes used a wrong value.
 
+## What 145 difficult projects showed (0.5.2)
+
+We then sliced 145 difficult projects with every version: tiny and huge models, up to 100 copies, every infill, supports, fuzzy skin, a ball with 2 million triangles.
+
+- **Equal copies are cut into layers only once.** But the orders for the printer are written for every copy. That is why 100 Benchies took 40 seconds and one took less than 2. Much of that writing was repeated work. Now it is 20 seconds.
+- **Many holes are harder than many triangles.** Every hole is a wall with its own start, on every layer. A flat plate with 256 holes took longer than the ball with 2 million triangles.
+- **Some projects never finished.** With one seam setting the program ran in circles at walls that fold back on themselves. That is repaired. The original has this fault too.
+- **Lightning infill came out differently every time.** Now it is always the same.
+
+All 138 projects that every version can slice: 1877 seconds with 0.5.0, 1243 with 0.5.1, 997 with 0.5.2.
+
 ## How we worked
 
 1. **Print** something small, mostly cubes.
@@ -177,7 +188,7 @@ Things we took back or got wrong:
 - **The solid body inside**, on a print. So far it was only sliced.
 - **All new switches of 0.5.0**, on a print. They are off until then.
 - **Other printers.** Only the Snapmaker U1 is really tested.
-- **0.5.1**, on a print. It gives the same orders as 0.5.0.
+- **0.5.1 and 0.5.2**, on a print. The orders for the model are practically the same as in 0.5.0. Version 0.5.2 has not been tried in the window yet.
 - **Windows.** The program was made for Linux. The Windows version is new and was only tested by a script.
 
 ## Which version brought what
@@ -203,6 +214,7 @@ Things we took back or got wrong:
 | 0.4.0 | Solid body inside (off by default), shorter ways, repaired profiles for other printers | 47 automatic tests, one independent check of all changes, 20 projects sliced and compared with 0.3.9, hidden screen; not printed when its changelog entry was written |
 | 0.5.0 | Bridges in one colour, repaired low towers; as switches: cleaner tops, fewer colour changes, better seams and supports; painting survives a cut; first Windows version | 125 automatic tests, 33 slices checked move by move, compared with 0.4.0, independent checks of the finished program, Windows version tried on a rented computer; not printed when its changelog entry was written |
 | 0.5.1 | Twice as fast on gradients, less memory, same G-code; supports, rafts and infill no longer depend on chance | 109 projects sliced with 0.5.0 and 0.5.1 and compared line by line, then a second time and on one core; 182 + 125 automatic tests, hidden screen; not printed when its changelog entry was written |
+| 0.5.2 | No more endless slicing, lightning infill always the same, faster with many copies and holes | 145 difficult projects sliced twice and compared with 0.5.0 and 0.5.1, 182 automatic tests; not in the window, not printed when its changelog entry was written |
 
 ## Short answers to likely questions
 

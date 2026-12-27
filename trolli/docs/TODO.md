@@ -1,6 +1,6 @@
 # To-do list: Trolli Slicer
 
-Last updated 2026-12-26. The source now lives in this private repository.
+Last updated 2026-12-27. The source now lives in this private repository.
 
 ## 1. Current state
 
@@ -239,3 +239,17 @@ Flame graphs, layer map and all checked suggestions: `trolli/docs/performance/`.
 - Left out on purpose: measuring wall overhangs ahead, letter pictures beside the window, Clipper2 (changes the G-code; with the move to 2.5), curled edges with a search tree (U1 projects got slower: 8.29 instead of 8.18 s)
 - [ ] Command line only: a model slightly below the bed crashes in `PartPlate::check_outside`
 - The tree supports of the owner run as "organic" when the style is on default. The OrcaSlicer changes 17248 to 17252 were measured on other styles, so they are no proven gain here.
+
+## After the big test series of 2026-12-27 (0.5.2)
+
+Results: `trolli/docs/performance/BENCHMARK-0.5.2.md`.
+
+- [x] Endless loop with staggered inner seams, random lightning infill, speed with many copies and holes
+- [ ] Build and release 0.5.2 (Linux and Windows), try it in the hidden window first
+- [ ] Recognise equal models from separate files (ten Benchies: about 10 to 3 s)
+- [ ] Share cutting and walls between equal models with other colors
+- [ ] Gradients: cutting the lines at color borders is still the largest part
+- [ ] Steps of different models side by side (OrcaSlicer PR 17335), very detailed models (PR 16741), thousands of parts (PR 16733)
+- [ ] Brim and collision check compare every copy with every other one
+- [ ] Seam placing on one core (18 % on a model with many painted patches)
+- [ ] Tell OrcaSlicer about the unset point in the lightning infill (only with the owner's OK)
