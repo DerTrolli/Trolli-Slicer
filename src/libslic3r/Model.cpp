@@ -1461,6 +1461,8 @@ ModelVolume* ModelObject::add_volume(const ModelVolume &other, TriangleMesh &&me
 ModelVolume* ModelObject::add_volume_with_shared_mesh(const ModelVolume &other, ModelVolumeType type /*= ModelVolumeType::INVALID*/)
 {
     ModelVolume* v = new ModelVolume(this, other.m_mesh);
+    // Trolli Slicer: the same mesh has the same hull. It was calculated again for every copy.
+    v->m_convex_hull = other.m_convex_hull;
     if (type != ModelVolumeType::INVALID && v->type() != type)
         v->set_type(type);
     this->volumes.push_back(v);

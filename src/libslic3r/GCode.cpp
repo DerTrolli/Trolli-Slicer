@@ -2771,6 +2771,7 @@ void GCode::_do_export(Print& print, GCodeOutputStream& file, ThumbnailsGenerato
     // resets analyzer's tracking data
     m_last_height  = 0.f;
     m_last_layer_z = 0.f;
+    m_several_filaments = print.extruders().size() > 1;
     m_max_layer_z  = 0.f;
     m_last_width   = 0.f;
     m_is_role_based_fan_on.fill(false);
@@ -4851,8 +4852,29 @@ public:
             return;
         m_boxes.reserve(masks->size());
         for (const ExPolygon& mask : *masks)
-            if (!mask.contour.points.empty())
+            if (!mask.contour.points.empty()) {
                 m_boxes.emplace_back(box_of(mask.contour.points, SCALED_EPSILON));
+                m_outlines.push_back({m_boxes.back(), m_boxes.back(), &mask.contour});
+                for (const Polygon& hole : mask.holes)
+                    if (!hole.points.empty())
+                        m_outlines.push_back({m_boxes.back(), box_of(hole.points, SCALED_EPSILON), &hole});
+            }
+    }
+
+    // The outlines of the mask that can cut the path, in their order. A hole beside the path changes nothing on it, and a plate with
+    // hundreds of holes was cut with all of them for every single path. A path that comes back to one of its points gets them all: the
+    // order in which Clipper puts its pieces together there depends on every point of the mask, and it shall stay as it is.
+    Polygons beside(const Polyline& path) const
+    {
+        Polygons out;
+        if (!path.points.empty()) {
+            const Box  box = box_of(path.points, 0);
+            const bool all = comes_back(path.points);
+            for (const Outline& outline : m_outlines)
+                if (all || (overlap(box, outline.area) && overlap(box, outline.own)))
+                    out.emplace_back(*outline.polygon);
+        }
+        return out;
     }
 
     bool may_touch(const Polyline& path) const
@@ -4860,13 +4882,23 @@ public:
         if (path.points.empty())
             return false;
         const Box box = box_of(path.points, 0);
-        return std::any_of(m_boxes.begin(), m_boxes.end(), [&box](const Box& mask) {
-            return box.min_x <= mask.max_x && box.max_x >= mask.min_x && box.min_y <= mask.max_y && box.max_y >= mask.min_y;
-        });
+        return std::any_of(m_boxes.begin(), m_boxes.end(), [&box](const Box& mask) { return overlap(box, mask); });
     }
 
 private:
     struct Box { coord_t min_x, min_y, max_x, max_y; };
+    struct Outline { Box area; Box own; const Polygon* polygon; }; // area: of the contour around a hole
+    static bool overlap(const Box& a, const Box& b)
+    {
+        return a.min_x <= b.max_x && a.max_x >= b.min_x && a.min_y <= b.max_y && a.max_y >= b.min_y;
+    }
+    // Start and end of a wall that is closed do not count.
+    static bool comes_back(const Points& points)
+    {
+        Points sorted(points.begin(), points.size() > 1 && points.front() == points.back() ? points.end() - 1 : points.end());
+        std::sort(sorted.begin(), sorted.end(), [](const Point& a, const Point& b) { return a.x() < b.x() || (a.x() == b.x() && a.y() < b.y()); });
+        return std::adjacent_find(sorted.begin(), sorted.end()) != sorted.end();
+    }
     static Box box_of(const Points& points, coord_t grow)
     {
         Box box{points.front().x(), points.front().y(), points.front().x(), points.front().y()};
@@ -4879,13 +4911,15 @@ private:
         return {box.min_x - grow, box.min_y - grow, box.max_x + grow, box.max_y + grow};
     }
 
-    std::vector<Box> m_boxes;
+    std::vector<Box>     m_boxes;
+    std::vector<Outline> m_outlines;
 };
 
 static inline void append_clipped_path(const ExtrusionPath& src_path,
                                        const ExPolygons*    include_masks,
                                        const LocalZMaskBoxes& include_boxes,
                                        const ExPolygons*    exclude_masks,
+                                       const LocalZMaskBoxes& exclude_boxes,
                                        const double         flow_height_override,
                                        const bool           whole_layer,
                                        std::vector<ExtrusionPath>& dst)
@@ -4900,9 +4934,9 @@ static inline void append_clipped_path(const ExtrusionPath& src_path,
 
     Polylines segments{src_path.polyline};
     if (include_masks != nullptr && !include_masks->empty())
-        segments = intersection_pl(std::move(segments), *include_masks);
+        segments = intersection_pl(segments, include_boxes.beside(src_path.polyline));
     if (exclude_masks != nullptr && !exclude_masks->empty())
-        segments = diff_pl(std::move(segments), *exclude_masks);
+        segments = diff_pl(segments, exclude_boxes.beside(src_path.polyline));
 
     for (Polyline& segment : segments) {
         if (!segment.is_valid())
@@ -5043,6 +5077,7 @@ static std::unique_ptr<ExtrusionEntityCollection> clip_extrusion_collection_for_
     out->no_sort = source.no_sort;
     std::vector<LocalZLoopPieces::Run> cut_walls;
     const LocalZMaskBoxes              include_boxes(include_masks);
+    const LocalZMaskBoxes              exclude_boxes(exclude_masks);
 
     ExtrusionEntityCollection flattened = source.flatten(false);
     // Trolli Slicer: the cutting itself knows nothing of the other paths, so it runs on all cores. Everything that depends on
@@ -5062,7 +5097,7 @@ static std::unique_ptr<ExtrusionEntityCollection> clip_extrusion_collection_for_
     tbb::this_task_arena::isolate([&]() {
         tbb::parallel_for(tbb::blocked_range<size_t>(0, all_paths.size()), [&](const tbb::blocked_range<size_t>& range) {
             for (size_t i = range.begin(); i < range.end(); ++i)
-                append_clipped_path(*all_paths[i], include_masks, include_boxes, exclude_masks, flow_height_override, whole_layer, all_clipped[i]);
+                append_clipped_path(*all_paths[i], include_masks, include_boxes, exclude_masks, exclude_boxes, flow_height_override, whole_layer, all_clipped[i]);
         });
     });
     size_t next_path = 0;
@@ -7243,7 +7278,7 @@ LayerResult GCode::process_layer(const Print& print,
 
     // BBS: ordering instances by extruder
     const auto order_instances = [&](std::vector<ObjectByExtruder>& objects_by_extruder) {
-        const bool has_prime_tower = print.config().enable_prime_tower && print.extruders().size() > 1 &&
+        const bool has_prime_tower = print.config().enable_prime_tower && m_several_filaments &&
                                      ((print.config().print_sequence == PrintSequence::ByLayer &&
                                        print.config().print_order == PrintOrder::Default) ||
                                       (print.config().print_sequence == PrintSequence::ByObject && print.objects().size() == 1));
@@ -8485,10 +8520,14 @@ void GCode::extrude_loop(
         // 1: the currently printed external perimeter and 2: the neighbouring internal perimeter.
         int discoveredTouchingLines = 0;
         for (const ExtrusionEntity* ee : region_perimeters) {
-            auto                                potential_touching_line = ee->as_polyline();
-            AABBTreeLines::LinesDistancer<Line> potential_touching_line_distancer{potential_touching_line.lines()};
-            auto touching_line = potential_touching_line_distancer.all_lines_in_radius(pt, scale_(nozzle_diam));
-            if (touching_line.size()) {
+            // Trolli Slicer: look at the lines one after another. A search tree of all lines for a single question took much longer, for
+            // every hole of a plate with many holes again.
+            const Points potential_touching_line = ee->as_polyline().points;
+            const double radius                  = scale_(nozzle_diam);
+            bool         touching                = false;
+            for (size_t i = 1; i < potential_touching_line.size() && !touching; ++i)
+                touching = line_alg::distance_to_squared(Line(potential_touching_line[i - 1], potential_touching_line[i]), pt) < radius * radius;
+            if (touching) {
                 discoveredTouchingLines++;
                 if (discoveredTouchingLines > 1)
                     break; // found 2 touching lines. End the search early.

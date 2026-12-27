@@ -679,6 +679,8 @@ private:
     ExtrusionRole                       m_last_notgapfill_extrusion_role;
     // Support for G-Code Processor
     float                               m_last_height{ 0.0f };
+    // Trolli Slicer: print.extruders().size() > 1, asked for once per export and not for every filament of every layer
+    bool                                m_several_filaments{ false };
     float                               m_last_layer_z{ 0.0f };
     float                               m_max_layer_z{ 0.0f };
     float                               m_last_width{ 0.0f };

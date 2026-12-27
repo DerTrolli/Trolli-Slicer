@@ -1149,9 +1149,17 @@ static ExPolygons outer_inner_brim_area(const Print& print,
                     if (iao != ia) otherExPoly.push_back(tempArea[iao]);
 
                 auto offsetedTa = offset_ex(tempArea[ia], print.brim_flow().scaled_spacing() * 2, jtRound, SCALED_RESOLUTION);
-                if (!intersection_ex(offsetedTa, objectIslands).empty() ||
-                    !intersection_ex(offsetedTa, otherExPoly).empty() ||
-                    !intersection_ex(offsetedTa, otherExPolys).empty())
+                // Trolli Slicer: only shapes beside this one can touch it. All others were cut with it as well, which took long on a
+                // plate with many objects.
+                const BoundingBox bbox_ta = get_extents(offsetedTa);
+                auto touches = [&offsetedTa, &bbox_ta](const ExPolygons &others) {
+                    ExPolygons beside;
+                    for (const ExPolygon &other : others)
+                        if (bbox_ta.overlap(get_extents(other)))
+                            beside.push_back(other);
+                    return !beside.empty() && !intersection_ex(offsetedTa, beside).empty();
+                };
+                if (touches(objectIslands) || touches(otherExPoly) || touches(otherExPolys))
                     brimAreaMap[object->id()].push_back(tempArea[ia]);
             }
             expolygons_append(brim_area, brimAreaMap[object->id()]);
