@@ -69,6 +69,7 @@ for i,t in enumerate(TESTS):
             for s in (SL if (r+i)%2 else SL[::-1]):
                 if s in done: continue
                 if r>1 and db.execute('select 1 from runs where level=? and copies=? and kind=? and cores=? and slicer=? and round=1 and layers is null',(t['level'],t['copies'],t['kind'],c,s)).fetchone(): continue
+                if r>1 and (c!=8 or os.path.exists('%s/gcode/%s-%s.gcode.gz'%(B,t['name'],s))) and db.execute('select 1 from runs where level=? and copies=? and kind=? and cores=? and slicer=? and round=1 and layers>0 and seconds>20',(t['level'],t['copies'],t['kind'],c,s)).fetchone(): continue   # long runs differ by 0.6 % (at most 3.2 %) from one time to the next: once is enough
                 h=db.execute('select level,copies,cores from runs where slicer=? and kind=? and exit=-99 and level<=? and copies<=? and cores>=? limit 1',(s,t['kind'],t['level'],t['copies'],c)).fetchone()
                 if h:   # an easier project already took too long
                     db.execute('insert into runs(level,triangles,copies,kind,slicer,cores,round,exit,message,at) values(?,?,?,?,?,?,?,?,?,?)',(t['level'],t['triangles']//t['copies'],t['copies'],t['kind'],s,c,r,-98,'not run: over %d s already with level %d, %d copies, %d cores'%(LIMIT,*h),time.strftime('%F %T'))); db.commit(); continue
