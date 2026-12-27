@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # grid_run.py <show folder> <slicers a,b> <cores 1,2,4,8> <rounds> <regex> [limit s]: every slicer on the same base system, one after another; rows in grid.db
-import sys,os,json,re,subprocess,sqlite3,time,shutil,collections,zipfile
+import sys,os,json,re,subprocess,sqlite3,time,shutil,collections,zipfile,gzip
 B=os.path.abspath(sys.argv[1]); ROOT=os.path.dirname(B); SL=sys.argv[2].split(','); CO=[int(q) for q in sys.argv[3].split(',')]; ROUNDS=int(sys.argv[4]); RX=re.compile(sys.argv[5]); LIMIT=int(sys.argv[6]) if len(sys.argv)>6 else 300
 G=B+'/grid'; W='/work/'+os.path.basename(B); IMG='ghcr.io/flathub-infra/flatpak-github-actions:gnome-49'; TESTS=[t for t in json.load(open(G+'/grid.json')) if RX.search(t['name'])]
 db=sqlite3.connect(B+'/grid.db',timeout=60); db.executescript('''pragma journal_mode=wal; create table if not exists runs(id integer primary key,level int,triangles int,copies int,kind text,slicer text,cores int,round int,exit int,seconds real,cpu real,ram_mb int,bytes int,layers int,filament_g real,extruded text,md5 text,message text,at text);''')
@@ -53,8 +53,13 @@ def run(t,s,c,r):
     L=open(o+'/log.txt',errors='replace').read() if os.path.exists(o+'/log.txt') else ''; g=[q for q in g if os.path.getsize(o+'/'+q)]; msg='' if g else 'no result after %d s'%LIMIT if x==-99 else 'stopped (memory?)' if x in(-9,-1) else L.strip()[-1200:]
     ly,E,h=gcode(o+'/'+g[0]) if g else (None,{},None); by=os.path.getsize(o+'/'+g[0]) if g else None; mm=sum(v for v in E.values())
     db.execute('insert into runs(level,triangles,copies,kind,slicer,cores,round,exit,seconds,cpu,ram_mb,bytes,layers,filament_g,extruded,md5,message,at) values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',(t['level'],t['triangles']//t['copies'],t['copies'],t['kind'],s,c,r,x,float(sec),float(cpu),int(ram),by,ly,round(mm*2.40528*1.32/1000,2),json.dumps(E),h,msg,time.strftime('%F %T'))); db.commit()
-    keep=os.environ.get('KEEP')
-    if not keep: shutil.rmtree(o,ignore_errors=True)
+    os.makedirs(B+'/logs/grid',exist_ok=True); os.makedirs(B+'/gcode',exist_ok=True)   # between two runs, so it costs no measured time
+    if L: gzip.open('%s/logs/grid/%s-r%d.log.gz'%(B,n,r),'wt',3).write(L)
+    z='%s/gcode/%s-%s.gcode.gz'%(B,t['name'],s)   # the G-code once per project and slicer
+    if g and not os.path.exists(z):
+        with open(o+'/'+g[0],'rb') as f, gzip.open(z+'.new','wb',3) as q: shutil.copyfileobj(f,q,1<<20)
+        os.rename(z+'.new',z)
+    if not os.environ.get('KEEP'): shutil.rmtree(o,ignore_errors=True)
     return x,float(sec),int(ram),ly,round(mm*2.40528*1.32/1000,2)
 for i,t in enumerate(TESTS):
     for c in CO:

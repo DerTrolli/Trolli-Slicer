@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # run.py <show folder> <versions name=appfolder,...> <rounds> <cores a-b> <regex of test names> [limit s] [phase]: slices tests one after another, versions in turns, everything into results.db
 # Per run: time until the G-code file is complete, CPU time, highest memory, digest, filament and length per line type, estimated print time, settings really used
-import sys,os,json,re,subprocess,sqlite3,hashlib,time,shutil,collections
+import sys,os,json,re,subprocess,sqlite3,hashlib,time,shutil,collections,gzip
 B=os.path.abspath(sys.argv[1]); ROOT=os.path.dirname(B); VER=dict(q.split('=') for q in sys.argv[2].split(',')); ROUNDS=int(sys.argv[3]); CORES=sys.argv[4]; RX=re.compile(sys.argv[5]); LIMIT=int(sys.argv[6]) if len(sys.argv)>6 else 300; PHASE=sys.argv[7] if len(sys.argv)>7 else 'timed'; PART=[int(q) for q in sys.argv[8].split('/')] if len(sys.argv)>8 else [0,1]
 sys.path.insert(0,ROOT+'/bench')
 TESTS=[t for t in json.load(open(B+'/proj/tests.json')) if RX.search(t['name'])][PART[0]::PART[1]]
@@ -70,7 +70,11 @@ def run(t,v,r):
     if c and os.path.exists(L) and msg in('','Success.'): msg=('no result after %d s'%LIMIT if c==-99 else open(L,errors='replace').read()[-300:].strip().split('\n')[-1])
     if h[7]: msg+=' | not taken: '+', '.join(h[7])[:200]
     q=db.execute('insert into runs(test,version,phase,round,exit,seconds,cpu,ram_mb,md5,md5_moves,bytes,layers,lines,filament_g,print_s,extruded,message,at) values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',(n,v,PHASE,r,c,float(s),float(cpu),int(ram),h[0],h[1],os.path.getsize(g) if h[0] else None,h[2],h[3],h[4],h[5],h[6],msg,time.strftime('%F %T'))).lastrowid
-    if os.path.exists(L): db.executemany('insert into steps values(?,?,?)',[(q,k,x) for k,x in steps(L).items()]); os.remove(L)
+    if os.path.exists(L):
+        db.executemany('insert into steps values(?,?,?)',[(q,k,x) for k,x in steps(L).items()])
+        os.makedirs('%s/logs/%s'%(B,PHASE),exist_ok=True)
+        with open(L,'rb') as f, gzip.open('%s/logs/%s/%s-%s-r%d.log.gz'%(B,PHASE,n,v,r),'wb',3) as z: shutil.copyfileobj(f,z,1<<20)
+        os.remove(L)
     db.commit()
     if r>1: shutil.rmtree(o,ignore_errors=True)
     return c,float(s),int(ram)
