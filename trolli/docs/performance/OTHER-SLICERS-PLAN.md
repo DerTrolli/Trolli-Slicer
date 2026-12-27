@@ -23,6 +23,8 @@ The logs of the first round (`grid1`) and of the stage `basics` were not kept, o
 | Check for supports | 0.40 s | 0.20 s |
 | All | 5.7 s | 4.6 s |
 
+OrcaSlicer 2.5.5 needs 0.65 s for the same step "Generating perimeters" (ours 1.10 s) and 1.10 s for the infill lines, 5.5 s in all. It is the nearest relative of our code, so its walls are the first place to look for code to take over. Check first whether that comes from Clipper2, which changes the G-code.
+
 Highest memory with 8 cores: Trolli 173 MB = 94 own data + 78 program files; PrusaSlicer 144 = 90 + 55; Cura 98 = 80 + 18.
 
 ## Questions
