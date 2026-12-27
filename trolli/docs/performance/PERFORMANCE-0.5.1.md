@@ -15,6 +15,8 @@ Average of three runs each, taken in turns. Time is until the file is finished.
 | Ball with 2 million triangles (`fl-hipoly`) | 17.15 s | 14.76 s | -14 % | 814 MB | 713 MB |
 | Benchy for the Vyper (`vy-benchy`) | 1.87 s | 1.55 s | -17 % | 216 MB | 211 MB |
 
+On the PC of the owner (Ryzen 7 5800X, 16 threads, other programs running), four Benchies: 19.1 to 8.9 s, 780 to 605 MB.
+
 ## Steps
 
 | Step | Four Benchies afterwards | G-code |
