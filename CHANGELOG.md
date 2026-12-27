@@ -45,17 +45,18 @@ Less memory
 - Linux: two seconds after slicing, memory that is no longer used goes back to the system.
 
 Fixed (all of these are older than this fork)
-- **Supports and rafts were a matter of chance.** Slim, strong and hybrid trees, automatic supports with painted areas, and rafts could come out differently each time and on each computer. Now the same project gives the same supports, with one core or with many. Only fuzzy skin is still random, on purpose.
+- **Tree supports were a matter of chance.** Slim, strong and hybrid trees, and automatic supports with painted areas, came out differently each time or with another number of processor cores: one project sliced eleven times with 0.5.0 gave eleven different files with 1529 to 2225 mm of support filament. Now it is always the same (1578 mm; 0.5.0 on a single core: 1579 mm). Only fuzzy skin is still random, on purpose.
+- **Rafts and normal supports:** the limits for joining their lines were taken from whichever layer came first and used for all others. Now every layer uses its own. In some projects the result depended on the number of cores, in others it was always the same and is now slightly different (raft test: 1 mm of filament more of 1166 mm).
 - **Tiny crumbs in concentric infill.** In about one of 100 slicings, pieces of lines shorter than 0.1 mm were printed that should have been left out.
 - **Adaptive pressure advance** (off by default): after a filament change the slicer sometimes thought the right value was set when it was not. In one test project 40 places printed with the wrong value. Now 0 in seven projects.
 
 Tested
 - 182 original print tests and 125 tests of our own, no failures.
-- 109 projects against 0.5.0, every command and comment: gradients, mixes, supports, towers, print by object, other printers, painting. 91 are the same. 18 differ, all for the reasons under "Fixed" or because of random fuzzy skin.
+- 109 projects against 0.5.0, every command and comment: gradients, mixes, supports, towers, print by object, other printers, painting. 91 are the same. 18 differ, all for the reasons under "Fixed" or because of random fuzzy skin. In all of them except the fuzzy one, every printed line of the model itself is the same: 10 differ only in supports, raft or skirt, 7 only in the pressure advance values.
 - All 109 a second time, and once on a single core: the same files, except the one with fuzzy skin.
 - In the hidden window, against 0.5.0: 20 pictures of the preview, all views and sliders, are the same pixel for pixel. Four Benchies sliced and sent to a simulated printer: the same file as from 0.5.0. Cut, sliced, undone and sliced again: the same file once more. Memory after slicing 3.8 instead of 4.5 GB (without a graphics card, whose memory counts here as well).
 - The finished Linux package: all 109 projects sliced again, the same files as before (except fuzzy skin). Installed on the PC of the owner, two projects sliced there: the same moves. Four Benchies on that PC (Ryzen 7 5800X, other programs running): 8.9 instead of 19.1 s, 605 instead of 780 MB.
-- Windows version, built and tried on GitHub's rented Windows computer (no graphics card): setup assistant with the Vyper, opening projects and a model, slicing in the window and without it. The gradient project gives the same filament (73.98 g) and the same 540 color changes as on Linux, the Vyper project the same filament (1.97 g). The estimated times differ by a few seconds, as before.
+- Windows version, built and tried on GitHub's rented Windows computer (no graphics card): setup assistant with the Vyper, opening projects and a model, slicing in the window and without it. The gradient project gives the same filament (73.98 g) and the same 540 color changes as on Linux, the Vyper project the same filament (1.97 g). The estimated times differ by a few seconds, as before. Both projects are the same line by line in 0.5.0 and 0.5.1 for Windows. Windows and Linux differ from each other in about 0.3 % of the lines of the gradient project, in 0.5.0 exactly as in 0.5.1.
 
 Known
 - Nothing of 0.5.1 has been printed. As the commands are the same as in 0.5.0, the prints should be the same too.
