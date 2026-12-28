@@ -23,7 +23,7 @@ CASES={
 }
 def make(P,MD):
     src=open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','bench','make.py')).read(); sys.argv=['make.py',P,MD]; g={}
-    exec(compile(src[:src.index('ONLY=set(sys.argv[3]')],'make.py','exec'),g); g['ONLY']={1}
+    exec(compile(src[:src.index('ONLY=set(sys.argv[3]')],'make.py','exec'),g); g['ONLY']=None
     for h in ('5','5.2'): g['M']['box'+h]=g['box'](20,20,float(h))
     for n,(c,turn,*_) in CASES.items(): g['make']('ld-'+n,'direction',[g['ob']('box5',z=turn),g['ob']('box5.2',z=turn)],{**S,**c})
 def measure(f):
@@ -39,7 +39,7 @@ def measure(f):
                 if L>4: d[ty][ly][round(math.degrees(math.atan2(ny-y,nx-x)))%180]+=L
             x,y=nx,ny
     return d,vol
-def mains(layers): return {l:c.most_common(1)[0][0] for l,c in layers.items() if c}
+def mains(layers): return {l:c.most_common(1)[0][0] for l,c in layers.items() if sum(c.values())>100}   # without the narrow rings behind the walls (72 mm per layer)
 near=lambda a,b:min((a-b)%180,(b-a)%180)<=1
 def verdict(want,m):
     if want is None: return None

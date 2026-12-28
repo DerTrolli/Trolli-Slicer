@@ -17,7 +17,20 @@ The internal compatibility version of the profiles and project files is still Sn
 
 **Installed versions (2026-12-27):** only 0.5.2 build 1 (branch `trolli`) is installed; the 0.5.1, 0.5.0, 0.4.0, 0.3.9, 0.3.7, 0.3.6, 0.3.5, 0.3.4, 0.3.3, 0.3.2, 0.3.1, 0.3.0, 0.2.0 and 0.1.5 installer bundles are kept locally, so each can be put back.
 
-## Next version (written, not compiled or tested yet)
+## 0.5.3 (faster with one model too, setup and updates, settings for top and bottom)
+
+Time until the file is finished, fastest run, on the laptop server with 8 cores, without the window. One bunny model, normal print. All 144 combinations: [COMPARISON-0.5.3.md](trolli/docs/performance/COMPARISON-0.5.3.md).
+
+| Triangles | 0.5.2 | 0.5.3 | The fastest other slicer |
+|---|---|---|---|
+| 53,000 | 1.13 s | 0.92 s | Cura 0.84 s |
+| 211,000 | 1.84 s | 1.34 s | Cura 1.41 s |
+| 843,000 | 3.64 s | 2.08 s | Cura 2.33 s |
+| 3.4 million | 8.87 s | 3.64 s | Cura 4.15 s |
+
+With one model it is the fastest of six slicers in 33 of 48 combinations (0.5.2: 0), with 5 or 25 copies in 96 of 96.
+
+**Faster, with the same G-code:** loading, cutting, walls, seam and the polygon library that all of them use. Large models gain the most. What was changed and what each change brings: [OTHER-SLICERS-RESULTS.md](trolli/docs/performance/OTHER-SLICERS-RESULTS.md). "Smoother slopes" takes about half the time (test project: 15.5 → 7.7 s): the heights are worked out once instead of up to three times, and on all cores.
 
 New, under Strength > Top/bottom shells, in the advanced view:
 - **Top layer direction, bottom layer direction:** an angle of their own for the lines of the top and the bottom. The infill and the solid layers inside keep theirs. -1 (the default) means as before. Ironing follows the top direction, unless an ironing angle is set. (From OrcaSlicer 2.5.5.)
@@ -27,9 +40,7 @@ The simple view stays as short as it was: OrcaSlicer shows these four there too,
 
 **Setup for Windows:** `Trolli-Slicer-...-Windows-Setup.exe`, in English and German. It needs no administrator, adds a start menu entry, a desktop icon and an entry under "Apps", and keeps its settings in a folder of its own (`%APPDATA%\Trolli Slicer`), so Snapmaker Orca on the same PC is not touched. The ZIP without installation stays.
 
-**Updates:** the program asks the project's page on GitHub at the start whether there is a newer version (switch in Preferences > Updates, with a button to check now; also Help > Check for Update). The version from the setup then updates itself with one click: download, comparison with the checksum on GitHub, the usual question about unsaved work, install, start again. The ZIP and the Linux version open the download page. Only works once the project page is public.
-
-**Faster, with the same G-code:** loading, cutting, walls, seam and the polygon library that all of them use. Large models gain the most. What was changed and what each change brings: [OTHER-SLICERS-RESULTS.md](trolli/docs/performance/OTHER-SLICERS-RESULTS.md).
+**Updates:** the program asks the project's page on GitHub at the start whether there is a newer version (switch in Preferences > Updates, with a button to check now; also Help > Check for Update). The version from the setup then updates itself with one click: download, comparison with the checksum on GitHub, the usual question about unsaved work, install, start again. The ZIP and the Linux version open the download page.
 
 Fixed on the way
 - **Damaged models (doubled or turned triangles) could get another seam each time they were sliced.** Now it is always the same.
@@ -38,6 +49,14 @@ Fixed on the way
 - The flow calibration ignores a top direction from the preset, so its test pattern stays the same.
 
 To print more plastic on purpose, use Quality > Top/bottom surface flow ratio (up to 2). Density only goes up to 100 %.
+
+Tested
+- Same G-code as 0.5.2 after every single change: 112 of 113 projects; the last one has fuzzy skin, which is random on purpose. Seven more projects of the series are refused by every version.
+- The new directions and densities on two boxes, ten combinations, measured in the G-code (`trolli/tools/tests/layer_direction.py`): right on odd and even layers, with a turned model and with ironing; the solid layers inside do not change.
+- The setup with small stand-ins for the program on a Windows machine: 19 checks.
+
+Known limits
+- Nothing of 0.5.3 has been printed.
 
 ## 0.5.2 (no more freezing, faster with many copies and holes)
 
