@@ -14,7 +14,7 @@ export -f one; export B IMG SRC O
 c=$1; shift
 case $c in
 keep) cp --reflink=auto $B/wp/flame/build_flatpak/src/snapmaker-orca $B/flame/bin/$1; ls -la $B/flame/bin;;
-slice) v=$1; for p in ${2:-$L}; do echo "$v $p"; done | xargs -P3 -L1 bash -c 'one $0 $1 "" 0-15';;
+slice) v=$1; for p in ${2:-$L}; do echo "$v $p"; done | xargs -P5 -L1 bash -c 'one $0 $1 "" 0-15';;
 cmp) s=0; for p in ${3:-$L}; do a=$O/$1/$p; b=$O/$2/$p; na=$(ls $a/*.gcode 2>/dev/null | wc -l); nb=$(ls $b/*.gcode 2>/dev/null | wc -l)
   if [ $na = 0 ] || [ $na != $nb ]; then echo "$p: files $na $nb"; continue; fi
   r=same; for f in $a/*.gcode; do g=$b/$(basename "$f"); if ! cmp -s "$f.cmd" "$g.cmd"; then r="DIFFERENT $(diff "$f.cmd" "$g.cmd" | grep -c '^[<>]') lines"; elif ! cmp -s "$f.full" "$g.full" && [ "$r" = same ]; then r="commands $(diff "$f.full" "$g.full" | grep '^[<>]' | head -1 | cut -c1-80)"; fi; done
