@@ -1,7 +1,7 @@
 <!-- Plan written in the night to 2026-12-25 by research agents. It is not a description of what was built: see CHANGELOG.md. -->
 # Work package zshift: brick layers and Z anti-aliasing
 
-Base: `/var/home/trolli/Desktop/New Folder/orca-fork-build/step5`, HEAD 37c6f806b7 (0.4.0, Snapmaker Orca 2.4.3). Line numbers below are from this commit.
+Base: the source folder, HEAD 37c6f806b7 (0.4.0, Snapmaker Orca 2.4.3). Line numbers below are from this commit.
 Marks: **[read]** = read in source or on the page. **[assumed]** = reasoning, not tested. No build and no slice was run for this plan.
 
 ## 0. Result in short

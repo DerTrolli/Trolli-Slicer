@@ -1,7 +1,7 @@
 <!-- Plan written in the night to 2026-12-25 by research agents. It is not a description of what was built: see CHANGELOG.md. -->
 # Paint survives a changed mesh: cut, replace/reload, subdivision, surface textures
 
-Planned against `/var/home/trolli/Desktop/New Folder/orca-fork-build/step5`, commit 37c6f806b7. Line numbers are from that commit.
+Planned against the source folder, commit 37c6f806b7. Line numbers are from that commit.
 Marks: **[read]** seen in the source. **[measured]** result of the prototype in `/tmp/claude-1000/s/127075739499/scratchpad/plans/paint-proto/`. **[assumed]** not checked.
 The prototype is stand-alone C++ (Eigen only). Nothing was compiled inside the slicer, no G-code was sliced, no window was opened.
 

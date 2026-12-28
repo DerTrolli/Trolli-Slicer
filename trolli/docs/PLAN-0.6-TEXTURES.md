@@ -6,7 +6,7 @@
 
 ## 0.6: OrcaSlicer's texture tool as the base
 
-Base: "Texture Displacement" of OrcaSlicer **2.5.5** (AGPL-3.0, commit of tag `v2.5.5`), because it is finished, fast and has a live preview (tested by the owner's dad). What BumpMesh (CNC Kitchen, AGPL-3.0) does better goes on top. Our small tool of 0.5.0 (`SurfaceTexture`, a dialog without a preview) is replaced once the new one is proven.
+Base: "Texture Displacement" of OrcaSlicer **2.5.5** (AGPL-3.0, commit of tag `v2.5.5`), because it is finished, fast and has a live preview (tested by a second user). What BumpMesh (CNC Kitchen, AGPL-3.0) does better goes on top. Our small tool of 0.5.0 (`SurfaceTexture`, a dialog without a preview) is replaced once the new one is proven.
 
 | Step | What | Where |
 |---|---|---|
@@ -18,7 +18,7 @@ Base: "Texture Displacement" of OrcaSlicer **2.5.5** (AGPL-3.0, commit of tag `v
 
 State on 2026-12-28: all five steps are written on branch `texture-0.6`, not built into the program and never seen in a window.
 
-The 85 tests of the relief (78 of OrcaSlicer, 7 of ours; one of OrcaSlicer runs without sharp edges) pass, compiled on their own without the program.
+The 85 tests of the relief (78 of OrcaSlicer, 7 of ours; one of OrcaSlicer runs without sharp edges) pass, compiled on their own without the program. So do the 24 tests of the paint transfer (paint stays in place under a relief, cut and split keep the texture layers).
 
 Step 5 in detail. Already in OrcaSlicer's tool, which contains an older BumpMesh: fine triangles only where needed, triangle budget, large flat faces kept, untouched faces kept, nothing below the plate, relief in both directions, one picture like a stamp. Added from BumpMesh: sharp edges (`TextureBakeCrease.*`), faces that stay flat (`within_angle_limits()`), no new overhangs (`no_downward_z`). Repaired: edge fade in the default bake (`EdgeFade`), which OrcaSlicer 2.5.5 ignores.
 

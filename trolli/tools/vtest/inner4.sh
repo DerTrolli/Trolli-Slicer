@@ -10,7 +10,7 @@ echo "$DISPLAY" > display.txt
 BRANCH="${BRANCH:-trolli}"
 DATA="${DATA:-$HOME/.var/app/io.github.Snapmaker.Snapmaker_Orca/cache/orca-vtest-next}"
 PROJ="${2:-}"
-VT="/home/trolli/Desktop/New Folder/orca-fork-build/vtest"
+VT="${VT:-$HOME/orca-vtest}" # folder with start.sh, projects/, rec/ and site/
 PDIR="$VT/projects"
 setsid flatpak run --branch="$BRANCH" --arch=x86_64 --filesystem="$VT:ro" \
   --nosocket=wayland --nosocket=fallback-x11 --socket=x11 \

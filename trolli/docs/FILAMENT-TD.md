@@ -83,39 +83,9 @@ Same kind of table, same download folder (`https://s3.us-west-2.amazonaws.com/sn
 
 No value published by Bambu was found in the data sheets and hex tables that could be opened (2026-12-24; wiki and store pages could not be read, PLA Matte sheets were not checked). Third parties disagree: PLA Basic cyan is 1.7 on one site and 8 on another. Only values with a count of measurements: PLA Basic Jade White 5.6 (4), Black 0.6 (4), PLA Matte Charcoal 0.6 (2), https://3dprintsbyvic.com/filaments. Open data that may hold more: Open Filament Database (MIT, field `transmission_distance`, 16,675 variants), SpoolmanDB (MIT, same field). How many entries have a value was not checked.
 
-### Bambu PLA Matte, voted by users
+### Bambu PLA Matte
 
-From https://3dfilamentprofiles.com/filaments/bambu-lab/pla/matte (found by the owner, read 2026-12-24). The value with the most votes of the site's users, not from Bambu (Dark Red: 16 votes). The site turns programs away and its terms were not checked: do not ship this table with the slicer. Charcoal was measured as 0.6 elsewhere.
-
-| Colour | Hex | TD (mm) |
-|---|---|---|
-| Apple Green (11502) | #C2E189 | 1.2 |
-| Ash Gray (11102) | #9B9EA0 | 1 |
-| Bone White (11103) | #CBC6B8 | 3 |
-| Caramel (11803) | #AE835B | 1.5 |
-| Charcoal (11101) | #000000 | 1.5 |
-| Dark Blue (11602) | #042F56 | 1 |
-| Dark Brown (11801) | #7D6556 | 2 |
-| Dark Chocolate (11802) | #4D3324 | 0.1 |
-| Dark Green (11501) | #68724D | 1 |
-| Dark Red (11202) | #BB3D43 | 0.2 |
-| Desert Tan (11401) | #E8DBB7 | 1.1 |
-| Grass Green (11500) | #61C680 | 2 |
-| Ice Blue (11601) | #A3D8E1 | 3.5 |
-| Ivory White (11100) | #FFFFFF | 3.5 |
-| Latte Brown (11800) | #D3B7A7 | 2 |
-| Lemon Yellow (11400) | #F7D959 | 4 |
-| Lilac Purple (11700) | #AE96D4 | 2 |
-| Mandarin Orange (11300) | #F99963 | 3.2 |
-| Marine Blue (11600) | #0078BF | 2 |
-| Nardo Gray (11104) | #757575 | 1.5 |
-| Plum (11204) | #950051 | 2 |
-| Sakura Pink (11201) | #E8AFCF | 2.4 |
-| Scarlet Red (11200) | #DE4343 | 2 |
-| Sky Blue (11603) | #56B7E6 | 1 |
-| Terracotta (11203) | #B15533 | 0.8 |
-
-The same site for PLA Matte: density 1.31, flow 0.98, at most 22 mm3/s, pressure advance 0.02, nozzle 190-230 C, bed 35-45 C.
+Users of https://3dfilamentprofiles.com/filaments/bambu-lab/pla/matte vote on values. They are not from Bambu Lab, and the site's terms were not checked, so they are neither copied here nor used in the slicer.
 
 ## Calculating with TD (research, 2026-12-24)
 

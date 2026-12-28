@@ -1,7 +1,7 @@
 <!-- Plan written in the night to 2026-12-25 by research agents. It is not a description of what was built: see CHANGELOG.md. -->
 # Plan: solid body inside (`color_core`) - repairs, fast checker, faces that keep their colour
 
-Tree: `/var/home/trolli/Desktop/New Folder/orca-fork-build/step5` (branch `color-core`, 37c6f806b7). Nothing there was changed.
+Tree: the source folder (branch `color-core`, 37c6f806b7). Nothing there was changed.
 Words used below: **[read]** = seen in the source, **[measured]** = seen in sliced G-code or run on real geometry, **[assumed]** = not proven.
 
 ## 0. Result in short

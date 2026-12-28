@@ -1,7 +1,7 @@
 <!-- Plan written in the night to 2026-12-25 by research agents. It is not a description of what was built: see CHANGELOG.md. -->
 # Plan: prime tower
 
-Base: `/var/home/trolli/Desktop/New Folder/orca-fork-build/step5`, commit `37c6f806b7` (0.4.0). Line numbers are of that commit.
+Base: the source folder, commit `37c6f806b7` (0.4.0). Line numbers are of that commit.
 All upstream code named here is AGPL-3.0, same as our tree. PR states were read on 2026-12-25.
 
 Words: **nominal** = the normal per-layer filament loop (`tool_changes`). **Local-Z** = the changes for the lower/upper gradient passes (`local_z_tool_changes`). **Compacted tower** = `wipe_tower_no_sparse_layers = 1`.
