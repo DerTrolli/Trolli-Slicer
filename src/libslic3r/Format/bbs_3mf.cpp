@@ -58,6 +58,7 @@ namespace pt = boost::property_tree;
 
 #include <fast_float/fast_float.h>
 #include "MeshXmlReader.hpp"
+#include "ExtractInBackground.hpp"
 
 // Slightly faster than sprintf("%.9g"), but there is an issue with the karma floating point formatter,
 // https://github.com/boostorg/spirit/pull/586
@@ -2518,17 +2519,6 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
         XML_SetElementHandler(m_xml_parser, _BBS_3MF_Importer::_handle_start_model_xml_element, _BBS_3MF_Importer::_handle_end_model_xml_element);
         XML_SetCharacterDataHandler(m_xml_parser, _BBS_3MF_Importer::_handle_xml_characters);
 
-        struct CallbackData
-        {
-            XML_Parser& parser;
-            _BBS_3MF_Importer& importer;
-            const mz_zip_archive_file_stat& stat;
-
-            CallbackData(XML_Parser& parser, _BBS_3MF_Importer& importer, const mz_zip_archive_file_stat& stat) : parser(parser), importer(importer), stat(stat) {}
-        };
-
-        CallbackData data(m_xml_parser, *this, stat);
-
         // Trolli Slicer: the lists of points and triangles do not go through expat
         MeshSink   mesh_sink{m_curr_object, m_unit_factor};
         MeshReader mesh_reader(m_xml_parser, mesh_sink);
@@ -2539,17 +2529,13 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
 
         try
         {
-            mz_file_write_func callback = [](void* pOpaque, mz_uint64 file_ofs, const void* pBuf, size_t n)->size_t {
-                CallbackData* data = (CallbackData*)pOpaque;
-                if (!data->importer.m_mesh_reader->parse((const char*)pBuf, n, file_ofs + n == data->stat.m_uncomp_size) || data->importer.parse_error()) {
+            res = extract_in_background(archive, stat, [this, &mesh_reader, &stat](const char *data, size_t n, bool last) {
+                if (!mesh_reader.parse(data, n, last) || parse_error()) {
                     char error_buf[1024];
-                    ::snprintf(error_buf, 1024, "Error (%s) while parsing '%s' at line %d", data->importer.parse_error_message(), data->stat.m_filename, (int)data->importer.m_mesh_reader->line_number());
+                    ::snprintf(error_buf, 1024, "Error (%s) while parsing '%s' at line %d", parse_error_message(), stat.m_filename, (int)mesh_reader.line_number());
                     throw Slic3r::FileIOError(error_buf);
                 }
-                return n;
-            };
-            void* opaque = &data;
-            res = mz_zip_reader_extract_to_callback(&archive, stat.m_file_index, callback, opaque, 0);
+            });
         }
         catch (const version_error& e)
         {
@@ -5649,17 +5635,6 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
         XML_SetElementHandler(object_xml_parser, _BBS_3MF_Importer::ObjectImporter::_handle_object_start_model_xml_element, _BBS_3MF_Importer::ObjectImporter::_handle_object_end_model_xml_element);
         XML_SetCharacterDataHandler(object_xml_parser, _BBS_3MF_Importer::ObjectImporter::_handle_object_xml_characters);
 
-        struct CallbackData
-        {
-            XML_Parser& parser;
-            _BBS_3MF_Importer::ObjectImporter& importer;
-            const mz_zip_archive_file_stat& stat;
-
-            CallbackData(XML_Parser& parser, _BBS_3MF_Importer::ObjectImporter& importer, const mz_zip_archive_file_stat& stat) : parser(parser), importer(importer), stat(stat) {}
-        };
-
-        CallbackData data(object_xml_parser, *this, stat);
-
         // Trolli Slicer: the lists of points and triangles do not go through expat
         MeshSink   mesh_sink{current_object, object_unit_factor};
         MeshReader mesh_reader(object_xml_parser, mesh_sink);
@@ -5670,17 +5645,13 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
 
         try
         {
-            mz_file_write_func callback = [](void* pOpaque, mz_uint64 file_ofs, const void* pBuf, size_t n)->size_t {
-                CallbackData* data = (CallbackData*)pOpaque;
-                if (!data->importer.object_mesh_reader->parse((const char*)pBuf, n, file_ofs + n == data->stat.m_uncomp_size) || data->importer.object_parse_error()) {
+            res = extract_in_background(archive, stat, [this, &mesh_reader, &stat](const char *data, size_t n, bool last) {
+                if (!mesh_reader.parse(data, n, last) || object_parse_error()) {
                     char error_buf[1024];
-                    ::snprintf(error_buf, 1024, "Error (%s) while parsing '%s' at line %d", data->importer.object_parse_error_message(), data->stat.m_filename, (int)data->importer.object_mesh_reader->line_number());
+                    ::snprintf(error_buf, 1024, "Error (%s) while parsing '%s' at line %d", object_parse_error_message(), stat.m_filename, (int)mesh_reader.line_number());
                     throw Slic3r::FileIOError(error_buf);
                 }
-                return n;
-            };
-            void* opaque = &data;
-            res = mz_zip_reader_extract_to_callback(&archive, stat.m_file_index, callback, opaque, 0);
+            });
         }
         catch (const version_error& e)
         {
