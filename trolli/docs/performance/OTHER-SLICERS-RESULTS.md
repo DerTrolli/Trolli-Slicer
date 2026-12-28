@@ -43,6 +43,9 @@ Each change is measured alone against the one before (8 cores, middle of three r
 | Loading: convex hull and figures of the model at the same time | 0 | -2.0 % | -5.5 % | -0.6 % |
 | Seam part only after the cutting (memory) | +2.0 % | +0.1 % | +0.6 % | -0.7 % |
 | Cutting: compact edge numbers on all cores, model not copied | -0.2 % | -1.6 % | -2.8 % | -1.4 % |
+| Freed memory goes back to the system (Linux only) | -0.2 % | +0.1 % | +2.7 % | -0.9 % |
+
+The last one is for the memory: 588 -> 505 MB with 3.4 million triangles, 337 -> 294 MB with 835,000, 548 -> 523 MB with four Benchies.
 
 Differences below about 2 % are within the spread of the runs.
 
