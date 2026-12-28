@@ -246,6 +246,8 @@ Results: `trolli/docs/performance/BENCHMARK-0.5.2.md`.
 
 - [x] Endless loop with staggered inner seams, random lightning infill, speed with many copies and holes
 - [x] Build and release 0.5.2 (Linux and Windows), tried in the hidden window
+- [x] Comparison with five other slicers and with the original: 697 test files, 4,993 runs, interactive page (`trolli/docs/performance/COMPARISON-0.5.2.md`, 2026-12-28)
+- [ ] Smoother slopes (`zaa_enabled`) make a test project take 8 times as long: 15 of 16 s while the G-code is written, on one core. Make it faster with the same result
 - [ ] Next version: own direction and density for top and bottom are written (2026-12-27, asked for by the owner). Still to do once the speed comparison has finished: keep the 0.5.2 build folder, compile, run `trolli/tools/tests/layer_direction.py` (make, slice, check), compare G-code with the defaults against 0.5.2 (must be the same moves), look at simple and advanced view in the hidden window
 - [ ] Find out why PrusaSlicer, Cura and OrcaSlicer are sometimes faster or smaller with one model, and be at least as good everywhere with the same G-code (asked for by the owner 2026-12-27): `trolli/docs/performance/OTHER-SLICERS-PLAN.md`. First hint: walls take twice as long as in PrusaSlicer
 - [ ] Recognise equal models from separate files (ten Benchies: about 10 to 3 s)

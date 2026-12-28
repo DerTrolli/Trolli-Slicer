@@ -10,7 +10,7 @@ Everything runs on the build server in `~/lab/build/snapmaker-orca/show`, one pr
 | `grid_run.py` | polygons x copies x kind of print x cores, all six slicers, writes `grid.db` |
 | `peek.py` | looks inside every slicer while it works: log lines on one clock, memory, CPU and threads every 20 ms, into `peek/` (`stamp.cpp` puts times into OrcaSlicer's log); started by `after.sh` when `go.sh` is through |
 | `go.sh` | the whole series in order; finished runs are skipped, so it can be started again |
-| `same.py` | compares the G-code of 0.5.0 (before the speed work) and 0.5.2 |
+| `same.py` | compares the G-code of 0.5.0 (before the speed work) and 0.5.2, and the printed filament per line type where lines moved |
 | `export.py`, `build.py`, `page.html` | turn the results into the interactive page |
 
 ## Why the timing runs go one after another
@@ -25,3 +25,5 @@ Measured on 2026-12-27 (8 real cores, 16 threads; five bunnies, seconds alone an
 | 8 + 4 cores (shared real cores) | 1.75 -> 2.30 (+31 %) | | 7.06 -> 7.8 |
 
 So only checks without times run side by side. To save time, the second round leaves out runs that took more than 20 s, except the one with 8 cores that keeps the G-code: two runs of that length differ by 0.6 % (at most 3.2 %, 14 pairs).
+
+Results of 2026-12-28: `trolli/docs/performance/COMPARISON-0.5.2.md`.

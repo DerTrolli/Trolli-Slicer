@@ -158,7 +158,7 @@ We then sliced 145 difficult projects with every version: tiny and huge models, 
 
 All 138 projects that every version can slice: 1877 seconds with 0.5.0, 1243 with 0.5.1, 997 with 0.5.2.
 
-We also compared with the original Snapmaker Orca, on 22 projects without gradients: 147 instead of 222 seconds, a third less.
+We also compared with the original Snapmaker Orca, on 641 projects: the middle value is a third less time (34 %), and none was slower. Then we let four other slicers do the same work. With several copies on the plate, Trolli Slicer was the fastest in all 96 combinations. With a single model it never was: there PrusaSlicer or Cura won. Why that is so is the next thing we look into.
 
 ## How we worked
 
