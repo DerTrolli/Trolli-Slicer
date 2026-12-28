@@ -271,6 +271,19 @@ Model Model::read_from_file(const std::string&                                  
     else if (boost::algorithm::iends_with(input_file, ".obj")) {
         ObjInfo                 obj_info;
         result = load_obj(input_file.c_str(), &model, obj_info, message);
+        // OrcaSlicer: keep the model's own UV channel, for textures that are laid out the way the model says
+        // (TextureProjectionMethod::ModelUV). There is one per face only if every face named a known material, hence the size
+        // check. V is flipped to the convention DecodedHeightTexture samples in.
+        if (result && !obj_info.uvs.empty() && !model.objects.empty() && !model.objects.back()->volumes.empty()) {
+            ModelVolume &volume    = *model.objects.back()->volumes[0];
+            const size_t num_faces = volume.mesh().its.indices.size();
+            if (obj_info.uvs.size() == num_faces) {
+                volume.texture_uv.resize(num_faces * 3);
+                for (size_t face = 0; face < num_faces; ++face)
+                    for (size_t k = 0; k < 3; ++k)
+                        volume.texture_uv[face * 3 + k] = Vec2f(obj_info.uvs[face][k].x(), 1.f - obj_info.uvs[face][k].y());
+            }
+        }
         if (result){
             unsigned char first_extruder_id;
             if (obj_info.vertex_colors.size() > 0) {
@@ -2318,8 +2331,10 @@ void ModelObject::split(ModelObjectPtrs* new_objects, bool keep_paint)
                 new_object->add_instance(*model_instance);
             const size_t paint_idx = first_paint + size_t(&mesh - meshes.data());
             ModelVolume* new_vol = new_object->add_volume(*volume, std::move(mesh));
-            if (paint_idx < all_paint.size())
+            if (paint_idx < all_paint.size()) {
                 apply_paint(*new_vol, std::move(all_paint[paint_idx]));
+                copy_texture_layers(*volume, *new_vol);
+            }
 
             if (is_multi_volume_object) {
                 // The texture layers fit too, as the triangles are the same.
@@ -3116,8 +3131,11 @@ size_t ModelVolume::split(unsigned int max_extruders, bool keep_paint)
         else
             this->object->volumes.insert(this->object->volumes.begin() + (++ivolume), new ModelVolume(object, *this, std::move(mesh)));
 
-        if (!paint.empty())
+        if (!paint.empty()) {
             apply_paint(*this->object->volumes[ivolume], std::move(paint[&mesh - meshes.data()]));
+            if (this->object->volumes[ivolume] != this)
+                copy_texture_layers(*this, *this->object->volumes[ivolume]);
+        }
         this->object->volumes[ivolume]->set_offset(Vec3d::Zero());
         this->object->volumes[ivolume]->center_geometry_after_creation();
         this->object->volumes[ivolume]->translate(offset);

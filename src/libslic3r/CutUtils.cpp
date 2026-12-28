@@ -66,8 +66,10 @@ static void add_cut_volume(TriangleMesh& mesh, ModelObject* object, const ModelV
     mesh.transform(cut_matrix);
     ModelVolume* vol = object->add_volume(mesh);
     vol->set_type(type);
-    if (paint)
+    if (paint) {
         apply_paint(*vol, std::move(new_paint));
+        copy_texture_layers(*src_volume, *vol);
+    }
 
     vol->name = src_volume->name + suffix;
     // Don't copy the config's ID.
@@ -462,6 +464,7 @@ static void merge_solid_parts_inside_object(ModelObjectPtrs& objects, bool keep_
         TriangleMesh mesh;
         std::string  gradient_anchors; // Trolli Slicer: the merged part keeps the gradient direction of the first one that has any
         PaintSet     paint;            // and the paint of all of them, joined like the meshes
+        const ModelVolume* textured = nullptr; // the first one with textures
         int          filament = 0;     // and their own filament, if it is the same for all, -1 if not
         // Merge all SolidPart but not Connectors
         for (const ModelVolume* mv : mo->volumes) {
@@ -472,6 +475,8 @@ static void merge_solid_parts_inside_object(ModelObjectPtrs& objects, bool keep_
                 const int own = mv->config.has("extruder") ? mv->config.extruder() : 0;
                 filament      = mesh.empty() || own == filament ? own : -1;
                 mesh.merge(m);
+                if (!textured && !mv->texture_displacement_layers.empty())
+                    textured = mv;
                 if (gradient_anchors.empty())
                     gradient_anchors = transformed_gradient_anchors(mv->mmu_segmentation_facets.gradient_anchors(), mv->get_matrix().linear());
             }
@@ -481,6 +486,8 @@ static void merge_solid_parts_inside_object(ModelObjectPtrs& objects, bool keep_
             new_volume->name = mo->name;
             new_volume->mmu_segmentation_facets.set_gradient_anchors(gradient_anchors);
             apply_paint(*new_volume, std::move(paint));
+            if (textured)
+                copy_texture_layers(*textured, *new_volume);
             if (keep_paint && filament > 0)
                 new_volume->config.set("extruder", filament);
             // Delete all merged SolidPart but not Connectors

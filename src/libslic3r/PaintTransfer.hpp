@@ -1,6 +1,6 @@
 #pragma once
 
-// Trolli Slicer: carries everything painted on a mesh (supports, seam, colours, fuzzy skin) over to a changed mesh.
+// Trolli Slicer: carries everything painted on a mesh (supports, seam, colours, fuzzy skin, areas of textures) over to a changed mesh.
 // Paint is stored by triangle number and as a tree of splits inside each triangle, so it only fits the mesh it was painted
 // on. Here the painted areas themselves are carried over: exactly for triangles that did not change, by area for the rest.
 // Ideas from two other slicers, both AGPL-3.0: the cut remembers the source of each triangle (Bambu Studio,
@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "Point.hpp"
+#include "TextureDisplacement.hpp"
 #include "TriangleMesh.hpp"
 #include "TriangleSelector.hpp"
 
@@ -19,8 +20,10 @@ namespace Slic3r {
 
 class ModelVolume;
 
-// The four kinds of paint of a part: supports, seam, colours, fuzzy skin.
-using PaintSet = std::array<TriangleSelector::TriangleSplittingData, 4>;
+// The kinds of paint of a part: supports, seam, colours, fuzzy skin, and behind them the areas of its texture layers.
+constexpr size_t FIRST_TEXTURE_PAINT = 4;
+constexpr size_t PAINT_KINDS         = FIRST_TEXTURE_PAINT + TEXTURE_DISPLACEMENT_MAX_LAYERS;
+using PaintSet = std::array<TriangleSelector::TriangleSplittingData, PAINT_KINDS>;
 
 struct PaintTransferOptions
 {
@@ -29,14 +32,15 @@ struct PaintTransferOptions
     double                max_distance = 0.3;   // only without parents: how far the new surface may be from the old one
     double                max_angle    = 45.;   // degrees, only without parents: keeps the two sides of a thin wall apart
     bool                  fill_gaps    = false; // only without parents: the new surface is all old surface, so nothing of it is left open
+    bool                  old_normals  = false; // only without parents: the direction of a new triangle is that of the old surface next to it
     int                   max_nodes_per_face = 2000000;
     std::function<void()> throw_on_cancel;
 };
 
 struct PaintTransferStats
 {
-    std::array<double, 4> area_before{}; // painted area of each kind
-    std::array<double, 4> area_after{};
+    std::array<double, PAINT_KINDS> area_before{}; // painted area of each kind
+    std::array<double, PAINT_KINDS> area_after{};
     bool                  truncated = false; // so much detail that some edges are coarser than asked for
 };
 
@@ -51,6 +55,7 @@ public:
 
     bool empty() const;            // nothing is painted
     void drop(size_t kind) { m_kinds[kind] = Kind(); }
+    void drop_textures() { for (size_t i = FIRST_TEXTURE_PAINT; i < PAINT_KINDS; ++i) this->drop(i); }
     void translate(const Vec3f &shift);
     const indexed_triangle_set &mesh() const { return m_mesh; }
     bool mirrored() const { return m_mirrored; }
@@ -74,13 +79,13 @@ public:
         bool   parse(size_t &bit, int node, int depth);
         double painted_share(int node) const; // of the area of the triangle
     };
-    const std::array<Kind, 4> &kinds() const { return m_kinds; }
+    const std::array<Kind, PAINT_KINDS> &kinds() const { return m_kinds; }
 
 private:
-    void load(const std::array<const TriangleSelector::TriangleSplittingData *, 4> &paint);
+    void load(const std::array<const TriangleSelector::TriangleSplittingData *, PAINT_KINDS> &paint);
 
     indexed_triangle_set m_mesh;
-    std::array<Kind, 4>  m_kinds;
+    std::array<Kind, PAINT_KINDS>  m_kinds;
     bool                 m_mirrored = false;
 };
 
@@ -91,11 +96,19 @@ bool has_paint(const ModelVolume &volume);
 PaintSet transfer_paint(const PaintSource &source, const indexed_triangle_set &mesh, const std::vector<int> *parents,
                         const PaintTransferOptions &options = {}, PaintTransferStats *stats = nullptr);
 
+// For a mesh whose surface was moved away from the old one by a texture, with other triangles: every point gets the paint of
+// the place on the old surface it is closest to, so walls of the relief have the paint of the line they stand on.
+PaintSet transfer_paint_to_relief(const PaintSource &source, const indexed_triangle_set &relief, PaintTransferOptions options = {},
+                                  PaintTransferStats *stats = nullptr);
+
 // Default options for meshes in the coordinates of this part, which may be scaled.
 PaintTransferOptions paint_transfer_options(const ModelVolume &volume);
 
-// Replaces the four kinds of paint of a part.
+// Replaces all kinds of paint of a part.
 void apply_paint(ModelVolume &volume, PaintSet &&paint);
+
+// Everything of the texture tool but the painted areas and the UV map, for a new part made from `from`.
+void copy_texture_layers(const ModelVolume &from, ModelVolume &to);
 
 // Joins the paint of meshes that were joined with its_merge(). Exact, only the triangle numbers move.
 void append_paint(TriangleSelector::TriangleSplittingData &to, const TriangleSelector::TriangleSplittingData &from, int first_face);

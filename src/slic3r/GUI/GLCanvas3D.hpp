@@ -620,6 +620,7 @@ private:
 #endif
     unsigned int m_last_w, m_last_h;
     bool m_in_render;
+    static int s_frames_in_progress; // see is_frame_in_progress()
     wxTimer m_timer;
     wxTimer m_timer_set_color;
     LayersEditing m_layers_editing;
@@ -885,6 +886,9 @@ public:
     void on_change_color_mode(bool is_dark, bool reinit = true);
     const bool get_dark_mode_status() { return m_is_dark; }
     void set_as_dirty();
+    // OrcaSlicer: whether a canvas is being drawn right now. Other windows that share the OpenGL context (the UV pane of the
+    // texture tool) wait until it is done: taking the context away in between is a fatal X error on Mesa.
+    static bool is_frame_in_progress() { return s_frames_in_progress > 0; }
     void requires_check_outside_state() { m_requires_check_outside_state = true; }
 
     unsigned int get_volumes_count() const;

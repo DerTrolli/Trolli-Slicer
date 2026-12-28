@@ -84,6 +84,7 @@ public:
         FdmSupports,
         Seam,
         FuzzySkin,
+        TextureDisplacement,
         MmSegmentation,
         Emboss,
         Svg,

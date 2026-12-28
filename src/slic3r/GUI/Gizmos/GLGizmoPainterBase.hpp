@@ -30,7 +30,8 @@ enum class PainterGizmoType {
     FDM_SUPPORTS,
     SEAM,
     MM_SEGMENTATION,
-    FUZZY_SKIN
+    FUZZY_SKIN,
+    TEXTURE_DISPLACEMENT
 };
 
 class TriangleSelectorGUI : public TriangleSelector {
@@ -40,6 +41,9 @@ public:
     virtual ~TriangleSelectorGUI();
 
     virtual void render(ImGuiWrapper* imgui, const Transform3d& matrix);
+    // The contour of the area a click would fill, as render() last built it: for a tool that draws over the selector and has
+    // to put the contour back on top.
+    void         render_paint_contour(const Transform3d& matrix);
     //void         render(const Transform3d& matrix) { this->render(nullptr, matrix); }
     void         set_wireframe_needed(bool need_wireframe) { m_need_wireframe = need_wireframe; }
     bool         get_wireframe_needed() { return m_need_wireframe; }
@@ -123,7 +127,6 @@ protected:
     bool HasOwnedGlResources() const;
 
     void update_paint_contour();
-    void render_paint_contour(const Transform3d& matrix);
 
     bool                                m_need_wireframe {false};
 };
@@ -410,6 +413,10 @@ public:
 
 protected:
     virtual void render_triangles(const Selection& selection) const;
+    // The same without the parts in `skip`: the texture tool draws a preview in their place.
+    void render_triangles(const Selection& selection, const std::vector<const ModelVolume*>& skip) const;
+    // True while a paint or erase stroke is under way.
+    bool is_painting() const { return m_button_down != Button::None; }
     void render_cursor();
     void render_cursor_circle();
     void render_cursor_sphere(const Transform3d& trafo) const;

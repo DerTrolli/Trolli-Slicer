@@ -459,6 +459,17 @@ size_t KindTransfer::transfer_face(int face, double min_edge, Chunk &chunk, Scra
             normal = Vec3d::UnitZ(); // has no area, but it is listed as painted or not all the same
         else
             return 0;
+        if (m_options.old_normals) {
+            size_t nearest = 0;
+            Vec3f  point;
+            AABBTreeIndirect::squared_distance_to_indexed_triangle_set(m_old.vertices, m_old.indices, m_tree, Vec3f((t[0] + t[1] + t[2]) / 3.f), nearest, point);
+            if (nearest < m_old.indices.size()) {
+                this->old_corners(int(nearest), q);
+                const Vec3d n = (q[1] - q[0]).cast<double>().cross((q[2] - q[0]).cast<double>());
+                if (const double l = n.norm(); l > 1e-14)
+                    normal = (m_mirrored ? -1. : 1.) / l * n;
+            }
+        }
         const Vec3f margin = Vec3f::Constant(float(m_max_distance));
         const Eigen::AlignedBox<float, 3> box(t[0].cwiseMin(t[1]).cwiseMin(t[2]) - margin, t[0].cwiseMax(t[1]).cwiseMax(t[2]) + margin);
         bool painted = false;
@@ -681,14 +692,14 @@ double face_area(const indexed_triangle_set &its, size_t face)
     return 0.5 * (its.vertices[f[1]].cast<double>() - a).cross(its.vertices[f[2]].cast<double>() - a).norm();
 }
 
-std::array<const FacetsAnnotation *, 4> annotations(const ModelVolume &volume)
+// Volume: ModelVolume or const ModelVolume
+template<class Volume> auto annotations(Volume &volume)
 {
-    return {&volume.supported_facets, &volume.seam_facets, &volume.mmu_segmentation_facets, &volume.fuzzy_skin_facets};
-}
-
-std::array<FacetsAnnotation *, 4> annotations(ModelVolume &volume)
-{
-    return {&volume.supported_facets, &volume.seam_facets, &volume.mmu_segmentation_facets, &volume.fuzzy_skin_facets};
+    std::array<decltype(&volume.supported_facets), PAINT_KINDS> out{&volume.supported_facets, &volume.seam_facets, &volume.mmu_segmentation_facets,
+                                                                    &volume.fuzzy_skin_facets};
+    for (size_t i = FIRST_TEXTURE_PAINT; i < PAINT_KINDS; ++i)
+        out[i] = &volume.texture_displacement_facet(int(i - FIRST_TEXTURE_PAINT));
+    return out;
 }
 
 // The share of the painted area that arrives on `mesh`, 1 if there is none.
@@ -762,16 +773,22 @@ PaintSource::PaintSource(const ModelVolume &volume, const Transform3d &to_common
     : m_mesh(volume.mesh().its), m_mirrored(to_common.linear().determinant() < 0.)
 {
     its_transform(m_mesh, to_common);
-    const auto source = annotations(volume);
-    this->load({&source[0]->get_data(), &source[1]->get_data(), &source[2]->get_data(), &source[3]->get_data()});
+    std::array<const TriangleSelector::TriangleSplittingData *, PAINT_KINDS> paint;
+    const auto                                                              source = annotations(volume);
+    for (size_t i = 0; i < PAINT_KINDS; ++i)
+        paint[i] = &source[i]->get_data();
+    this->load(paint);
 }
 
 PaintSource::PaintSource(indexed_triangle_set mesh, const PaintSet &paint) : m_mesh(std::move(mesh))
 {
-    this->load({&paint[0], &paint[1], &paint[2], &paint[3]});
+    std::array<const TriangleSelector::TriangleSplittingData *, PAINT_KINDS> pointers;
+    for (size_t i = 0; i < PAINT_KINDS; ++i)
+        pointers[i] = &paint[i];
+    this->load(pointers);
 }
 
-void PaintSource::load(const std::array<const TriangleSelector::TriangleSplittingData *, 4> &paint)
+void PaintSource::load(const std::array<const TriangleSelector::TriangleSplittingData *, PAINT_KINDS> &paint)
 {
     for (size_t i = 0; i < paint.size(); ++i) {
         const TriangleSelector::TriangleSplittingData &data = *paint[i];
@@ -861,6 +878,33 @@ PaintSet transfer_paint(const PaintSource &source, const indexed_triangle_set &m
     return out;
 }
 
+PaintSet transfer_paint_to_relief(const PaintSource &source, const indexed_triangle_set &relief, PaintTransferOptions options, PaintTransferStats *stats)
+{
+    if (stats)
+        *stats = {};
+    if (source.empty() || source.mesh().indices.empty() || relief.indices.empty())
+        return {};
+    // Back onto the old surface. What the texture did not move stays exactly where it is, so its paint is copied bit by bit.
+    const indexed_triangle_set &old  = source.mesh();
+    const FaceTree              tree = AABBTreeIndirect::build_aabb_tree_over_indexed_triangle_set(old.vertices, old.indices);
+    indexed_triangle_set        flat = relief;
+    tbb::parallel_for(tbb::blocked_range<size_t>(0, flat.vertices.size(), 1024), [&](const tbb::blocked_range<size_t> &range) {
+        if (options.throw_on_cancel)
+            options.throw_on_cancel();
+        for (size_t i = range.begin(); i < range.end(); ++i) {
+            size_t       face = 0;
+            Vec3f        point;
+            const double distance2 = AABBTreeIndirect::squared_distance_to_indexed_triangle_set(old.vertices, old.indices, tree, flat.vertices[i], face, point);
+            if (distance2 > EPSILON * EPSILON)
+                flat.vertices[i] = point;
+        }
+    });
+    options.max_angle   = 60.; // a triangle of the relief may reach around an edge of the model
+    options.fill_gaps   = true;
+    options.old_normals = true;
+    return transfer_paint(source, flat, nullptr, options, stats);
+}
+
 PaintTransferOptions paint_transfer_options(const ModelVolume &volume)
 {
     Transform3d matrix = volume.get_matrix();
@@ -879,6 +923,12 @@ void apply_paint(ModelVolume &volume, PaintSet &&paint)
     const auto to = annotations(volume);
     for (size_t i = 0; i < paint.size(); ++i)
         to[i]->set_data(std::move(paint[i]));
+}
+
+void copy_texture_layers(const ModelVolume &from, ModelVolume &to)
+{
+    to.texture_displacement_layers  = from.texture_displacement_layers;
+    to.texture_displacement_options = from.texture_displacement_options;
 }
 
 void append_paint(TriangleSelector::TriangleSplittingData &to, const TriangleSelector::TriangleSplittingData &from, int first_face)
@@ -904,6 +954,8 @@ void append_paint(PaintSet &to, const ModelVolume &from, int first_face)
 
 double carry_paint_over(const ModelVolume &from, ModelVolume &to)
 {
+    if (to.texture_displacement_layers.empty())
+        copy_texture_layers(from, to);
     if (!has_paint(from) || to.mesh().empty())
         return 1.;
     PaintSource source(from, to.get_matrix().inverse() * from.get_matrix());
