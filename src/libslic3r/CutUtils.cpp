@@ -471,12 +471,13 @@ static void merge_solid_parts_inside_object(ModelObjectPtrs& objects, bool keep_
             if (mv->is_model_part() && !mv->is_cut_connector()) {
                 TriangleMesh m = mv->mesh();
                 m.transform(mv->get_matrix());
-                append_paint(paint, *mv, int(mesh.its.indices.size()));
+                // Areas of textures are numbered by layer, they only mean the same with the same layers.
+                if (!textured && !mv->texture_displacement_layers.empty())
+                    textured = mv;
+                append_paint(paint, *mv, int(mesh.its.indices.size()), textured != nullptr && same_texture_layers(*textured, *mv));
                 const int own = mv->config.has("extruder") ? mv->config.extruder() : 0;
                 filament      = mesh.empty() || own == filament ? own : -1;
                 mesh.merge(m);
-                if (!textured && !mv->texture_displacement_layers.empty())
-                    textured = mv;
                 if (gradient_anchors.empty())
                     gradient_anchors = transformed_gradient_anchors(mv->mmu_segmentation_facets.gradient_anchors(), mv->get_matrix().linear());
             }

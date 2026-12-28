@@ -109,10 +109,11 @@ void apply_paint(ModelVolume &volume, PaintSet &&paint);
 
 // Everything of the texture tool but the painted areas and the UV map, for a new part made from `from`.
 void copy_texture_layers(const ModelVolume &from, ModelVolume &to);
+bool same_texture_layers(const ModelVolume &a, const ModelVolume &b);
 
 // Joins the paint of meshes that were joined with its_merge(). Exact, only the triangle numbers move.
 void append_paint(TriangleSelector::TriangleSplittingData &to, const TriangleSelector::TriangleSplittingData &from, int first_face);
-void append_paint(PaintSet &to, const ModelVolume &from, int first_face);
+void append_paint(PaintSet &to, const ModelVolume &from, int first_face, bool textures = true);
 
 // For a part that takes the place of another one, with a mesh of its own. The surfaces are compared at the place the
 // matrices of both parts say; if they do not fit there and have the same size, once more with the centres of both meshes put together. Kinds of

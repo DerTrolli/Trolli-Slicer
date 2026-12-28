@@ -3,6 +3,7 @@
 // our reading and writing of its data can not hide itself.
 #include <catch2/catch_test_macros.hpp>
 
+#include "libslic3r/AABBTreeIndirect.hpp"
 #include "libslic3r/CutUtils.hpp"
 #include "libslic3r/Geometry.hpp"
 #include "libslic3r/Model.hpp"
@@ -258,14 +259,21 @@ ModelVolume *add_painted_cube(ModelObject &object, const Vec3d &offset = Vec3d::
     paint[1] = paint_bands(volume->mesh(), Vec3d::UnitX(), {{8., 0}, {10., 2}, {1e9, 0}});
     paint[COLORS] = paint_bands(volume->mesh(), TILTED, bands);
     paint[3] = paint_bands(volume->mesh(), Vec3d::UnitY(), {{15., 1}, {1e9, 0}});
+    paint[FIRST_TEXTURE_PAINT + 2] = paint_bands(volume->mesh(), Vec3d::UnitX(), {{6., 1}, {1e9, 0}}); // the area of a texture
     set_paint(*volume, std::move(paint));
+    volume->texture_displacement_layers.resize(1);
+    volume->texture_displacement_layers.front().slot = 2;
     volume->set_offset(offset);
     return volume;
 }
 
-std::array<const Data *, 4> all_kinds(const ModelVolume &v)
+std::array<const Data *, PAINT_KINDS> all_kinds(const ModelVolume &v)
 {
-    return {&v.supported_facets.get_data(), &v.seam_facets.get_data(), &v.mmu_segmentation_facets.get_data(), &v.fuzzy_skin_facets.get_data()};
+    std::array<const Data *, PAINT_KINDS> out{&v.supported_facets.get_data(), &v.seam_facets.get_data(), &v.mmu_segmentation_facets.get_data(),
+                                              &v.fuzzy_skin_facets.get_data()};
+    for (size_t i = FIRST_TEXTURE_PAINT; i < PAINT_KINDS; ++i)
+        out[i] = &v.texture_displacement_facet(int(i - FIRST_TEXTURE_PAINT)).get_data();
+    return out;
 }
 
 // of one kind on all parts of these objects, in millimeters on the bed
@@ -577,8 +585,8 @@ TEST_CASE("Cut keeps paint: plane", "[PaintTransfer][Cut]")
     ModelVolume *second = add_painted_cube(*object, Vec3d(25., 0., 0.), {{6., 9}, {1e9, 0}});
     (void) cube;
     (void) second;
-    std::array<Areas, 4> before;
-    for (size_t kind = 0; kind < 4; ++kind)
+    std::array<Areas, PAINT_KINDS> before;
+    for (size_t kind = 0; kind < PAINT_KINDS; ++kind)
         before[kind] = areas_of(model.objects, kind);
 
     for (bool as_parts : {false, true}) {
@@ -591,7 +599,7 @@ TEST_CASE("Cut keeps paint: plane", "[PaintTransfer][Cut]")
         const ModelObjectPtrs &dropped = without.perform_with_plane();
         REQUIRE(kept.size() == (as_parts ? 1 : 2));
         REQUIRE(kept.size() == dropped.size());
-        for (size_t kind = 0; kind < 4; ++kind)
+        for (size_t kind = 0; kind < PAINT_KINDS; ++kind)
             CHECK(same_areas(as_parts ? "to parts" : "to objects", before[kind], areas_of(kept, kind), 0.01));
         CHECK(nothing_painted(dropped));
         for (size_t i = 0; i < kept.size(); ++i) {
@@ -622,7 +630,7 @@ TEST_CASE("Cut keeps paint: scaled, turned and mirrored part", "[PaintTransfer][
         Cut                 with(object, 0, matrix, BOTH | ModelObjectCutAttribute::KeepPaint);
         const ModelObjectPtrs &kept = with.perform_with_plane();
         REQUIRE(kept.size() == 2);
-        for (size_t kind = 0; kind < 4; ++kind)
+        for (size_t kind = 0; kind < PAINT_KINDS; ++kind)
             CHECK(same_areas(mirror.x() < 0. ? "mirrored" : "scaled", areas_of(model.objects, kind), areas_of(kept, kind), 0.01));
     }
 }
@@ -769,13 +777,13 @@ TEST_CASE("Cut keeps paint: faces in the plane of the cut", "[PaintTransfer][Cut
         ModelObject *object = add_object(model);
         ModelVolume *volume = object->add_volume(TriangleMesh(step), false);
         PaintSet     paint;
-        for (size_t kind = 0; kind < 4; ++kind)
+        for (size_t kind = 0; kind < PAINT_KINDS; ++kind)
             paint[kind] = paint_bands(volume->mesh(), TILTED, kind == COLORS ? BANDS : std::vector<Band>{{9., 1}, {14., 2}, {1e9, 0}});
         set_paint(*volume, std::move(paint));
         volume->set_mirror(Vec3d(mirror, 1., 1.));
         Cut cut(object, 0, Geometry::translation_transform(Vec3d(10., 10., height)), BOTH | ModelObjectCutAttribute::KeepPaint);
         const ModelObjectPtrs &kept = cut.perform_with_plane();
-        for (size_t kind = 0; kind < 4; ++kind)
+        for (size_t kind = 0; kind < PAINT_KINDS; ++kind)
             CHECK(same_areas(name, areas_of(model.objects, kind), areas_of(kept, kind), 0.01, 0.02));
         for (const ModelObject *part : kept)
             for (const ModelVolume *v : part->volumes)
@@ -854,8 +862,8 @@ TEST_CASE("Split keeps paint", "[PaintTransfer]")
     for (bool keep : {true, false}) {
         Model        model;
         ModelObject *object = fill(model);
-        std::array<Areas, 4> before;
-        for (size_t kind = 0; kind < 4; ++kind)
+        std::array<Areas, PAINT_KINDS> before;
+        for (size_t kind = 0; kind < PAINT_KINDS; ++kind)
             before[kind] = areas_of({object}, kind);
 
         // to objects
@@ -863,7 +871,7 @@ TEST_CASE("Split keeps paint", "[PaintTransfer]")
         object->split(&objects, keep);
         REQUIRE(objects.size() == 2);
         if (keep)
-            for (size_t kind = 0; kind < 4; ++kind)
+            for (size_t kind = 0; kind < PAINT_KINDS; ++kind)
                 CHECK(same_areas("to objects", before[kind], areas_of(objects, kind), 0.01));
         else
             CHECK(nothing_painted(objects));
@@ -872,7 +880,7 @@ TEST_CASE("Split keeps paint", "[PaintTransfer]")
         REQUIRE(object->volumes.front()->split(1, keep) == 2);
         REQUIRE(object->volumes.size() == 2);
         if (keep)
-            for (size_t kind = 0; kind < 4; ++kind)
+            for (size_t kind = 0; kind < PAINT_KINDS; ++kind)
                 CHECK(same_areas("to parts", before[kind], areas_of({object}, kind), 0.01));
         else
             CHECK(nothing_painted({object}));
@@ -885,7 +893,7 @@ TEST_CASE("Split keeps paint", "[PaintTransfer]")
         object->split(&objects, keep);
         REQUIRE(objects.size() == 2);
         if (keep)
-            for (size_t kind = 0; kind < 4; ++kind)
+            for (size_t kind = 0; kind < PAINT_KINDS; ++kind)
                 CHECK(same_areas("parts to objects", before[kind], areas_of(objects, kind), 0.01));
     }
 }
@@ -953,7 +961,7 @@ TEST_CASE("Another file for a part keeps paint", "[PaintTransfer]")
         std::printf("      %s: %.4f of the painted area\n", c.name, found);
         if (c.found == 1.) {
             CHECK(found >= 0.98);
-            for (size_t kind = 0; kind < 4; ++kind)
+            for (size_t kind = 0; kind < PAINT_KINDS; ++kind)
                 CHECK(same_areas(c.name, areas(old_part->mesh(), *all_kinds(*old_part)[kind]), areas(new_part->mesh(), *all_kinds(*new_part)[kind]), 0.02));
         } else
             CHECK(found < 0.5);
@@ -1002,5 +1010,92 @@ TEST_CASE("Another file for a part keeps paint: other height", "[PaintTransfer]"
             CHECK(found < 0.01);
             CHECK(painted.empty());
         }
+    }
+}
+
+namespace {
+
+// every point back to the closest one on `old`
+TriangleMesh pressed_flat(const indexed_triangle_set &old, indexed_triangle_set relief)
+{
+    const auto tree = AABBTreeIndirect::build_aabb_tree_over_indexed_triangle_set(old.vertices, old.indices);
+    for (stl_vertex &v : relief.vertices) {
+        size_t face = 0;
+        Vec3f  point;
+        AABBTreeIndirect::squared_distance_to_indexed_triangle_set(old.vertices, old.indices, tree, v, face, point);
+        v = point;
+    }
+    return TriangleMesh(relief);
+}
+
+} // namespace
+
+// A texture moves the surface by more than the distance at which paint is looked for elsewhere, and some walls of the relief
+// stand upright. The paint has to stay on the place of the old surface it was on.
+TEST_CASE("Paint stays in place under a relief", "[PaintTransfer][Texture]")
+{
+    const indexed_triangle_set cube = its_make_cube(20., 20., 20.);
+    PaintSet                   paint;
+    paint[1]                       = paint_bands(TriangleMesh(cube), Vec3d::UnitX(), {{8., 0}, {12., 2}, {1e9, 0}});
+    paint[COLORS]                  = paint_bands(TriangleMesh(cube), TILTED, {{8., 3}, {14., 0}, {20., 40}, {1e9, 0}});
+    paint[FIRST_TEXTURE_PAINT + 5] = paint_bands(TriangleMesh(cube), Vec3d::UnitZ(), {{10., 1}, {1e9, 0}});
+    const PaintSource source(cube, paint);
+
+    for (bool only_top : {false, true}) {
+        indexed_triangle_set relief = subdivide_mesh_uniform(cube, 0.f, 5);
+        for (stl_vertex &v : relief.vertices) {
+            Vec3f direction = Vec3f::Zero();
+            for (int k = 0; k < 3; ++k)
+                if (v[k] < 1e-4f || v[k] > 20.f - 1e-4f)
+                    direction[k] = v[k] < 1e-4f ? -1.f : 1.f;
+            if (only_top && (v.z() < 20.f - 1e-4f || v.x() < 1.f || v.x() > 19.f || v.y() < 1.f || v.y() > 19.f))
+                continue;
+            v += direction * (std::sin(v.x()) * std::sin(v.y() + 0.5f) * std::sin(v.z() + 0.5f) > 0.f ? 1.5f : 0.f);
+        }
+        PaintTransferStats stats;
+        const PaintSet     found = transfer_paint_to_relief(source, relief, {}, &stats);
+        const TriangleMesh flat  = pressed_flat(cube, relief);
+        for (size_t kind : {size_t(1), COLORS, FIRST_TEXTURE_PAINT + 5}) {
+            CHECK(same_areas(only_top ? "relief on top" : "relief all over", areas(TriangleMesh(cube), paint[kind]), areas(flat, found[kind]), 0.02));
+            CHECK(reads_back(TriangleMesh(relief), found[kind]));
+        }
+        CHECK(found[0].triangles_to_split.empty());
+        CHECK(found[3].triangles_to_split.empty());
+    }
+
+    // without a relief it is an ordinary transfer
+    const PaintSet same = transfer_paint_to_relief(source, cube);
+    CHECK(same_areas("no relief", areas(TriangleMesh(cube), paint[COLORS]), areas(TriangleMesh(cube), same[COLORS]), 1e-3));
+    CHECK(transfer_paint_to_relief(PaintSource(cube, PaintSet()), cube)[COLORS].triangles_to_split.empty());
+}
+
+// Both halves of a cut and the pieces of a split need the pictures too, else the areas have nothing to show.
+TEST_CASE("Cut and split keep texture layers", "[PaintTransfer][Texture][Cut]")
+{
+    Model        model;
+    ModelObject *object = add_object(model);
+    add_painted_cube(*object);
+    Cut cut_tool(object, 0, tilted_cut(), BOTH | ModelObjectCutAttribute::KeepPaint);
+    for (const ModelObject *half : cut_tool.perform_with_plane())
+        for (const ModelVolume *volume : half->volumes) {
+            REQUIRE(volume->texture_displacement_layers.size() == 1);
+            CHECK(volume->texture_displacement_layers.front().slot == 2);
+            CHECK_FALSE(volume->texture_displacement_facet(2).empty());
+        }
+
+    TriangleMesh two = make_cube(10., 10., 10.), other = make_cube(10., 10., 10.);
+    other.translate(20.f, 0.f, 0.f);
+    two.merge(other);
+    ModelObject *pair   = add_object(model);
+    ModelVolume *volume = pair->add_volume(two, false);
+    PaintSet     paint;
+    paint[FIRST_TEXTURE_PAINT + 2] = paint_bands(two, Vec3d::UnitZ(), {{5., 1}, {1e9, 0}});
+    set_paint(*volume, std::move(paint));
+    volume->texture_displacement_layers.resize(1);
+    volume->texture_displacement_layers.front().slot = 2;
+    REQUIRE(volume->split(1, true) == 2);
+    for (const ModelVolume *part : pair->volumes) {
+        CHECK(part->texture_displacement_layers.size() == 1);
+        CHECK_FALSE(part->texture_displacement_facet(2).empty());
     }
 }

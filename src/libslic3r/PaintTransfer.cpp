@@ -931,6 +931,16 @@ void copy_texture_layers(const ModelVolume &from, ModelVolume &to)
     to.texture_displacement_options = from.texture_displacement_options;
 }
 
+bool same_texture_layers(const ModelVolume &a, const ModelVolume &b)
+{
+    return std::equal(a.texture_displacement_layers.begin(), a.texture_displacement_layers.end(), b.texture_displacement_layers.begin(),
+                      b.texture_displacement_layers.end(), [](const TextureDisplacementLayer &x, const TextureDisplacementLayer &y) {
+                          return x.slot == y.slot && x.projection_method == y.projection_method && x.depth_mm == y.depth_mm &&
+                                 x.tiling_scale == y.tiling_scale && x.rotation_deg == y.rotation_deg && x.invert == y.invert &&
+                                 (x.image_data == y.image_data || (x.image_data && y.image_data && *x.image_data == *y.image_data));
+                      });
+}
+
 void append_paint(TriangleSelector::TriangleSplittingData &to, const TriangleSelector::TriangleSplittingData &from, int first_face)
 {
     if (from.triangles_to_split.empty())
@@ -945,10 +955,10 @@ void append_paint(TriangleSelector::TriangleSplittingData &to, const TriangleSel
             to.used_states[i] = true;
 }
 
-void append_paint(PaintSet &to, const ModelVolume &from, int first_face)
+void append_paint(PaintSet &to, const ModelVolume &from, int first_face, bool textures)
 {
     const auto source = annotations(from);
-    for (size_t i = 0; i < to.size(); ++i)
+    for (size_t i = 0; i < (textures ? PAINT_KINDS : FIRST_TEXTURE_PAINT); ++i)
         append_paint(to[i], source[i]->get_data(), first_face);
 }
 
