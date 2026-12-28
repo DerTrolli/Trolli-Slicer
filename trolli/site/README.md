@@ -6,6 +6,9 @@
 python3 trolli/site/build.py <grid.db of all slicers> <grid.db of the new version> <versions.json> [folder]
 ```
 
+- The result is a folder that any web server can serve, with `index.html`, `cubes.jpg`, `icon.png`, `tests-0.5.2.html` and `data/`. Its address is in `build.py` (`SITE=https://... python3 build.py ...` for another one).
+- The download buttons point to `releases/latest/download/Trolli-Slicer-Windows-Setup.exe` and `Trolli-Slicer-Linux.flatpak`, so **every release needs these two files with exactly these names**, next to the ones with the version number (the updater needs those).
+- `data/` comes from `trolli/testkit/results/`; the test kit and the logs are at the release `testkit-1`, which must never be marked as "latest".
 - `versions_run.py` measures the same projects with every version on one day (build server) and writes `versions.json`.
 - `tests-0.5.2.html` is the older page with every single test, without the font from Google.
 - The page loads nothing from other servers and sets no cookies. Keep it that way.

@@ -68,7 +68,7 @@ This slices four projects twice (about a minute) and prints a table: your time, 
 
 ## How the numbers were made
 
-Every program ran alone, one after another and in turns, with a fixed number of cores and without a network. The versions: Snapmaker Orca 2.4.3, OrcaSlicer 2.5.5, Bambu Studio 02.09.02.65; PrusaSlicer and Cura as listed in [COMPARISON-0.5.2.md](https://github.com/DerTrolli/Trolli-Slicer/blob/main/trolli/docs/performance/COMPARISON-0.5.2.md). There you also find what can **not** be compared, for example that each slicer has its own idea of tree supports.
+Every program ran alone, one after another and in turns, with a fixed number of cores and without a network. The versions: Snapmaker Orca 2.4.3, OrcaSlicer 2.5.5, Bambu Studio 02.09.02.65; PrusaSlicer 2.9.8, CuraEngine 5.14.1. More in [COMPARISON-0.5.2.md](https://github.com/DerTrolli/Trolli-Slicer/blob/main/trolli/docs/performance/COMPARISON-0.5.2.md). There you also find what can **not** be compared, for example that each slicer has its own idea of tree supports.
 
 The finished G-code (over 300 GB) is not here. `kit.py run` makes it again, and `md5` in the results tells whether it is the same.
 
