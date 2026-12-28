@@ -2,6 +2,7 @@
 # Without Snapmaker's crash reports (Sentry) and without its connection program.
 name: Windows
 on:
+  workflow_dispatch:
   push:
     branches: ['windows-*']
     paths-ignore: ['**.md']

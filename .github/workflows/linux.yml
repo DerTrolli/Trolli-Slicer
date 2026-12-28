@@ -1,0 +1,69 @@
+# Trolli Slicer for Linux as a Flatpak, on GitHub's own machines. Runs on branches named linux-*, or by hand ("Run workflow").
+# The same script as on the build server. The first run also builds all libraries (long); they are kept for the next one.
+name: Linux
+on:
+  workflow_dispatch:
+  push:
+    branches: ['linux-*']
+    paths-ignore: ['**.md']
+concurrency:
+  group: linux-${{ github.ref }}
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  flatpak:
+    name: Compile, test and pack
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    env:
+      BASE: /mnt/build
+    steps:
+      - name: Make room
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost
+          sudo mkdir -p "$BASE/state"; sudo chown -R "$USER" "$BASE"; df -h / /mnt; free -g; nproc
+      - uses: actions/checkout@v5
+        with:
+          path: src
+          submodules: recursive
+      - name: Version
+        id: v
+        run: |
+          echo "version=$(sed -n 's/^set(TROLLI_VERSION "\(.*\)").*/\1/p;' src/version.inc | head -1)" >> "$GITHUB_OUTPUT"
+          echo "deps=linux-deps-$(git -C src rev-parse HEAD:deps | cut -c1-16)-$(sed '/name: Snapmaker_Orca/,$d' src/scripts/flatpak/io.github.Snapmaker.Snapmaker_Orca.yml | sha256sum | cut -c1-12)" >> "$GITHUB_OUTPUT"
+          mv src "$BASE/snapmaker-orca-linux"
+      - name: Libraries of the last run
+        id: deps
+        uses: actions/cache/restore@v4
+        with:
+          path: /mnt/build/state
+          key: ${{ steps.v.outputs.deps }}
+      - name: Build
+        run: |
+          cd "$BASE"
+          JOBS=4 MAKEJ=4 CPUS=4 MEM=15g bash snapmaker-orca-linux/trolli/tools/build/server-build.sh build > build.log 2>&1 &
+          p=$!; while kill -0 $p 2>/dev/null; do sleep 60; tail -1 build.log | cut -c1-150; done; wait $p
+      - name: The end of the log
+        if: always()
+        run: |
+          grep -nE " error: |FAILED|test cases|assertions|Killed" "$BASE/build.log" | tail -20
+          tail -30 "$BASE/build.log" | cut -c1-300; df -h /mnt
+      - name: Keep only the libraries
+        if: always() && steps.deps.outputs.cache-hit != 'true'
+        run: |
+          sudo rm -rf "$BASE/state/build" "$BASE/state/ccache"; du -sh "$BASE"/state/*
+      - name: Save the libraries
+        if: always() && steps.deps.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: /mnt/build/state
+          key: ${{ steps.v.outputs.deps }}
+      - name: Name and checksum
+        run: cd "$BASE/out" && sha256sum *.flatpak
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Trolli-Slicer-Linux
+          path: /mnt/build/out/trolli-slicer.flatpak
+          compression-level: 0
+          if-no-files-found: error
