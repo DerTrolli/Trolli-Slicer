@@ -191,6 +191,7 @@ set(lisbslic3r_sources
     Format/AMF.hpp
     Format/bbs_3mf.cpp
     Format/bbs_3mf.hpp
+    Format/MeshXmlReader.hpp
     format.hpp
     Format/OBJ.cpp
     Format/OBJ.hpp

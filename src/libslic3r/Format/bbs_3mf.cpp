@@ -57,6 +57,7 @@ namespace pt = boost::property_tree;
 #include "NSVGUtils.hpp"
 
 #include <fast_float/fast_float.h>
+#include "MeshXmlReader.hpp"
 
 // Slightly faster than sprintf("%.9g"), but there is an issue with the karma floating point formatter,
 // https://github.com/boostorg/spirit/pull/586
@@ -834,6 +835,25 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
             }
         };
 
+        // Trolli Slicer: for MeshXmlReader, does the same as the handlers of <vertex> and <triangle>
+        struct MeshSink
+        {
+            CurrentObject *const &object;
+            const float          &unit_factor;
+
+            void add_vertex(float x, float y, float z) {
+                if (object)
+                    object->geometry.vertices.emplace_back(unit_factor * x, unit_factor * y, unit_factor * z);
+            }
+            void add_triangle(int v1, int v2, int v3, const char **attributes, unsigned int num_attributes) {
+                if (object) {
+                    object->geometry.triangles.emplace_back(v1, v2, v3);
+                    object->geometry.add_texts(attributes, num_attributes);
+                }
+            }
+        };
+        using MeshReader = MeshXmlReader<MeshSink>;
+
         struct CurrentConfig
         {
             int object_id {-1};
@@ -954,6 +974,7 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
             std::string obj_curr_metadata_name;
             std::string obj_curr_characters;
             float object_unit_factor;
+            MeshReader *object_mesh_reader{nullptr};
             int object_current_color_group{-1};
             std::map<int, std::string> object_group_id_to_color;
             bool is_bbl_3mf { false };
@@ -1115,6 +1136,7 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
         Model* m_model;
         float m_unit_factor;
         CurrentObject* m_curr_object{nullptr};
+        MeshReader    *m_mesh_reader{nullptr};
         IdToCurrentObjectMap m_current_objects;
         // Trolli Slicer: the convex hulls of the loaded meshes. Several copies of a model come as one mesh each, the same one every time.
         struct KnownHull
@@ -2507,15 +2529,21 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
 
         CallbackData data(m_xml_parser, *this, stat);
 
+        // Trolli Slicer: the lists of points and triangles do not go through expat
+        MeshSink   mesh_sink{m_curr_object, m_unit_factor};
+        MeshReader mesh_reader(m_xml_parser, mesh_sink);
+        m_mesh_reader = &mesh_reader;
+        ScopeGuard mesh_reader_guard([this]() { m_mesh_reader = nullptr; });
+
         mz_bool res = 0;
 
         try
         {
             mz_file_write_func callback = [](void* pOpaque, mz_uint64 file_ofs, const void* pBuf, size_t n)->size_t {
                 CallbackData* data = (CallbackData*)pOpaque;
-                if (!XML_Parse(data->parser, (const char*)pBuf, (int)n, (file_ofs + n == data->stat.m_uncomp_size) ? 1 : 0) || data->importer.parse_error()) {
+                if (!data->importer.m_mesh_reader->parse((const char*)pBuf, n, file_ofs + n == data->stat.m_uncomp_size) || data->importer.parse_error()) {
                     char error_buf[1024];
-                    ::snprintf(error_buf, 1024, "Error (%s) while parsing '%s' at line %d", data->importer.parse_error_message(), data->stat.m_filename, (int)XML_GetCurrentLineNumber(data->parser));
+                    ::snprintf(error_buf, 1024, "Error (%s) while parsing '%s' at line %d", data->importer.parse_error_message(), data->stat.m_filename, (int)data->importer.m_mesh_reader->line_number());
                     throw Slic3r::FileIOError(error_buf);
                 }
                 return n;
@@ -3690,6 +3718,8 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
         // reset current vertices
         if (m_curr_object)
             m_curr_object->geometry.vertices.clear();
+        if (m_mesh_reader)
+            m_mesh_reader->list_starts(MeshReader::List::Vertices);
         return true;
     }
 
@@ -3722,6 +3752,8 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
         // reset current triangles
         if (m_curr_object)
             m_curr_object->geometry.triangles.clear();
+        if (m_mesh_reader)
+            m_mesh_reader->list_starts(MeshReader::List::Triangles);
         return true;
     }
 
@@ -5362,6 +5394,8 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
         // reset current vertices
         if (current_object)
             current_object->geometry.vertices.clear();
+        if (object_mesh_reader)
+            object_mesh_reader->list_starts(MeshReader::List::Vertices);
         return true;
     }
 
@@ -5394,6 +5428,8 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
         // reset current triangles
         if (current_object)
             current_object->geometry.triangles.clear();
+        if (object_mesh_reader)
+            object_mesh_reader->list_starts(MeshReader::List::Triangles);
         return true;
     }
 
@@ -5624,15 +5660,21 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
 
         CallbackData data(object_xml_parser, *this, stat);
 
+        // Trolli Slicer: the lists of points and triangles do not go through expat
+        MeshSink   mesh_sink{current_object, object_unit_factor};
+        MeshReader mesh_reader(object_xml_parser, mesh_sink);
+        object_mesh_reader = &mesh_reader;
+        ScopeGuard mesh_reader_guard([this]() { object_mesh_reader = nullptr; });
+
         mz_bool res = 0;
 
         try
         {
             mz_file_write_func callback = [](void* pOpaque, mz_uint64 file_ofs, const void* pBuf, size_t n)->size_t {
                 CallbackData* data = (CallbackData*)pOpaque;
-                if (!XML_Parse(data->parser, (const char*)pBuf, (int)n, (file_ofs + n == data->stat.m_uncomp_size) ? 1 : 0) || data->importer.object_parse_error()) {
+                if (!data->importer.object_mesh_reader->parse((const char*)pBuf, n, file_ofs + n == data->stat.m_uncomp_size) || data->importer.object_parse_error()) {
                     char error_buf[1024];
-                    ::snprintf(error_buf, 1024, "Error (%s) while parsing '%s' at line %d", data->importer.object_parse_error_message(), data->stat.m_filename, (int)XML_GetCurrentLineNumber(data->parser));
+                    ::snprintf(error_buf, 1024, "Error (%s) while parsing '%s' at line %d", data->importer.object_parse_error_message(), data->stat.m_filename, (int)data->importer.object_mesh_reader->line_number());
                     throw Slic3r::FileIOError(error_buf);
                 }
                 return n;

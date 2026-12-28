@@ -6,6 +6,7 @@ find_package(libnoise REQUIRED)
 
 add_executable(trolli_gradient_tests
     ${CMAKE_SOURCE_DIR}/tests/libslic3r/test_fork_update.cpp
+    ${CMAKE_SOURCE_DIR}/tests/libslic3r/test_mesh_xml_reader.cpp
     ${CMAKE_SOURCE_DIR}/tests/libslic3r/test_face_stack.cpp
     ${CMAKE_SOURCE_DIR}/tests/libslic3r/test_gradient_faces.cpp
     main.cpp
