@@ -91,13 +91,17 @@ static std::vector<ExPolygons> slice_volume(
 {
     std::vector<ExPolygons> layers;
     if (! zs.empty()) {
-        indexed_triangle_set its = volume.mesh().its;
+        const indexed_triangle_set &its = volume.mesh().its;
         if (its.indices.size() > 0) {
             MeshSlicingParamsEx params2 { params };
             params2.trafo = params2.trafo * volume.get_matrix();
-            if (params2.trafo.rotation().determinant() < 0.)
-                its_flip_triangles(its);
-            layers = slice_mesh_ex(its, zs, params2, throw_on_cancel_callback);
+            // Trolli Slicer: only a mirrored model is copied
+            if (params2.trafo.rotation().determinant() < 0.) {
+                indexed_triangle_set flipped = its;
+                its_flip_triangles(flipped);
+                layers = slice_mesh_ex(flipped, zs, params2, throw_on_cancel_callback);
+            } else
+                layers = slice_mesh_ex(its, zs, params2, throw_on_cancel_callback);
             throw_on_cancel_callback();
         }
     }

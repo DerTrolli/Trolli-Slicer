@@ -75,6 +75,8 @@ std::vector<Vec3i32> old_neighbors(const indexed_triangle_set &its)
 
 }
 int main(int argc,char**argv){
+  { int n[4]={},bad[4]={}; for(unsigned s=0;s<2000;++s){ std::mt19937 r(s); auto a=ball(20+r()%20000,s%4,s); ++n[s%4]; bad[s%4]+= its_face_edge_ids(a)!=its_face_edge_ids(a,std::vector<bool>(a.indices.size(),true)); } for(int k=0;k<4;++k) printf("edge numbers, kind %d: %d meshes, different %d\n",k,n[k],bad[k]);
+    auto m=ball(3400000,0,1); std::vector<bool> all(m.indices.size(),true); for(int c:{1,8}){ tbb::global_control g(tbb::global_control::max_allowed_parallelism,c); double o=1e9,w=1e9; for(int k=0;k<3;++k){ double t=now(); auto x=its_face_edge_ids(m,all); o=std::min(o,now()-t); t=now(); auto y=its_face_edge_ids(m); w=std::min(w,now()-t); if(x!=y) puts("DIFFERENT"); } printf("edge numbers, %d cores: %.3f -> %.3f s\n",c,o,w); } }
   { int n[4]={},bad[4]={}; for(unsigned s=0;s<2000;++s){ std::mt19937 r(s); auto a=ball(20+r()%20000,s%4,s); if(s%8==6){ for(int k=0;k<20;++k){auto&t=a.indices[r()%a.indices.size()]; t[r()%3]=t[r()%3];} } auto o=old_neighbors(a); ++n[s%4]; bad[s%4]+= o!=its_face_neighbors_par(a) || o!=its_face_neighbors(a); } for(int k=0;k<4;++k) printf("neighbours, kind %d: %d meshes, different %d\n",k,n[k],bad[k]); }
   for(int threads:{8,1}){ tbb::global_control g(tbb::global_control::max_allowed_parallelism,threads); int n[4]={},self[4]={},bad[4]={};
    for(unsigned s=0;s<400;++s){ std::mt19937 r(s); auto a=ball(200+r()%60000,s%4,s),b=a,c=a; size_t target=50+r()%20000; old_collapse(a,target); old_collapse(c,target); its_short_edge_collpase(b,target); ++n[s%4]; self[s%4]+=!same(a,c); bad[s%4]+=!same(a,b);}

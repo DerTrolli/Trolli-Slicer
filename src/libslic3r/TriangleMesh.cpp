@@ -1,6 +1,9 @@
 #include "Exception.hpp"
 #include "TriangleMesh.hpp"
 
+#include <atomic>
+#include <tbb/blocked_range.h>
+#include <tbb/parallel_for.h>
 #include <tbb/parallel_invoke.h>
 #include "TriangleMeshSlicer.hpp"
 #include "MeshSplitImpl.hpp"
@@ -665,13 +668,94 @@ static inline std::vector<Vec3i32> its_face_edge_ids_impl(const indexed_triangle
     return out;
 }
 
+// Trolli Slicer: the same numbers as its_face_edge_ids_impl(), without its table of all edges (48 bytes per triangle, this needs 12), and
+// on several cores. The number of an edge is its place in the order of the lower, then of the higher vertex. Gives up with false where
+// more than two triangles meet at an edge, their numbers depend on the order.
+template<typename ThrowOnCancelCallback>
+static bool its_face_edge_ids_by_vertex(const indexed_triangle_set &its, ThrowOnCancelCallback throw_on_cancel, std::vector<Vec3i32> &out)
+{
+    const size_t num_vertices = its.vertices.size();
+    const size_t num_edges    = its.indices.size() * 3;
+    if (num_edges >= std::numeric_limits<uint32_t>::max())
+        return false;
+    // Edges by their lower vertex, as 3 * triangle + edge of the triangle
+    std::vector<uint32_t> edges;
+    std::vector<uint32_t> begin(num_vertices + 2, 0);
+    for (const Vec3i32 &face : its.indices)
+        for (int i = 0; i < 3; ++ i) {
+            const int low = std::min(face[i], face[(i + 1) % 3]);
+            if (low < 0 || size_t(low) >= num_vertices)
+                return false;
+            ++ begin[size_t(low) + 2];
+        }
+    for (size_t i = 2; i < begin.size(); ++ i)
+        begin[i] += begin[i - 1];
+    // begin[v + 1] is the next free place of vertex v, at the end it is where v + 1 begins.
+    edges.resize(num_edges);
+    for (size_t face_idx = 0; face_idx < its.indices.size(); ++ face_idx) {
+        const Vec3i32 &face = its.indices[face_idx];
+        for (int i = 0; i < 3; ++ i)
+            edges[begin[size_t(std::min(face[i], face[(i + 1) % 3])) + 1] ++] = uint32_t(face_idx * 3 + i);
+    }
+    throw_on_cancel();
+
+    // Numbers that begin with 0 in every block of vertices, ...
+    static constexpr const size_t BLOCK_SIZE = 4096;
+    const size_t      num_blocks = (num_vertices + BLOCK_SIZE - 1) / BLOCK_SIZE;
+    std::vector<int>  first_id(num_blocks + 1, 0);
+    std::atomic<bool> valid { true };
+    out.resize(its.indices.size());
+    tbb::parallel_for(tbb::blocked_range<size_t>(0, num_blocks), [&its, &edges, &begin, &first_id, &valid, &out, num_vertices](const tbb::blocked_range<size_t> &range) {
+        std::vector<std::pair<int, uint32_t>> sorted; // higher vertex, edge
+        for (size_t block = range.begin(); block < range.end() && valid; ++ block) {
+            int id = -1;
+            for (size_t v = block * BLOCK_SIZE; v < std::min(num_vertices, (block + 1) * BLOCK_SIZE); ++ v) {
+                sorted.clear();
+                for (uint32_t i = begin[v]; i < begin[v + 1]; ++ i) {
+                    const Vec3i32 &face = its.indices[edges[i] / 3];
+                    const int      edge = int(edges[i] % 3);
+                    sorted.emplace_back(std::max(face[edge], face[(edge + 1) % 3]), edges[i]);
+                }
+                std::sort(sorted.begin(), sorted.end());
+                for (size_t i = 0; i < sorted.size(); ++ i) {
+                    if (i > 1 && sorted[i].first == sorted[i - 2].first) {
+                        valid = false;
+                        return;
+                    }
+                    if (i == 0 || sorted[i].first != sorted[i - 1].first)
+                        ++ id;
+                    out[sorted[i].second / 3][sorted[i].second % 3] = id;
+                }
+            }
+            first_id[block + 1] = id + 1;
+        }
+    });
+    if (! valid)
+        return false;
+    throw_on_cancel();
+    // ... and then with the number after the last one of the block before.
+    for (size_t block = 1; block < first_id.size(); ++ block)
+        first_id[block] += first_id[block - 1];
+    tbb::parallel_for(tbb::blocked_range<size_t>(0, num_blocks), [&edges, &begin, &first_id, &out, num_vertices](const tbb::blocked_range<size_t> &range) {
+        for (size_t block = range.begin(); block < range.end(); ++ block)
+            for (uint32_t i = begin[block * BLOCK_SIZE]; i < begin[std::min(num_vertices, (block + 1) * BLOCK_SIZE)]; ++ i)
+                out[edges[i] / 3][edges[i] % 3] += first_id[block];
+    });
+    return true;
+}
+
 std::vector<Vec3i32> its_face_edge_ids(const indexed_triangle_set &its)
 {
-    return its_face_edge_ids_impl(its, [](const uint32_t){ return true; }, [](){});
+    return its_face_edge_ids(its, [](){});
 }
 
 std::vector<Vec3i32> its_face_edge_ids(const indexed_triangle_set &its, std::function<void()> throw_on_cancel_callback)
 {
+    if (its.indices.size() > 1024) {
+        std::vector<Vec3i32> out;
+        if (its_face_edge_ids_by_vertex(its, throw_on_cancel_callback, out))
+            return out;
+    }
     return its_face_edge_ids_impl(its, [](const uint32_t){ return true; }, throw_on_cancel_callback);
 }
 
