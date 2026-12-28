@@ -606,6 +606,10 @@ private:
     // Update check against the public repository's latest GitHub release (no Snapmaker server, no login, no device id).
     // Must be called on the main thread. by_user = true: also report "up to date" / errors in a dialog.
     void            check_github_release(bool show_tips = false, bool by_user = false);
+    // True when this program was put on the computer by our Windows installer (and not unpacked from the ZIP file).
+    static bool     is_installed();
+    // Downloads the installer of a release, checks it, closes the program and starts it. Main thread only.
+    void            install_update(const std::string& url, const std::string& file_name, const std::string& sha256, uint64_t size);
     void            process_network_msg(std::string dev_id, std::string msg);
     void            enter_force_upgrade();
     void            set_skip_version(bool skip = true);

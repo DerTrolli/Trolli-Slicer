@@ -1,4 +1,4 @@
-# Trolli Slicer for Windows: a folder that runs without installation. Runs on branches named windows-*.
+# Trolli Slicer for Windows: a setup, and a folder that runs without installation. Runs on branches named windows-*.
 # Without Snapmaker's crash reports (Sentry) and without its connection program.
 name: Windows
 on:
@@ -170,17 +170,22 @@ jobs:
           $v = [regex]::Match((Get-Content version.inc -Raw), 'TROLLI_VERSION "(.*?)"').Groups[1].Value
           $name = "Trolli-Slicer-$v-Windows"
           Move-Item build\Snapmaker_Orca $name
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe")) { choco install nsis -y --no-progress }
+          # before "data_dir" exists, which makes the ZIP version keep its settings in its own folder
+          trolli\tools\build\windows-installer.ps1 -Source $name -Version $v -Output "$name-Setup.exe" -Icon (Resolve-Path resources\images\Snapmaker_Orca.ico).Path
           New-Item -ItemType Directory "$name\data_dir" | Out-Null
           Copy-Item trolli\docs\WINDOWS.txt "$name\READ ME FIRST.txt"
           (Get-ChildItem $name -Recurse | Measure-Object Length -Sum).Sum / 1MB
           Get-ChildItem $name | Format-Table Name, Length
           "name=$name" >> $env:GITHUB_OUTPUT
           & 'C:\Program Files\7-Zip\7z.exe' a -tzip -mx7 -r "$name.zip" $name | Select-Object -Last 3
-          Get-FileHash "$name.zip"
+          Get-FileHash "$name.zip", "$name-Setup.exe"
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ steps.pack.outputs.name }}
-          path: ${{ steps.pack.outputs.name }}.zip
+          path: |
+            ${{ steps.pack.outputs.name }}.zip
+            ${{ steps.pack.outputs.name }}-Setup.exe
           compression-level: 0
           retention-days: 5
       - name: Slice and open the window

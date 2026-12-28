@@ -7,8 +7,8 @@ $tests = Join-Path $PSScriptRoot 'windows-tests'
 $bad = 0
 
 # a copy in a folder with a space and an umlaut, like on a real PC; the packed program stays untouched
-$run = Join-Path $env:RUNNER_TEMP ("Papas Drucker " + [char]0xDC)
-if (-not $env:RUNNER_TEMP) { $run = Join-Path $env:TEMP ("Papas Drucker " + [char]0xDC) }
+$run = Join-Path $env:RUNNER_TEMP ("Mein Drucker " + [char]0xDC)
+if (-not $env:RUNNER_TEMP) { $run = Join-Path $env:TEMP ("Mein Drucker " + [char]0xDC) }
 New-Item -ItemType Directory -Force $run | Out-Null
 Copy-Item $App $run -Recurse
 $dir = Join-Path $run (Split-Path $App -Leaf)

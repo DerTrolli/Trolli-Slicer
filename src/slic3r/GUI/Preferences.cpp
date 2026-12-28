@@ -1,5 +1,6 @@
 #include "Preferences.hpp"
 #include "OptionsGroup.hpp"
+#include "TrolliVersion.hpp"
 #include "GUI_App.hpp"
 #include "MainFrame.hpp"
 #include "Plater.hpp"
@@ -1293,6 +1294,13 @@ wxWindow* PreferencesDialog::create_general_page()
     // there by product decision, so the guard never fires and the toggle is dead UI.
     auto item_memory_warning = create_item_checkbox(_L("Show a dialog asking whether to continue slicing when memory is low"), page, _L("Show a dialog asking whether to continue slicing when memory is low"), 50, "show_memory_usage_warning");
 #endif
+    auto title_updates = create_item_title(_L("Updates"), page, _L("Updates"));
+    auto item_update_check = create_item_checkbox(_L("Check for a new version at the start"), page, _L("Asks the project's page on GitHub for the latest version. Nothing about you, your printer or your models is sent."), 50, "update_check");
+    auto item_update_now = create_item_button(wxString::Format(_L("You are using version %s."), TROLLI_VERSION), _L("Check for updates"), page, L"", _L("Look for a new version now"), [this]() {
+        // The answer comes in a window of its own, and an update closes the program: this window must be gone by then.
+        wxGetApp().CallAfter([]() { wxGetApp().check_github_release(true, true); });
+        Close();
+    });
     auto title_presets = create_item_title(_L("Presets"), page, _L("Presets"));
     //auto title_network = create_item_title(_L("Network"), page, _L("Network"));
     auto item_user_sync        = create_item_checkbox(_L("Auto sync user presets (Printer/Filament/Process)"), page, _L("User Sync"), 50, "sync_user_preset");
@@ -1391,6 +1399,9 @@ wxWindow* PreferencesDialog::create_general_page()
 #ifndef __APPLE__
     sizer_page->Add(item_memory_warning, 0, wxTOP, FromDIP(3));
 #endif
+    sizer_page->Add(title_updates, 0, wxTOP | wxEXPAND, FromDIP(20));
+    sizer_page->Add(item_update_check, 0, wxTOP, FromDIP(3));
+    sizer_page->Add(item_update_now, 0, wxTOP, FromDIP(3));
     sizer_page->Add(title_presets, 0, wxTOP | wxEXPAND, FromDIP(20));
     sizer_page->Add(item_calc_mode, 0, wxTOP, FromDIP(3));
     sizer_page->Add(item_user_sync, 0, wxTOP, FromDIP(3));

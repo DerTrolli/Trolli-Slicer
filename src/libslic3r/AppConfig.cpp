@@ -465,6 +465,9 @@ void AppConfig::set_defaults()
         set_bool("show_memory_usage_warning", true);
     }
     // Trolli Slicer: note after slicing when another filament shows through
+    // Trolli Slicer: ask GitHub for a newer version at the start
+    if (get("update_check").empty())
+        set_bool("update_check", true);
     if (get("show_colour_hints").empty()) {
         set_bool("show_colour_hints", true);
     }

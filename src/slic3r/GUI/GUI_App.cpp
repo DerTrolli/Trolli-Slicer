@@ -188,6 +188,9 @@ typedef BOOL (WINAPI *LPFN_ISWOW64PROCESS2)(
 #define RELEASE_TYPE_ALPHA "alpha"
 
 
+#ifdef _WIN32
+#include <shellapi.h>
+#endif
 #include "TrolliVersion.hpp" // after all others
 
 using namespace std::literals;
@@ -2213,6 +2216,11 @@ void GUI_App::init_app_config()
                 std::string data_dir = wxStandardPaths::Get().GetUserDataDir().ToUTF8().data();
                 //BBS create folder if not exists
                 data_dir_path = boost::filesystem::path(data_dir);
+                // Trolli Slicer: the installed version has a folder of its own, next to that of Snapmaker Orca
+                if (is_installed()) {
+                    data_dir_path = data_dir_path.parent_path() / "Trolli Slicer";
+                    data_dir      = data_dir_path.string();
+                }
                 set_data_dir(data_dir);
             #else
                 // Since version 2.3, config dir on Linux is in ${XDG_CONFIG_HOME}.
@@ -5418,12 +5426,109 @@ bool GUI_App::check_privacy_update()
 }
 
 namespace {
-// "Latest release" API address of the project's public repository, for example
-// "https://api.github.com/repos/<owner>/<repo>/releases/latest". Empty = no update source configured yet, the check then
-// does nothing. It can be overridden with "update_check_url" in the [app] section of the configuration file
-// ("update_check" = "false" there turns the check at start-up off).
-const char* const FORK_UPDATE_CHECK_URL = "";
+std::string sha256_hex(const std::string& data)
+{
+    unsigned char digest[EVP_MAX_MD_SIZE];
+    unsigned int  length = 0;
+    if (EVP_Digest(data.data(), data.size(), digest, &length, EVP_sha256(), nullptr) != 1)
+        return {};
+    std::string out;
+    for (unsigned int i = 0; i < length; ++i) {
+        out += "0123456789abcdef"[digest[i] >> 4];
+        out += "0123456789abcdef"[digest[i] & 15];
+    }
+    return out;
+}
+
+// Shared with the download thread, which may outlive the window for a moment.
+struct UpdateDownload
+{
+    std::atomic<bool>   done{false};
+    std::atomic<bool>   cancel{false};
+    std::atomic<size_t> received{0};
+    std::string         data; // these two only after `done`
+    std::string         error;
+};
 } // namespace
+
+bool GUI_App::is_installed()
+{
+#ifdef _WIN32
+    const auto folder = boost::filesystem::path(wxStandardPaths::Get().GetExecutablePath().ToStdWstring()).parent_path();
+    boost::system::error_code ec;
+    return boost::filesystem::exists(folder / "installed.txt", ec); // written by trolli/tools/build/windows-installer.nsi
+#else
+    return false;
+#endif
+}
+
+void GUI_App::install_update(const std::string& url, const std::string& file_name, const std::string& sha256, uint64_t size)
+{
+    const auto failed = [this](const wxString& why) {
+        BOOST_LOG_TRIVIAL(warning) << "update: " << into_u8(why);
+        MessageDialog(mainframe, why + "\n\n" + _L("Nothing was changed. You can also download the new version from the release page."),
+                      _L("Update"), wxICON_WARNING | wxOK).ShowModal();
+    };
+
+    // 1. download
+    auto download = std::make_shared<UpdateDownload>();
+    Http::get_plain(url)
+        .timeout_connect(TIMEOUT_CONNECT)
+        .size_limit(size_t(size) + 1)
+        .on_progress([download](Http::Progress progress, bool& cancel) {
+            download->received = progress.dlnow;
+            cancel             = download->cancel;
+        })
+        .on_error([download](std::string, std::string error, unsigned status) {
+            download->error = error.empty() ? "HTTP " + std::to_string(status) : error;
+            download->done  = true;
+        })
+        .on_complete([download](std::string body, unsigned) {
+            download->data = std::move(body);
+            download->done = true;
+        })
+        .perform();
+    {
+        ProgressDialog progress(_L("Update"), _L("Downloading the new version..."), 100, mainframe, wxPD_APP_MODAL | wxPD_CAN_ABORT | wxPD_AUTO_HIDE);
+        while (!download->done) {
+            if (!progress.Update(int(std::min<uint64_t>(99, uint64_t(download->received) * 100 / std::max<uint64_t>(size, 1))))) {
+                download->cancel = true;
+                return;
+            }
+            wxMilliSleep(50);
+        }
+    }
+    if (!download->error.empty())
+        return failed(_L("The new version could not be downloaded.") + " (" + from_u8(download->error) + ")");
+
+    // 2. exactly the file that the release names
+    if (download->data.size() != size || sha256_hex(download->data) != sha256)
+        return failed(_L("The downloaded file is damaged or not the right one, so it was not used."));
+
+    // 3. store it
+    boost::filesystem::path file;
+    try {
+        const boost::filesystem::path folder = boost::filesystem::temp_directory_path() / boost::filesystem::unique_path("TrolliSlicerUpdate-%%%%%%%%");
+        boost::filesystem::create_directories(folder);
+        file = folder / file_name;
+        boost::filesystem::ofstream out(file, std::ios::binary);
+        out.write(download->data.data(), std::streamsize(download->data.size()));
+        out.close();
+        if (!out)
+            throw std::runtime_error("write error");
+    } catch (const std::exception& ex) {
+        return failed(_L("The new version could not be saved.") + " (" + from_u8(ex.what()) + ")");
+    }
+    download->data = std::string();
+
+    // 4. close as usual, which asks to save the project and can be cancelled. The installer waits until the program has ended.
+    if (!mainframe->Close())
+        return;
+#ifdef _WIN32
+    BOOST_LOG_TRIVIAL(info) << "update: starting the installer";
+    ::ShellExecuteW(nullptr, L"open", file.wstring().c_str(), L"/UPDATE", nullptr, SW_SHOWNORMAL);
+#endif
+}
 
 void GUI_App::check_github_release(bool show_tips, bool by_user)
 {
@@ -5436,17 +5541,7 @@ void GUI_App::check_github_release(bool show_tips, bool by_user)
     // AppConfig must only be read on the main thread, so everything needed from it is read here.
     std::string update_url = app_config->get("update_check_url");
     if (update_url.empty())
-        update_url = FORK_UPDATE_CHECK_URL;
-
-    if (update_url.empty()) {
-        BOOST_LOG_TRIVIAL(info) << "update check: no update source is configured, skipping";
-        if (by_user) {
-            wxCommandEvent* evt = new wxCommandEvent(EVT_SHOW_DIALOG);
-            evt->SetString(_L("No update source is configured yet, so there is nothing to check."));
-            GUI::wxGetApp().QueueEvent(evt);
-        }
-        return;
-    }
+        update_url = ForkUpdate::latest_release_api_url();
 
     // Runs on the HTTP worker thread: parse and compare there, hand over to the main thread only when there is something to show.
     auto handle_body = [this, by_user](const std::string& body) {
@@ -5494,12 +5589,15 @@ void GUI_App::check_github_release(bool show_tips, bool by_user)
                 msg += "\n\n" + from_u8(notes);
 
             RichMessageDialog dlg(mainframe, msg, _L("Update available"), wxICON_INFORMATION | wxYES_NO);
-            dlg.SetYesNoLabels(_L("Open release page"), _L("Later"));
+            const ForkUpdate::Asset* installer = is_installed() ? ForkUpdate::windows_installer(info) : nullptr;
+            dlg.SetYesNoLabels(installer != nullptr ? _L("Update now") : _L("Open release page"), _L("Later"));
             dlg.ShowCheckBox(_L("Don't remind me about this version"));
             const int res = dlg.ShowModal();
             if (dlg.IsCheckBoxChecked())
                 app_config->set("skip_version", info.version);
-            if (res == wxID_YES && !info.url.empty())
+            if (res == wxID_YES && installer != nullptr)
+                this->install_update(installer->url, installer->name, installer->sha256, installer->size);
+            else if (res == wxID_YES && !info.url.empty())
                 wxLaunchDefaultBrowser(from_u8(info.url));
         });
     };

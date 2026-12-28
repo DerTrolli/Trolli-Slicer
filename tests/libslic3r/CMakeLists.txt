@@ -31,6 +31,7 @@ add_executable(${_TEST_NAME}_tests
 	test_walls.cpp
 	test_show_through.cpp
 	test_face_stack.cpp
+	test_fork_update.cpp
 	test_gradient_faces.cpp
     test_local_z_loop_pieces.cpp
 	test_gradient_field.cpp

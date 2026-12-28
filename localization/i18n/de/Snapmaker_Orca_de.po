@@ -21721,3 +21721,66 @@ msgstr ""
 #~ "Zusammenführung der Äste und spart viel Material (Standard), während der "
 #~ "Hybridmodus bei großen überhängenden Flächen eine ähnliche Struktur wie "
 #~ "bei normalen Stützstrukturen erzeugt."
+
+# Trolli Slicer: updates
+msgid "Update now"
+msgstr "Jetzt aktualisieren"
+
+msgid "Updates"
+msgstr "Aktualisierungen"
+
+msgid "Downloading the new version..."
+msgstr "Die neue Version wird heruntergeladen …"
+
+msgid "Nothing was changed. You can also download the new version from the release page."
+msgstr "Es wurde nichts verändert. Sie können die neue Version auch von der Veröffentlichungsseite herunterladen."
+
+msgid "The new version could not be downloaded."
+msgstr "Die neue Version konnte nicht heruntergeladen werden."
+
+msgid "The downloaded file is damaged or not the right one, so it was not used."
+msgstr "Die heruntergeladene Datei ist beschädigt oder nicht die richtige und wurde deshalb nicht verwendet."
+
+msgid "The new version could not be saved."
+msgstr "Die neue Version konnte nicht gespeichert werden."
+
+msgid "Check for a new version at the start"
+msgstr "Beim Start nach einer neuen Version suchen"
+
+msgid "Asks the project's page on GitHub for the latest version. Nothing about you, your printer or your models is sent."
+msgstr "Fragt die Projektseite auf GitHub nach der neuesten Version. Es wird nichts über Sie, Ihren Drucker oder Ihre Modelle gesendet."
+
+#, c-format
+msgid "You are using version %s."
+msgstr "Sie verwenden Version %s."
+
+msgid "Check for updates"
+msgstr "Nach Updates suchen"
+
+msgid "Look for a new version now"
+msgstr "Jetzt nach einer neuen Version suchen"
+
+msgid "Open release page"
+msgstr "Veröffentlichungsseite öffnen"
+
+msgid "Later"
+msgstr "Später"
+
+msgid "Update available"
+msgstr "Aktualisierung verfügbar"
+
+#, c-format
+msgid "Version %s is available (you are using %s)."
+msgstr "Version %s ist verfügbar (Sie verwenden %s)."
+
+msgid "Don't remind me about this version"
+msgstr "Nicht mehr an diese Version erinnern"
+
+msgid "No release has been published yet."
+msgstr "Es wurde noch keine Version veröffentlicht."
+
+msgid "Could not reach the update server."
+msgstr "Der Update-Server war nicht erreichbar."
+
+msgid "Could not read the update information:"
+msgstr "Die Informationen zum Update konnten nicht gelesen werden:"
