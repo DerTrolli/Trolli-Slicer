@@ -4705,11 +4705,13 @@ struct GCode::SurfaceContour final : GCode::PathHeights
 
     void begin_path(const ExtrusionPath& path) const override
     {
+        if (m_role != path.role() || m_width != path.width)
+            this->forget_samples();
         m_role        = path.role();
         m_width       = path.width;
         m_path_height = path.height;
-        if (!path.polyline.empty() && path.first_point() != m_last_point)
-            m_printed.settle();
+        if (!path.polyline.empty() && path.first_point() != m_last_point && m_printed.settle())
+            this->forget_samples();
     }
     void end_path(const ExtrusionPath& path, bool flat) const override
     {
@@ -4731,6 +4733,7 @@ struct GCode::SurfaceContour final : GCode::PathHeights
     {
         if (!is_contoured_role(path.role()) || path.is_force_no_extrusion() || this->is_fuzzy(path))
             return false;
+        this->sample_all(path.polyline.points);
         for (size_t i = 1; i < path.polyline.points.size(); ++i) {
             this->sample(path.polyline.points[i - 1], path.polyline.points[i]);
             if (std::any_of(m_samples.begin(), m_samples.end(), [](double d) { return std::abs(d) > MERGE_TOLERANCE; }))
@@ -4813,9 +4816,50 @@ private:
     }
     // Ironing presses, it does not fill.
     double flow_height(double d) const { return m_role == erIroning ? m_path_height : m_path_height + d; }
+    // The heights of a path are asked for three times: do they matter, what are they, what stands there now. And every one of them is
+    // several rays through the model. So they are worked out once, on all cores, and kept until something they depend on changes.
+    void sample_all(const Points& points) const
+    {
+        m_todo.clear();
+        size_t end = m_known.size();
+        for (size_t i = 1; i < points.size(); ++i) {
+            const Vec2d  from = unscale(points[i - 1]), along = unscale(points[i]) - from;
+            const size_t count = this->sample_count(along);
+            if (m_known_segments.try_emplace(SegmentKey{points[i - 1], points[i]}, end, count + 1).second) {
+                m_todo.push_back({from, along, count, end});
+                end += count + 1;
+            }
+        }
+        m_known.resize(end);
+        auto work = [this](size_t first, size_t last) {
+            for (size_t i = first; i < last; ++i) {
+                const Todo& todo = m_todo[i];
+                for (size_t j = 0; j <= todo.count; ++j)
+                    m_known[todo.begin + j] = this->offset(todo.from + double(j) / double(todo.count) * todo.along);
+            }
+        };
+        if (m_todo.size() < 8)
+            work(0, m_todo.size());
+        else
+            // Isolated: this thread shall not begin with another layer while it waits.
+            tbb::this_task_arena::isolate([this, &work]() {
+                tbb::parallel_for(tbb::blocked_range<size_t>(0, m_todo.size(), 4), [&work](const tbb::blocked_range<size_t>& range) { work(range.begin(), range.end()); });
+            });
+    }
+    void forget_samples() const
+    {
+        m_known.clear();
+        m_known_segments.clear();
+    }
+
     // Heights from a to b, both included.
     void sample(const Point& a, const Point& b) const
     {
+        if (const auto known = m_known_segments.find(SegmentKey{a, b}); known != m_known_segments.end()) {
+            const auto begin = m_known.begin() + known->second.first;
+            m_samples.assign(begin, begin + known->second.second);
+            return;
+        }
         const Vec2d  from = unscale(a), along = unscale(b) - from;
         const size_t count = this->sample_count(along);
         m_samples.clear();
@@ -4837,6 +4881,30 @@ private:
     mutable double                  m_path_height = 0.;
     mutable Point                   m_last_point{std::numeric_limits<coord_t>::max(), 0};
     mutable std::vector<double>                    m_samples;
+    // Heights that are known: first one and number of them for each segment
+    struct SegmentKey
+    {
+        Point a, b;
+        bool  operator==(const SegmentKey& other) const { return a == other.a && b == other.b; }
+    };
+    struct SegmentHash
+    {
+        size_t operator()(const SegmentKey& key) const
+        {
+            size_t seed = 0;
+            for (const coord_t v : {key.a.x(), key.a.y(), key.b.x(), key.b.y()})
+                boost::hash_combine(seed, v);
+            return seed;
+        }
+    };
+    struct Todo
+    {
+        Vec2d  from, along;
+        size_t count, begin;
+    };
+    mutable std::vector<double>                                                          m_known;
+    mutable std::unordered_map<SegmentKey, std::pair<size_t, size_t>, SegmentHash>       m_known_segments;
+    mutable std::vector<Todo>                                                            m_todo;
     mutable std::vector<std::pair<size_t, double>> m_ends;
 };
 

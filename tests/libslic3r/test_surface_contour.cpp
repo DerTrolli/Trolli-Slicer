@@ -78,7 +78,8 @@ TEST_CASE("Heights of printed lines", "[SurfaceContour]")
     for (int i = 0; i <= 50; ++i)
         printed.add(Vec2d(-1. + 0.1 * i, 2.), -0.1, 0.2);
     CHECK(printed.at(Vec2d(1., 2.), -0.15) == -0.15); // the line does not count while it is being printed
-    printed.settle();
+    CHECK(printed.settle());
+    CHECK(!printed.settle()); // nothing new since then
     CHECK_THAT(printed.at(Vec2d(1., 2.), -0.15), WithinAbs(-0.1, 1e-6));
     CHECK_THAT(printed.at(Vec2d(-0.5, 2.15), -0.15), WithinAbs(-0.1, 1e-6));
     CHECK(printed.at(Vec2d(1., 2.42), -0.15) == -0.15); // the next line has room

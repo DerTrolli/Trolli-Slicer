@@ -93,14 +93,18 @@ class PrintedHeights
 public:
     // Counts from the next settle() on: a line does not stand in its own way.
     void add(const Vec2d& point, double height, double radius) { m_fresh.push_back({point, height, radius}); }
-    void settle()
+    // True if there was anything new.
+    bool settle()
     {
+        if (m_fresh.empty())
+            return false;
         for (const Dot& dot : m_fresh)
             for_each_cell(dot.point, dot.radius, [this, &dot](uint64_t cell) {
                 if (const auto [it, added] = m_cells.try_emplace(cell, float(dot.height)); !added)
                     it->second = std::max(it->second, float(dot.height));
             });
         m_fresh.clear();
+        return true;
     }
     // The highest line within `radius` of the middle of the nozzle, `none` if nothing is there.
     double at(const Vec2d& point, double none, double radius = 0.1) const
