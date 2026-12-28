@@ -300,6 +300,9 @@ static ClipperLib::Paths safety_offset(PathsProvider &&paths)
     return raw_offset(std::forward<PathsProvider>(paths), ClipperSafetyOffset, DefaultJoinType, DefaultMiterLimit);
 }
 
+Slic3r::Polygons grow_by_safety_offset(const Slic3r::ExPolygons &expolygons)
+    { return to_polygons(safety_offset(ClipperUtils::ExPolygonsProvider(expolygons))); }
+
 template<class TResult, class TSubj, class TClip>
 TResult clipper_do(
     const ClipperLib::ClipType     clipType,
