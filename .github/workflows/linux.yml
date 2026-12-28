@@ -1,5 +1,5 @@
 # Trolli Slicer for Linux as a Flatpak, on GitHub's own machines. Runs on branches named linux-*, or by hand ("Run workflow").
-# The same script as on the build server. The first run also builds all libraries (long); they are kept for the next one.
+# It uses the same script as a build on your own computer. The first run also builds all libraries (long); they are kept for the next one.
 name: Linux
 on:
   workflow_dispatch:
