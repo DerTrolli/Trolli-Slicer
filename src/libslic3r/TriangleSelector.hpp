@@ -416,7 +416,8 @@ public:
     // Get facets at a given state. Don't triangulate T-joints.
     indexed_triangle_set get_facets(EnforcerBlockerType state) const;
     // Get facets at a given state. Triangulate T-joints.
-    indexed_triangle_set get_facets_strict(EnforcerBlockerType state) const;
+    // OrcaSlicer: `out_source`, when given, gets the original triangle each returned one came from.
+    indexed_triangle_set get_facets_strict(EnforcerBlockerType state, std::vector<int> *out_source = nullptr) const;
     // Trolli Slicer: the connected patches of the facets at a given state. Facets that touch belong together, also across a
     // T-joint. Returns the number of patches and for every triangle the patch it belongs to, -1 if it is of another state or
     // split. The patches are counted in the order of the original triangles, so equal paint gives equal numbers.

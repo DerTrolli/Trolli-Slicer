@@ -2035,6 +2035,13 @@ void ModelObject::convert_units(ModelObjectPtrs& new_objects, ConversionType con
             vol->mmu_segmentation_facets.assign(volume->mmu_segmentation_facets);
             vol->fuzzy_skin_facets.assign(volume->fuzzy_skin_facets);
 
+            // The texture layers belong to the same triangles.
+            for (int i = 0; i < int(TEXTURE_DISPLACEMENT_MAX_LAYERS); ++i)
+                vol->texture_displacement_facet(i).assign(volume->texture_displacement_facet(i));
+            vol->texture_displacement_layers  = volume->texture_displacement_layers;
+            vol->texture_displacement_options = volume->texture_displacement_options;
+            vol->texture_uv                   = volume->texture_uv;
+
             // Perform conversion only if the target "imperial" state is different from the current one.
             // This check supports conversion of "mixed" set of volumes, each with different "imperial" state.
             if (//vol->source.is_converted_from_inches != from_imperial &&
@@ -2146,6 +2153,10 @@ void ModelVolume::reset_extra_facets()
     this->seam_facets.reset();
     this->mmu_segmentation_facets.reset();
     this->fuzzy_skin_facets.reset();
+    // Both are stored by triangle number.
+    for (int i = 0; i < int(TEXTURE_DISPLACEMENT_MAX_LAYERS); ++i)
+        this->texture_displacement_facet(i).reset();
+    this->reset_texture_uv();
 }
 
 static void invalidate_translations(ModelObject* object, const ModelInstance* src_instance)
@@ -2311,6 +2322,12 @@ void ModelObject::split(ModelObjectPtrs* new_objects, bool keep_paint)
                 apply_paint(*new_vol, std::move(all_paint[paint_idx]));
 
             if (is_multi_volume_object) {
+                // The texture layers fit too, as the triangles are the same.
+                for (int i = 0; i < int(TEXTURE_DISPLACEMENT_MAX_LAYERS); ++i)
+                    new_vol->texture_displacement_facet(i).set_data(TriangleSelector::TriangleSplittingData(volume->texture_displacement_facet(i).get_data()));
+                new_vol->texture_displacement_layers  = volume->texture_displacement_layers;
+                new_vol->texture_displacement_options = volume->texture_displacement_options;
+                new_vol->texture_uv                   = volume->texture_uv;
                 // BBS: volume geometry not changed, so we can keep the color paint facets
                 if (new_vol->mmu_segmentation_facets.timestamp() == volume->mmu_segmentation_facets.timestamp())
                     new_vol->mmu_segmentation_facets.reset(); // BBS: let next assign take effect
@@ -3092,6 +3109,9 @@ size_t ModelVolume::split(unsigned int max_extruders, bool keep_paint)
             this->supported_facets.reset();
             this->seam_facets.reset();
             this->fuzzy_skin_facets.reset();
+            for (int i = 0; i < int(TEXTURE_DISPLACEMENT_MAX_LAYERS); ++i)
+                this->texture_displacement_facet(i).reset();
+            this->reset_texture_uv();
         }
         else
             this->object->volumes.insert(this->object->volumes.begin() + (++ivolume), new ModelVolume(object, *this, std::move(mesh)));
@@ -3155,6 +3175,9 @@ void ModelVolume::assign_new_unique_ids_recursive()
     seam_facets.set_new_unique_id();
     mmu_segmentation_facets.set_new_unique_id();
     fuzzy_skin_facets.set_new_unique_id();
+    // The undo stack finds the painted areas by these numbers, so a copy needs its own.
+    for (int i = 0; i < int(TEXTURE_DISPLACEMENT_MAX_LAYERS); ++i)
+        texture_displacement_facet(i).set_new_unique_id();
 }
 
 void ModelVolume::rotate(double angle, Axis axis)
