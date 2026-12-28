@@ -1,5 +1,7 @@
 #include "Exception.hpp"
 #include "TriangleMesh.hpp"
+
+#include <tbb/parallel_invoke.h>
 #include "TriangleMeshSlicer.hpp"
 #include "MeshSplitImpl.hpp"
 #include "ClipperUtils.hpp"
@@ -45,10 +47,14 @@ static void update_bounding_box(const indexed_triangle_set &its, TriangleMeshSta
 static void fill_initial_stats(const indexed_triangle_set &its, TriangleMeshStats &out)
 {
     out.number_of_facets    = its.indices.size();
-    out.volume              = its_volume(its);
-    update_bounding_box(its, out);
-
-    const std::vector<Vec3i32> face_neighbors = its_face_neighbors(its);
+    // Trolli Slicer: on several cores
+    std::vector<Vec3i32> face_neighbors;
+    tbb::parallel_invoke(
+        [&its, &out]() {
+            out.volume = its_volume(its);
+            update_bounding_box(its, out);
+        },
+        [&its, &face_neighbors]() { face_neighbors = its_face_neighbors_par(its); });
     out.number_of_parts = its_number_of_patches(its, face_neighbors);
     out.open_edges      = its_num_open_edges(face_neighbors);
 }

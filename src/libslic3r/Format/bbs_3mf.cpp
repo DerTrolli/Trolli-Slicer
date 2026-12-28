@@ -58,6 +58,7 @@ namespace pt = boost::property_tree;
 
 #include <fast_float/fast_float.h>
 #include "MeshXmlReader.hpp"
+#include <tbb/parallel_invoke.h>
 #include "ExtractInBackground.hpp"
 
 // Slightly faster than sprintf("%.9g"), but there is an issue with the karma floating point formatter,
@@ -4892,7 +4893,20 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
                     its.properties.push_back(face_prop);
                 }
 
-                TriangleMesh triangle_mesh(std::move(its), volume_data->mesh_stats);
+                // Trolli Slicer: the hull is calculated at the same time as the figures of the mesh. It only needs the points.
+                const Geometry &geometry = sub_object->geometry;
+                const bool      has_hull = triangles_count > 1;
+                auto            known    = ! has_hull ? m_known_hulls.end() : std::find_if(m_known_hulls.begin(), m_known_hulls.end(), [&geometry](const KnownHull &other) {
+                    return other.geometry->vertices == geometry.vertices && other.geometry->triangles == geometry.triangles;
+                });
+                TriangleMesh triangle_mesh;
+                auto         make_mesh = [&triangle_mesh, &its, volume_data]() { triangle_mesh = TriangleMesh(std::move(its), volume_data->mesh_stats); };
+                if (has_hull && known == m_known_hulls.end()) {
+                    TriangleMesh hull;
+                    tbb::parallel_invoke(make_mesh, [&hull, &geometry]() { hull = TriangleMesh(its_convex_hull(geometry.vertices)); });
+                    known = m_known_hulls.insert(m_known_hulls.end(), KnownHull{&geometry, std::move(hull)});
+                } else
+                    make_mesh();
 
                 // BBS: no need to multiply the instance matrix into the volume
                 //if (!m_is_bbl_3mf) {
@@ -4908,13 +4922,7 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
                 if (triangle_mesh.volume() < 0)
                     triangle_mesh.flip_triangles();
 
-                if (triangle_mesh.facets_count() > 1) {
-                    const Geometry &geometry = sub_object->geometry;
-                    auto known = std::find_if(m_known_hulls.begin(), m_known_hulls.end(), [&geometry](const KnownHull &other) {
-                        return other.geometry->vertices == geometry.vertices && other.geometry->triangles == geometry.triangles;
-                    });
-                    if (known == m_known_hulls.end())
-                        known = m_known_hulls.insert(known, KnownHull{&geometry, triangle_mesh.convex_hull_3d()});
+                if (has_hull) {
                     volume = object.add_volume(std::move(triangle_mesh), TriangleMesh(known->hull));
                 } else
                     volume = object.add_volume(std::move(triangle_mesh));
