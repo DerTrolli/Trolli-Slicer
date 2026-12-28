@@ -1,5 +1,7 @@
 # CLAUDE.md
 
+**This is Trolli Slicer, a fork. Read [trolli/docs/HANDOVER.md](trolli/docs/HANDOVER.md) first:** decisions of the owner, rules, branches, how to build on GitHub, how to test and release. The text below comes from the original project.
+
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
 ## Overview

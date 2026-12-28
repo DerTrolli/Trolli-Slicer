@@ -57,4 +57,15 @@ Tried and taken out again: outlines for the top/bottom search grown once per lay
 - With two level edges in a row that change direction, the polygon library read places that were never set, and could crash or invent points. OrcaSlicer's copy has the same code. Fixed.
 - In models with doubled or turned triangles several cores wrote the neighbours of a triangle at the same time. The seam could be somewhere else each time the same model was sliced. Now it is always what a single core gives.
 
-Open: "Smoother slopes" on one core, memory of the program itself (about 80 MB).
+**"Smoother slopes" (off by default):** the heights along the slopes are now worked out once per line instead of up to three times, and on all cores. Same G-code. Seconds before and after, 8 cores:
+
+| Project (set `development` of the test kit) | Before | After |
+|---|---|---|
+| s-zaa_enabled-1 (set `showcase`) | 15.5 | 7.7 |
+| zshift-v-wallzaa | 13.7 | 8.8 |
+| zshift-r2-shapes-iron | 2.48 | 1.35 |
+| zshift-shapes-classic | 2.41 | 1.27 |
+
+Projects without the switch: 0 to 2.5 % faster, within the spread.
+
+Open: memory of the program itself (about 80 MB).

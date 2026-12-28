@@ -9,6 +9,8 @@ Not affiliated with Snapmaker. Licensed under AGPL-3.0, like the projects it is 
 - **How it works, in plain words:** [trolli/docs/HOW-IT-WORKS.md](trolli/docs/HOW-IT-WORKS.md)
 - **What changed in every version, what was tested, what is still wrong:** [CHANGELOG.md](CHANGELOG.md)
 - Moving your settings between builds: [MIGRATION.md](MIGRATION.md)
+- **All test projects and results, and a program to test your own slicer:** [trolli/testkit](trolli/testkit)
+- To continue the work (rules, build, test, release): [trolli/docs/HANDOVER.md](trolli/docs/HANDOVER.md)
 - To-do list and research: [trolli/docs](trolli/docs)
 - Build and test scripts: [trolli/tools](trolli/tools)
 
