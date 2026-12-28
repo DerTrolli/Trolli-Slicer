@@ -1,6 +1,6 @@
 # The real setup of the last finished Windows build on a clean computer: install, first start, update message, update, uninstall.
-# On branches update-*. The file trolli/tools/build/windows-tests/update.json is what the program reads instead of asking GitHub.
-# A real update needs a public release with exactly that file, so without one the test is that the program refuses ("fails").
+# On branches update-*. "fails": the program reads trolli/tools/build/windows-tests/update.json instead of asking GitHub, and the file
+# named there does not exist. "installs": the installed copy is made to believe it is 0.5.2 and has to fetch the newest public release.
 name: Windows update test
 on:
   workflow_dispatch:
@@ -12,6 +12,10 @@ permissions:
 jobs:
   update:
     runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        expect: [fails, installs]
     timeout-minutes: 40
     env:
       GH_TOKEN: ${{ github.token }}
@@ -31,12 +35,11 @@ jobs:
         shell: pwsh
         run: |
           $s = Get-ChildItem dl -Recurse -Filter *-Setup.exe | Select-Object -First 1
-          $j = 'trolli\tools\build\windows-tests\update.json'
-          $e = if ((Get-Content $j -Raw) -match '"expect": *"installs"') { 'installs' } else { 'fails' }
-          trolli\tools\build\windows-update-test.ps1 -Setup $s.FullName -Release $j -Expect $e -Out pictures
+          if ('${{ matrix.expect }}' -eq 'installs') { trolli\tools\build\windows-update-test.ps1 -Setup $s.FullName -Expect installs -Out pictures }
+          else { trolli\tools\build\windows-update-test.ps1 -Setup $s.FullName -Release trolli\tools\build\windows-tests\update.json -Expect fails -Out pictures }
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: pictures
+          name: pictures-${{ matrix.expect }}
           path: pictures
           retention-days: 5

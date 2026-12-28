@@ -2,7 +2,9 @@
 #   windows-update-test.ps1 -Setup <setup.exe> -Release <release.json> -Expect installs|fails -Out <folder for pictures>
 # <release.json> is what GitHub would answer about the newest release; the program reads it instead of asking GitHub.
 # "fails": the file named in it does not exist, so the program has to say so and change nothing.
-param([Parameter(Mandatory)][string]$Setup, [Parameter(Mandatory)][string]$Release, [string]$Expect = 'fails', [string]$Out = 'update-test')
+# "installs": without <release.json>. The version number inside the installed program is lowered to 0.5.2 first; then it
+# asks GitHub like at every user, and has to download and install the newest public release and start it again.
+param([Parameter(Mandatory)][string]$Setup, [string]$Release = '', [string]$Expect = 'fails', [string]$Out = 'update-test')
 $ErrorActionPreference = 'Stop'
 $Out = (New-Item -ItemType Directory -Force $Out).FullName
 $dir = Join-Path $env:LOCALAPPDATA 'Programs\Trolli Slicer'; $exe = Join-Path $dir 'Trolli Slicer.exe'
@@ -57,6 +59,18 @@ $version = (Get-Content "$dir\installed.txt").Trim(); Write-Host "installed: $ve
 Check 'setup: program is there' (Test-Path $exe)
 Check 'setup: no settings folder next to the program' (-not (Test-Path "$dir\data_dir"))
 
+$original = Get-ChildItem $dir -File | Where-Object { $_.Extension -in '.exe', '.dll' } | Get-FileHash
+if ($Expect -eq 'installs') {
+    $one = [Text.Encoding]::GetEncoding(28591); $n = 0
+    foreach ($f in Get-ChildItem $dir -File | Where-Object { $_.Extension -in '.exe', '.dll' -and $_.Name -ne 'Uninstall.exe' }) {
+        $b = $one.GetString([IO.File]::ReadAllBytes($f.FullName)); $c = $b
+        foreach ($q in "$version`0", (($version.ToCharArray() -join "`0") + "`0`0`0")) { $c = $c.Replace($q, $q.Substring(0, $q.LastIndexOf('3')) + '2' + $q.Substring($q.LastIndexOf('3') + 1)) }
+        if (-not [string]::Equals($b, $c, 'Ordinal')) { [IO.File]::WriteAllBytes($f.FullName, $one.GetBytes($c)); $n++; Write-Host "made older: $($f.Name)" }
+    }
+    '0.5.2' | Set-Content "$dir\installed.txt"
+    Check 'the installed program was made older' ($n -gt 0)
+}
+
 # 2. first start: the assistant, with the Anycubic Vyper
 $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9222 --remote-allow-origins=*'
 $p = Start-Process $exe -PassThru; $null = $p.Handle; Start-Sleep 30; Picture '1-first-start'
@@ -71,7 +85,7 @@ Check 'the assistant saved the Vyper' ((Get-Content $conf -Raw) -match 'Anycubic
 
 # 3. the update message at the start
 $t = Get-Content $conf -Raw; $t = $t.Substring(0, $t.LastIndexOf('}') + 1); $j = $t | ConvertFrom-Json -AsHashtable
-$j.app.update_check_url = 'file:///' + (Resolve-Path $Release).Path.Replace('\', '/')
+if ($Release) { $j.app.update_check_url = 'file:///' + (Resolve-Path $Release).Path.Replace('\', '/') }
 [IO.File]::WriteAllText($conf, ($j | ConvertTo-Json -Depth 30) + "`n")
 'mine' | Set-Content "$settings\my file.txt"
 $first = Start-Process $exe -PassThru; $null = $first.Handle
@@ -93,6 +107,9 @@ if ($w) {
         Check 'the old program closed itself' ($first.WaitForExit(120000))
         Start-Sleep 5; Picture '6-installing'
         $new = $null; for ($n = 0; $n -lt 90 -and -not $new; $n++) { Start-Sleep 2; $new = Get-Process 'Trolli Slicer' -ErrorAction SilentlyContinue | Select-Object -First 1 }
+        Check "version $version is installed" ((Get-Content "$dir\installed.txt").Trim() -eq $version)
+        $now = Get-ChildItem $dir -File | Where-Object { $_.Extension -in '.exe', '.dll' } | Get-FileHash
+        Check 'all program files are the real ones again' (-not (Compare-Object ($original | ForEach-Object { "$($_.Path) $($_.Hash)" }) ($now | ForEach-Object { "$($_.Path) $($_.Hash)" })))
         Check 'the setup ran' ((Get-Item "$dir\installed.txt").LastWriteTimeUtc -gt $stamp)
         Check 'the new program started by itself' ($null -ne $new)
         Start-Sleep 30; Picture '7-after-update'
