@@ -183,3 +183,11 @@ src/slic3r/GUI/Gizmos/GLGizmoBrimEars.cpp
 src/slic3r/GUI/MixedFilamentBatchDialog.cpp
 src/slic3r/GUI/MixedFilamentDialog.cpp
 src/slic3r/GUI/MixedColorMatchHelpers.cpp
+src/libslic3r/TextureDisplacement.cpp
+src/slic3r/GUI/Gizmos/GLGizmoTextureDisplacement.cpp
+src/slic3r/GUI/Jobs/TextureDisplacementBakeJob.cpp
+src/slic3r/GUI/Jobs/TextureDisplacementDebugJob.cpp
+src/slic3r/GUI/Jobs/TextureDisplacementPrepareJob.cpp
+src/slic3r/GUI/TextureLibrary.cpp
+src/slic3r/GUI/TextureProjectorFrame.cpp
+src/slic3r/GUI/UVEditorCanvas.cpp

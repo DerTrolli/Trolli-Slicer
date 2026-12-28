@@ -17,6 +17,22 @@ The internal compatibility version of the profiles and project files is still Sn
 
 **Installed versions (2026-12-27):** only 0.5.2 build 1 (branch `trolli`) is installed; the 0.5.1, 0.5.0, 0.4.0, 0.3.9, 0.3.7, 0.3.6, 0.3.5, 0.3.4, 0.3.3, 0.3.2, 0.3.1, 0.3.0, 0.2.0 and 0.1.5 installer bundles are kept locally, so each can be put back.
 
+## 0.6.0 (being written; built only after 0.5.3 is released)
+
+**Texture tool:** the "Texture Displacement" tool of OrcaSlicer 2.5.5 (AGPL-3.0), with fixes and features of BumpMesh (CNC Kitchen, AGPL-3.0) and of our own. Paint an area, choose a picture, see the relief at once, then bake it into the model.
+
+What OrcaSlicer's tool brings: up to 8 layers per part, a library of pictures and your own ones, six ways to lay the picture on the model, an editor for the unwrapped surface, coloured textures, a live preview, undo, and everything is saved in the project.
+
+What is different here
+- **Colours, gradients, supports, seams and fuzzy skin stay where they were** when a texture is baked. OrcaSlicer looks for the nearest triangle; here the paint is carried over exactly, with the method of 0.5.0.
+- **Texture areas survive** cutting, splitting, merging, simplifying and replacing a model.
+- **Sharp edges** (from BumpMesh): the relief keeps its full height up to the hard edges. Without it a groove runs along every edge, for example all around a cube.
+- **Leave flat** (from BumpMesh): undersides and top faces up to an angle you choose get no texture, even when everything is painted. Off by default.
+- **No new overhangs** (from BumpMesh): no point moves down. Off by default.
+- **Edge fade works.** In OrcaSlicer 2.5.5 the switch has no effect on the default way of baking.
+- Coloured textures can use the mixed colours of Trolli Slicer.
+- The whole tool is in German too (translation of OrcaSlicer, new controls by us).
+
 ## Next version (written, not compiled or tested yet)
 
 New, under Strength > Top/bottom shells, in the advanced view:

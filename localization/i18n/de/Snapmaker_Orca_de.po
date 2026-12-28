@@ -21721,3 +21721,1154 @@ msgstr ""
 #~ "Zusammenführung der Äste und spart viel Material (Standard), während der "
 #~ "Hybridmodus bei großen überhängenden Flächen eine ähnliche Struktur wie "
 #~ "bei normalen Stützstrukturen erzeugt."
+
+# Trolli Slicer: texture tool. Translations of OrcaSlicer 2.5.5 (AGPL-3.0), new controls by Trolli Slicer.
+msgctxt "Texture Displacement"
+msgid "Bake"
+msgstr "Einbrennen"
+
+msgctxt "Keyboard Shortcut"
+msgid "Enter"
+msgstr "Enter"
+
+msgid "Type an exact value into a slider"
+msgstr "Einen exakten Wert in einen Schieberegler eingeben"
+
+msgid "Edit icon at a slider's right end"
+msgstr "Bearbeiten-Symbol am rechten Ende eines Schiebereglers"
+
+msgid "Texture displacement"
+msgstr "Texturverschiebung"
+
+msgid "Erase texture displacement paint"
+msgstr "Bemalung der Texturverschiebung löschen"
+
+msgid "Paint texture displacement"
+msgstr "Texturverschiebung malen"
+
+msgid "Mark texture seam"
+msgstr "Texturnaht markieren"
+
+msgid "Mark texture seam path"
+msgstr "Pfad der Texturnaht markieren"
+
+msgid "Layer %1%"
+msgstr "Ebene %1%"
+
+msgid "Average island scale"
+msgstr "Inselskalierung angleichen"
+
+msgid "Select an island in the UV editor first."
+msgstr "Wählen Sie zuerst eine Insel im UV-Editor aus."
+
+msgid "Cut texture island"
+msgstr "Texturinsel teilen"
+
+msgid "This island has no neighbour it shares an edge with."
+msgstr "Diese Insel hat keinen Nachbarn, mit dem sie eine Kante teilt."
+
+msgid "Join texture island"
+msgstr "Texturinsel verbinden"
+
+msgid "Unjoin texture island"
+msgstr "Texturinsel lösen"
+
+msgid "Clear texture seams"
+msgstr "Texturnähte löschen"
+
+msgid "Clear texture UV edits"
+msgstr "UV-Bearbeitungen der Textur löschen"
+
+msgid "Apply texture projection frame"
+msgstr "Textur-Projektionsrahmen anwenden"
+
+msgid "Move texture island"
+msgstr "Texturinsel verschieben"
+
+msgid "Edit texture UV"
+msgstr "Textur-UV bearbeiten"
+
+msgid "Maximum number of texture displacement layers reached."
+msgstr "Maximale Anzahl an Ebenen für die Texturverschiebung erreicht."
+
+msgid "Add texture displacement layer"
+msgstr "Ebene für Texturverschiebung hinzufügen"
+
+msgid "Could not load the selected texture."
+msgstr "Die ausgewählte Textur konnte nicht geladen werden."
+
+msgid "Change texture displacement texture"
+msgstr "Textur der Texturverschiebung ändern"
+
+msgid "Images (*.png;*.jpg;*.jpeg;*.bmp)|*.png;*.jpg;*.jpeg;*.bmp"
+msgstr "Bilder (*.png;*.jpg;*.jpeg;*.bmp)|*.png;*.jpg;*.jpeg;*.bmp"
+
+msgid "Choose a texture image (height map)"
+msgstr "Texturbild auswählen (Höhenkarte)"
+
+msgid "Choose a texture"
+msgstr "Textur auswählen"
+
+msgid "Remove from My textures"
+msgstr "Aus „Meine Texturen“ entfernen"
+
+msgid "Built-in"
+msgstr "Integriert"
+
+msgid "My textures"
+msgstr "Meine Texturen"
+
+msgid "No textures found."
+msgstr "Keine Texturen gefunden."
+
+msgid "Import your own image as a height map. It is converted to the format the slicer bakes from and saved to your personal texture folder, kept separate from the textures shipped with the program."
+msgstr "Ein eigenes Bild als Höhenkarte importieren. Es wird in das Format umgewandelt, das der Slicer zum Einbrennen verwendet, und in Ihrem persönlichen Texturordner gespeichert, getrennt von den mitgelieferten Texturen."
+
+msgid "PNG, JPG or BMP - converted to a height map on import. Hover one of yours to remove it."
+msgstr "PNG, JPG oder BMP - wird beim Import in eine Höhenkarte umgewandelt. Bewegen Sie den Mauszeiger über eine eigene Textur, um sie zu entfernen."
+
+msgid "Remove \"%s\" from My textures?\n\nThe image file is deleted from your texture folder. Layers already using it keep it."
+msgstr "„%s“ aus „Meine Texturen“ entfernen?\n\nDie Bilddatei wird aus Ihrem Texturordner gelöscht. Ebenen, die sie bereits verwenden, behalten sie."
+
+msgid "Remove texture"
+msgstr "Textur entfernen"
+
+msgid "Adjust image"
+msgstr "Bild anpassen"
+
+msgid "Brightness"
+msgstr "Helligkeit"
+
+msgid "Contrast"
+msgstr "Kontrast"
+
+msgid "Sharpness"
+msgstr "Schärfe"
+
+msgid "Blur"
+msgstr "Unschärfe"
+
+msgid "Hue"
+msgstr "Farbton"
+
+msgid "Brings out the finest detail in the image. Applied after Blur, so the two can be used together: blur away the speckle, then sharpen the edges that remain."
+msgstr "Arbeitet feinste Details des Bildes heraus. Wird nach „Unschärfe“ angewendet, sodass sich beides kombinieren lässt: erst das Rauschen weichzeichnen, dann die verbleibenden Kanten schärfen."
+
+msgid "Blurs the image itself. The layer's own Smoothing slider softens the relief without altering the image, and is the one to reach for first."
+msgstr "Macht das Bild selbst unscharf. Der eigene Regler „Glättung“ der Ebene macht das Relief weicher, ohne das Bild zu verändern, und ist der erste Ansatzpunkt."
+
+msgid "This texture is grayscale, so it has no hue to shift."
+msgstr "Diese Textur ist ein Graustufenbild und hat daher keinen Farbton, der verschoben werden könnte."
+
+msgid "The model updates when you release a slider. Save as copy writes the adjusted image to your texture library and points this layer at it."
+msgstr "Das Modell wird aktualisiert, wenn Sie einen Regler loslassen. „Als Kopie speichern“ schreibt das angepasste Bild in Ihre Texturbibliothek und lässt diese Ebene darauf verweisen."
+
+msgid "Save as copy"
+msgstr "Als Kopie speichern"
+
+msgid "Remove texture displacement layer"
+msgstr "Ebene der Texturverschiebung entfernen"
+
+msgid "Reorder texture displacement layers"
+msgstr "Ebenen der Texturverschiebung neu anordnen"
+
+msgid "Select visible faces for texture displacement"
+msgstr "Sichtbare Flächen für Texturverschiebung auswählen"
+
+msgid "Select whole model for texture displacement"
+msgstr "Ganzes Modell für Texturverschiebung auswählen"
+
+msgid "Subdivide model for texture displacement"
+msgstr "Modell für Texturverschiebung unterteilen"
+
+msgid "Paint the area you want to subdivide first - adaptive subdivision only refines where you have painted."
+msgstr "Bemalen Sie zuerst den Bereich, den Sie unterteilen möchten - die adaptive Unterteilung verfeinert nur dort, wo Sie gemalt haben."
+
+msgid "Adaptive subdivide for texture displacement"
+msgstr "Adaptive Unterteilung für Texturverschiebung"
+
+msgid "Nothing to subdivide - the painted area already meets the target edge length and detail tolerance, or the triangle budget is already used up."
+msgstr "Nichts zu unterteilen - der bemalte Bereich erfüllt bereits die Ziel-Kantenlänge und die Detailtoleranz, oder das Dreiecksbudget ist bereits aufgebraucht."
+
+msgid "Paint the area you want to smooth first - smoothing only touches the painted part of the model."
+msgstr "Bemalen Sie zuerst den Bereich, den Sie glätten möchten - die Glättung betrifft nur den bemalten Teil des Modells."
+
+msgid "Nothing to smooth - the painted area is only one triangle deep, so with \"Ignore outer ring\" on there are no interior vertices to relax."
+msgstr "Nichts zu glätten - der bemalte Bereich ist nur ein Dreieck tief, daher gibt es bei aktiviertem „Äußeren Ring ignorieren“ keine inneren Eckpunkte zum Entspannen."
+
+msgid "Smooth texture displacement"
+msgstr "Texturverschiebung glätten"
+
+msgid "Remesh model for texture displacement"
+msgstr "Modell für Texturverschiebung neu vernetzen"
+
+msgid "Remeshing did not change the model. It may be non-manifold (open edges or edges shared by more than two triangles), or the target edge length may already be met."
+msgstr "Die Neuvernetzung hat das Modell nicht verändert. Es ist möglicherweise nicht-manifold (offene Kanten oder Kanten, die von mehr als zwei Dreiecken geteilt werden), oder die Ziel-Kantenlänge ist bereits erreicht."
+
+msgid "Nothing is painted, there is nothing to bake."
+msgstr "Es ist nichts bemalt, daher gibt es nichts einzubrennen."
+
+msgid "Bake texture displacement"
+msgstr "Texturverschiebung einbrennen"
+
+msgid "Nothing is painted, so there are no bake stages to capture."
+msgstr "Es ist nichts bemalt, daher gibt es keine Einbrennstufen zu erfassen."
+
+msgid "Bake stages (debug)"
+msgstr "Einbrennstufen (Debug)"
+
+msgid "Capturing..."
+msgstr "Erfassen..."
+
+msgid "Capture stages"
+msgstr "Stufen erfassen"
+
+msgid "Run the same bake the Bake button runs, keeping the mesh after every stage, and step through them here. Nothing is committed to the model - this is for finding which stage a bad result came from."
+msgstr "Führt denselben Einbrennvorgang wie die Schaltfläche „Einbrennen“ aus, behält das Netz nach jeder Stufe und lässt Sie diese hier durchgehen. Nichts wird auf das Modell übertragen - dies dient dazu, herauszufinden, aus welcher Stufe ein schlechtes Ergebnis stammt."
+
+msgid "Check topology"
+msgstr "Topologie prüfen"
+
+msgid "Count open and non-manifold edges after each stage, which is how a stage that tore the mesh is spotted. It scans every edge, so it adds noticeably to the capture on a fine bake."
+msgstr "Zählt nach jeder Stufe offene und nicht-manifold Kanten - so erkennt man eine Stufe, die das Netz zerrissen hat. Da jede Kante geprüft wird, verlängert dies die Erfassung bei einem feinen Einbrennvorgang merklich."
+
+msgid "< Previous"
+msgstr "< Zurück"
+
+msgid "Next >"
+msgstr "Weiter >"
+
+msgid "triangles"
+msgstr "Dreiecke"
+
+msgid "vertices"
+msgstr "Eckpunkte"
+
+msgid "Open edges"
+msgstr "Offene Kanten"
+
+msgid "Non-manifold"
+msgstr "Nicht-manifold"
+
+msgid "Degenerate"
+msgstr "Degeneriert"
+
+msgid "Write stage meshes"
+msgstr "Stufennetze schreiben"
+
+msgid "Wrote the stage meshes as OBJ files to:"
+msgstr "Die Stufennetze wurden als OBJ-Dateien geschrieben nach:"
+
+msgid "Could not write the stage meshes."
+msgstr "Die Stufennetze konnten nicht geschrieben werden."
+
+msgid "Write every captured stage out as an OBJ file, so they can be opened side by side in a mesh viewer."
+msgstr "Schreibt jede erfasste Stufe als OBJ-Datei, sodass sie in einem Netzbetrachter nebeneinander geöffnet werden können."
+
+msgid "The painted area could not be carried onto the remeshed model, so nothing was changed. Switch to Pro mode and remesh before painting."
+msgstr "Der bemalte Bereich konnte nicht auf das neu vernetzte Modell übertragen werden, daher wurde nichts geändert. Wechseln Sie in den Pro-Modus und vernetzen Sie neu, bevor Sie malen."
+
+msgid "Range: %1% to %2%"
+msgstr "Bereich: %1% bis %2%"
+
+msgid "Type a value instead of dragging. Ctrl+click on the slider does the same."
+msgstr "Geben Sie einen Wert ein, statt zu ziehen. Strg+Klick auf den Schieberegler bewirkt dasselbe."
+
+msgctxt "Mode"
+msgid "Standard"
+msgstr "Standard"
+
+msgid "Pro"
+msgstr "Pro"
+
+msgid "Standard - pick a texture, paint where it goes, press Bake. Everything the mesh needs is done for you in that one step."
+msgstr "Standard - Textur auswählen, die gewünschte Stelle bemalen, „Einbrennen“ drücken. Alles, was das Netz benötigt, wird in diesem einen Schritt für Sie erledigt."
+
+msgid "Pro - the mesh preparation is yours to run: Remesh, Subdivide and Bake as separate steps, with every setting on show. For when Standard's result is not what you wanted and you know why."
+msgstr "Pro - die Netzvorbereitung führen Sie selbst aus: Neu vernetzen, Unterteilen und Einbrennen als getrennte Schritte, mit allen Einstellungen sichtbar. Für den Fall, dass das Ergebnis von Standard nicht Ihren Wünschen entspricht und Sie wissen, warum."
+
+msgid "Dock panel"
+msgstr "Panel andocken"
+
+msgid "Undock panel"
+msgstr "Panel abdocken"
+
+msgid "Detach this panel so it can be dragged anywhere over the 3D view, or dock it back beside the toolbar."
+msgstr "Löst dieses Panel, damit es überall über die 3D-Ansicht gezogen werden kann, oder dockt es wieder neben der Werkzeugleiste an."
+
+msgid "into %1%"
+msgstr "in %1%"
+
+msgid "add a layer to paint"
+msgstr "Ebene zum Malen hinzufügen"
+
+msgid "Paint - add the active layer where you click or drag. The right button erases, and so does holding Shift."
+msgstr "Malen - fügt die aktive Ebene dort hinzu, wo Sie klicken oder ziehen. Die rechte Maustaste löscht, ebenso das Halten von Umschalt."
+
+msgid "Erase - remove the active layer where you click or drag. The right button paints."
+msgstr "Löschen - entfernt die aktive Ebene dort, wo Sie klicken oder ziehen. Die rechte Maustaste malt."
+
+msgid "Brush - paint over the surface by dragging"
+msgstr "Pinsel - durch Ziehen über die Oberfläche malen"
+
+msgid "Face - click individual triangles"
+msgstr "Fläche - einzelne Dreiecke anklicken"
+
+msgid "Connected area"
+msgstr "Verbundener Bereich"
+
+msgid "Connected area - flood-fill the region reachable without crossing an edge sharper than the angle threshold"
+msgstr "Verbundener Bereich - füllt die Region, die erreichbar ist, ohne eine Kante zu überqueren, die schärfer als der Winkelschwellenwert ist"
+
+msgid "Wait for the bake to finish."
+msgstr "Warten Sie, bis das Einbrennen abgeschlossen ist."
+
+msgid "Add a layer first."
+msgstr "Fügen Sie zuerst eine Ebene hinzu."
+
+msgid "The active layer has no paint yet."
+msgstr "Die aktive Ebene ist noch nicht bemalt."
+
+msgid "Select whole model"
+msgstr "Ganzes Modell auswählen"
+
+msgid "Select whole model - paint every face of the model with the active layer"
+msgstr "Ganzes Modell auswählen - jede Fläche des Modells mit der aktiven Ebene bemalen"
+
+msgid "Erase whole model"
+msgstr "Bemalung am ganzen Modell löschen"
+
+msgid "Erase whole model - clear the active layer's paint from every face"
+msgstr "Bemalung am ganzen Modell löschen - entfernt die Bemalung der aktiven Ebene von jeder Fläche"
+
+msgid "Reset texture displacement selection"
+msgstr "Auswahl der Texturverschiebung zurücksetzen"
+
+msgid "Circle - paints everything under the brush as seen from the camera"
+msgstr "Kreis - malt alles unter dem Pinsel, wie von der Kamera aus gesehen"
+
+msgid "Sphere - paints only within a ball around the point under the cursor"
+msgstr "Kugel - malt nur innerhalb einer Kugel um den Punkt unter dem Mauszeiger"
+
+msgid "Angle threshold - the fill stops at edges sharper than this"
+msgstr "Winkelschwellenwert - die Füllung stoppt an Kanten, die schärfer als dieser Wert sind"
+
+msgid "Click a triangle to paint it"
+msgstr "Klicken Sie auf ein Dreieck, um es zu bemalen"
+
+msgid "Only for a layer mapped with Unwrap (LSCM) - set the active layer's Mapping to Unwrap to use this view."
+msgstr "Nur für eine Ebene, die mit „Abwickeln“ (LSCM) abgebildet ist - stellen Sie die „Texturabbildung“ der aktiven Ebene auf „Abwickeln“, um diese Ansicht zu verwenden."
+
+msgid "Normal - the real geometry, exactly what Bake will produce. Slower to update"
+msgstr "Normal - die echte Geometrie, genau das, was „Einbrennen“ erzeugt. Langsamere Aktualisierung"
+
+msgid "Fast"
+msgstr "Schnell"
+
+msgid "Fast - the relief is only shaded on, not built, and only for the layer you are editing. Updates instantly while you paint"
+msgstr "Schnell - das Relief wird nur schattiert, nicht aufgebaut, und nur für die Ebene, die Sie gerade bearbeiten. Aktualisiert sich sofort beim Malen"
+
+msgid "Checker"
+msgstr "Schachbrett"
+
+msgid "Checker - a test grid instead of the texture. Where the squares stay square the texture is undistorted; where they stretch, it will too. Opens the UV editor if it is closed"
+msgstr "Schachbrett - ein Testraster statt der Textur. Wo die Quadrate quadratisch bleiben, ist die Textur unverzerrt; wo sie sich dehnen, wird es auch die Textur. Öffnet den UV-Editor, falls er geschlossen ist"
+
+msgid "Distortion"
+msgstr "Verzerrung"
+
+msgid "Distortion - blue-to-red stretch heatmap over the unwrap. Opens the UV editor if it is closed"
+msgstr "Verzerrung - Dehnungs-Heatmap von Blau bis Rot über die Abwicklung. Öffnet den UV-Editor, falls er geschlossen ist"
+
+msgid "Wireframe"
+msgstr "Gittermodell"
+
+msgid "Wireframe - overlay the mesh edges; independent of the view above"
+msgstr "Gittermodell - blendet die Netzkanten ein; unabhängig von der Ansicht oben"
+
+msgid "Rebuilds the preview as soon as anything changes. Turn it off on a heavy model if painting or dragging a slider starts to stutter - the preview then waits until you let go."
+msgstr "Baut die Vorschau neu auf, sobald sich etwas ändert. Schalten Sie dies bei einem aufwendigen Modell aus, wenn das Malen oder Ziehen eines Schiebereglers zu ruckeln beginnt - die Vorschau wartet dann, bis Sie loslassen."
+
+msgid "Texture layers"
+msgstr "Texturebenen"
+
+msgid "Add layer"
+msgstr "Ebene hinzufügen"
+
+msgid "Drag onto another layer to reorder. The first layer sits on the bare surface; each one after it adds its relief on top of the ones before."
+msgstr "Auf eine andere Ebene ziehen, um die Reihenfolge zu ändern. Die erste Ebene liegt auf der blanken Oberfläche; jede weitere fügt ihr Relief über den vorherigen hinzu."
+
+msgid "Pick a different image for this layer. The paint, depth and tiling stay as they are."
+msgstr "Ein anderes Bild für diese Ebene wählen. Bemalung, Tiefe und Kachelung bleiben unverändert."
+
+msgid "not painted"
+msgstr "nicht bemalt"
+
+msgid "Brightness, contrast, sharpness, blur and hue, shown on the image and on the model as you set them. Save as copy writes the result to your texture library and points this layer at it."
+msgstr "Helligkeit, Kontrast, Schärfe, Unschärfe und Farbton, beim Einstellen sofort am Bild und am Modell zu sehen. „Als Kopie speichern“ schreibt das Ergebnis in Ihre Texturbibliothek und lässt diese Ebene darauf verweisen."
+
+msgid "Move up"
+msgstr "Nach oben verschieben"
+
+msgid "Move up - applied earlier"
+msgstr "Nach oben - früher angewendet"
+
+msgid "Move down"
+msgstr "Nach unten verschieben"
+
+msgid "Move down - applied later"
+msgstr "Nach unten - später angewendet"
+
+msgid "Remove this layer"
+msgstr "Diese Ebene entfernen"
+
+msgid "Height of the relief: how far white in the texture lifts the surface, in millimetres. Black does not move it at all, unless Midlevel says otherwise."
+msgstr "Höhe des Reliefs: wie weit Weiß in der Textur die Oberfläche anhebt, in Millimetern. Schwarz bewegt sie überhaupt nicht, es sei denn, „Mittelniveau“ legt etwas anderes fest."
+
+msgid "Tile size"
+msgstr "Kachelgröße"
+
+msgid "Mapped by the model's own UV layout, which is already the placement - one copy of the texture covers it exactly, so there is no tile size to set."
+msgstr "Abgebildet über das eigene UV-Layout des Modells, das bereits die Platzierung vorgibt - eine Kopie der Textur deckt es genau ab, sodass keine Kachelgröße einzustellen ist."
+
+msgid "How wide one copy of the texture is on the model. Smaller repeats the pattern more often and makes its detail finer; with Tile off, this is the size of the single copy."
+msgstr "Wie breit eine Kopie der Textur auf dem Modell ist. Kleinere Werte wiederholen das Muster häufiger und machen seine Details feiner; bei deaktiviertem „Kacheln“ ist dies die Größe der einzelnen Kopie."
+
+msgid "Larger"
+msgstr "Größer"
+
+msgid "Smaller"
+msgstr "Kleiner"
+
+msgid "Turns the texture on the surface, in degrees - for lining a pattern up with an edge of the model."
+msgstr "Dreht die Textur auf der Oberfläche, in Grad - um ein Muster an einer Kante des Modells auszurichten."
+
+msgid "Midlevel"
+msgstr "Mittelniveau"
+
+msgid "Which gray stays where the surface already is. At 0 the texture only pushes outwards; at 0.5 mid-gray stays put, so darker grays cut in and lighter ones still push out - one image both embosses and engraves.\n\nWhat cuts in has to fit: inside a sharp corner or through a thin wall, a deep cut can pass through the other side."
+msgstr "Welcher Grauwert dort bleibt, wo die Oberfläche bereits ist. Bei 0 drückt die Textur nur nach außen; bei 0,5 bleibt Mittelgrau an Ort und Stelle, sodass dunklere Grautöne einschneiden und hellere weiterhin nach außen drücken - ein Bild prägt und graviert zugleich.\n\nWas einschneidet, muss Platz haben: In einer scharfen Ecke oder durch eine dünne Wand kann ein tiefer Schnitt auf der anderen Seite austreten."
+
+msgid "Deep inward displacement may self-intersect."
+msgstr "Tiefe Verschiebung nach innen kann zu Selbstüberschneidungen führen."
+
+msgid "Blurs the image before it is used, which rounds off hard steps and removes speckle from a noisy photo. Raise it if the relief looks harsh or grainy; it costs fine detail."
+msgstr "Zeichnet das Bild vor der Verwendung weich, wodurch harte Stufen abgerundet und Sprenkel aus einem verrauschten Foto entfernt werden. Erhöhen Sie den Wert, wenn das Relief hart oder körnig aussieht; dies kostet feine Details."
+
+msgid "Off"
+msgstr "Aus"
+
+msgid "On"
+msgstr "An"
+
+msgid "Edge fade"
+msgstr "Randausblendung"
+
+msgid "Flattens the relief as it approaches the edge of the painted area, so it blends into the bare surface instead of stopping at a step."
+msgstr "Flacht das Relief zum Rand des bemalten Bereichs hin ab, sodass es in die blanke Oberfläche übergeht, statt mit einer Stufe zu enden."
+
+msgid "How far in the fade reaches, as a share of the painted area. Small values soften a narrow band at the edge; 1 flattens almost all of it."
+msgstr "Wie weit die Ausblendung nach innen reicht, als Anteil des bemalten Bereichs. Kleine Werte machen einen schmalen Streifen am Rand weicher; 1 flacht fast alles ab."
+
+msgid "Invert"
+msgstr "Invertieren"
+
+msgid "Turns the relief inside out: what stood out is cut in, and the other way round. The same as using a negative of the image."
+msgstr "Kehrt das Relief um: Was hervorstand, wird eingeschnitten, und umgekehrt. Dasselbe wie die Verwendung eines Negativs des Bildes."
+
+msgid "Colors"
+msgstr "Farben"
+
+msgid "Prints the painted area in the texture's colors as well as its relief. Each color is matched to the nearest of your loaded filaments; anything you did not paint keeps the object's own."
+msgstr "Druckt den bemalten Bereich zusätzlich zum Relief in den Farben der Textur. Jede Farbe wird dem nächstgelegenen Ihrer geladenen Filamente zugeordnet; alles, was Sie nicht bemalt haben, behält die Farbe des Objekts."
+
+msgid "This texture is a grayscale height map, so it has no colors to apply. Import a color image to use this."
+msgstr "Diese Textur ist eine Graustufen-Höhenkarte und hat daher keine Farben, die angewendet werden könnten. Importieren Sie ein Farbbild, um dies zu nutzen."
+
+msgid "Mix filaments"
+msgstr "Filamente mischen"
+
+msgid "Interleaves two filaments to fake the colors in between, so a handful of filaments can cover a photo or a gradient. An image of flat colors prints the same either way. Off uses one filament per area."
+msgstr "Verschachtelt zwei Filamente, um die Zwischenfarben zu simulieren, sodass wenige Filamente ein Foto oder einen Farbverlauf abdecken können. Ein Bild mit flachen Farben wird in beiden Fällen gleich gedruckt. Ist dies deaktiviert, wird ein Filament pro Bereich verwendet."
+
+msgid "Mixed colors"
+msgstr "Mischfarben"
+
+msgid "The most mixed filaments a bake may add. They are picked from the texture's colors, and only the ones the bake actually uses are created."
+msgstr "Die maximale Anzahl an Mischfilamenten, die beim Einbrennen hinzugefügt werden darf. Sie werden aus den Farben der Textur ausgewählt, und nur diejenigen, die das Einbrennen tatsächlich verwendet, werden erstellt."
+
+msgid "Few"
+msgstr "Wenige"
+
+msgid "Many"
+msgstr "Viele"
+
+msgid "from %1% filament"
+msgid_plural "from %1% filaments"
+msgstr[0] "aus %1% Filament"
+msgstr[1] "aus %1% Filamenten"
+
+msgid "%1% printable color %2%"
+msgid_plural "%1% printable colors %2%"
+msgstr[0] "%1% druckbare Farbe %2%"
+msgstr[1] "%1% druckbare Farben %2%"
+
+msgid "Denoise"
+msgstr "Entrauschen"
+
+msgid "Cleans up single stray triangles of the wrong color, which detail finer than the mesh leaves behind. Raise it if the result looks speckled, lower it if small features are being swallowed."
+msgstr "Bereinigt einzelne verstreute Dreiecke in der falschen Farbe, die Details zurücklassen, die feiner als das Netz sind. Erhöhen Sie den Wert, wenn das Ergebnis gesprenkelt aussieht, und verringern Sie ihn, wenn kleine Merkmale verschluckt werden."
+
+msgctxt "Texture Displacement"
+msgid "Mapping"
+msgstr "Texturabbildung"
+
+msgid "Triplanar (blended)"
+msgstr "Triplanar (überblendet)"
+
+msgid "Triplanar - projects the texture from all three axes at once and blends between them, so a patch wrapping around a sharp edge has no seam."
+msgstr "Triplanar - projiziert die Textur gleichzeitig aus allen drei Achsen und überblendet zwischen ihnen, sodass ein Bereich, der sich um eine scharfe Kante legt, keine sichtbare Naht hat."
+
+msgid "Cylindrical"
+msgstr "Zylindrisch"
+
+msgid "Cylindrical - wraps the texture around the painted area's own center, for round shapes."
+msgstr "Zylindrisch - wickelt die Textur um den eigenen Mittelpunkt des bemalten Bereichs, für runde Formen."
+
+msgid "Spherical"
+msgstr "Kugelförmig"
+
+msgid "Spherical - wraps the texture around the painted area's own center in both directions."
+msgstr "Kugelförmig - wickelt die Textur in beide Richtungen um den eigenen Mittelpunkt des bemalten Bereichs."
+
+msgid "Unwrap (LSCM)"
+msgstr "Abwickeln (LSCM)"
+
+msgid "Unwrap - flattens the painted area and maps the texture onto it with as little stretching as possible. The area is cut into pieces at its sharp edges first (see Seam angle), so each piece can lie flat on its own."
+msgstr "Abwickeln - flacht den bemalten Bereich ab und bildet die Textur mit möglichst geringer Dehnung darauf ab. Der Bereich wird zuerst an seinen scharfen Kanten in Teile geschnitten (siehe Nahtwinkel), sodass jedes Teil für sich flach liegen kann."
+
+msgid "From view"
+msgstr "Aus Ansicht"
+
+msgid "From view - projects straight onto the painted area from where you are looking, like a slide projector."
+msgstr "Aus Ansicht - projiziert direkt aus Ihrer Blickrichtung auf den bemalten Bereich, wie ein Diaprojektor."
+
+msgid "Model UV"
+msgstr "Modell-UV"
+
+msgid "Model UV - uses the texture coordinates the model itself came with, so a texture made for that model lands exactly where it was painted. Nothing is unwrapped, and Tile size does not apply: the model's own layout is the placement."
+msgstr "Modell-UV - verwendet die Texturkoordinaten, die das Modell selbst mitbringt, sodass eine für dieses Modell erstellte Textur genau dort landet, wo sie gemalt wurde. Es wird nichts abgewickelt, und die „Kachelgröße“ entfällt: Die Platzierung ergibt sich aus dem eigenen Layout des Modells."
+
+msgid "This model carries no texture coordinates of its own. Only a model imported with a UV channel - a textured OBJ, say - can be mapped by them."
+msgstr "Dieses Modell enthält keine eigenen Texturkoordinaten. Nur ein mit UV-Kanal importiertes Modell - etwa ein texturiertes OBJ - lässt sich darüber abbilden."
+
+msgid "Open UV editor"
+msgstr "UV-Editor öffnen"
+
+msgid "Opens the UV editor, where you can see how the texture is laid out over the painted area, cut seams and move the pieces around."
+msgstr "Öffnet den UV-Editor, in dem Sie sehen, wie die Textur über den bemalten Bereich gelegt ist, Nähte schneiden und die Teile verschieben können."
+
+msgid "Not unwrapped yet"
+msgstr "Noch nicht abgewickelt"
+
+msgid "%1% island"
+msgid_plural "%1% islands"
+msgstr[0] "%1% Insel"
+msgstr[1] "%1% Inseln"
+
+msgid "Capture current view"
+msgstr "Aktuelle Ansicht erfassen"
+
+msgid "Nothing is visible from this angle - turn the model to face the part you want to project onto."
+msgstr "Aus diesem Winkel ist nichts sichtbar - drehen Sie das Modell so, dass der Teil, auf den Sie projizieren möchten, zu Ihnen zeigt."
+
+msgid "Projects the texture onto the painted area from where you are looking now, like a slide projector. Faces turned away from you stretch, so line the view up with the surface you care about first."
+msgstr "Projiziert die Textur aus Ihrer aktuellen Blickrichtung auf den bemalten Bereich, wie ein Diaprojektor. Von Ihnen abgewandte Flächen werden gedehnt, richten Sie die Ansicht daher zuerst auf die gewünschte Oberfläche aus."
+
+msgid "Project only on visible"
+msgstr "Nur auf Sichtbares projizieren"
+
+msgid "Paints only the faces you can actually see right now - facing you and not hidden behind anything - and projects onto those. Replaces what the layer had painted."
+msgstr "Bemalt nur die Flächen, die Sie gerade tatsächlich sehen können - Ihnen zugewandt und nicht verdeckt - und projiziert auf diese. Ersetzt die bisherige Bemalung der Ebene."
+
+msgid "Projection frame"
+msgstr "Projektionsrahmen"
+
+msgid "Opens a window you drag over the model. Whatever you can see through it is what gets the texture, and its border becomes the edge of the projection."
+msgstr "Öffnet ein Fenster, das Sie über das Modell ziehen. Alles, was Sie dadurch sehen können, erhält die Textur, und sein Rand wird zur Kante der Projektion."
+
+msgid "Opacity"
+msgstr "Deckkraft"
+
+msgid "How solid the frame window looks while you place it. Lower to see the model through it; it does not affect the result."
+msgstr "Wie undurchsichtig das Rahmenfenster beim Platzieren wirkt. Verringern Sie den Wert, um das Modell hindurch zu sehen; das Ergebnis wird nicht beeinflusst."
+
+msgid "Apply projection frame"
+msgstr "Projektionsrahmen anwenden"
+
+msgid "Nothing of the model is inside the frame - move it over the part you want to project onto."
+msgstr "Kein Teil des Modells befindet sich im Rahmen - verschieben Sie ihn über den Teil, auf den Sie projizieren möchten."
+
+msgid "The frame could not be applied. Make sure it overlaps the 3D view."
+msgstr "Der Rahmen konnte nicht angewendet werden. Stellen Sie sicher, dass er die 3D-Ansicht überlappt."
+
+msgid "Projects the texture through the frame from where you are looking now and paints the faces inside it. Replaces what the layer had painted; the result sticks to the model, so you can orbit afterwards."
+msgstr "Projiziert die Textur durch den Rahmen aus Ihrer aktuellen Blickrichtung und bemalt die Flächen darin. Ersetzt die bisherige Bemalung der Ebene; das Ergebnis haftet am Modell, sodass Sie die Ansicht anschließend drehen können."
+
+msgid "Placed by projection frame."
+msgstr "Durch Projektionsrahmen platziert."
+
+msgid "Tile"
+msgstr "Kacheln"
+
+msgid "Repeats the texture across the painted area. Off places one copy, like a decal, at the size set by Tile size."
+msgstr "Wiederholt die Textur über den bemalten Bereich. Deaktiviert wird eine einzelne Kopie wie ein Aufkleber in der unter „Kachelgröße“ festgelegten Größe platziert."
+
+msgid "Turn Tile on to choose how the texture repeats."
+msgstr "Aktivieren Sie „Kacheln“, um festzulegen, wie die Textur wiederholt wird."
+
+msgid "Repeat"
+msgstr "Wiederholen"
+
+msgid "Mirrored repeat"
+msgstr "Gespiegelt wiederholen"
+
+msgid "Mirrored repeat - every other tile is flipped, so edges meet seamlessly"
+msgstr "Gespiegelt wiederholen - jede zweite Kachel wird gespiegelt, sodass die Kanten nahtlos aneinanderstoßen"
+
+msgid "Blend"
+msgstr "Überblenden"
+
+msgctxt "Texture Displacement"
+msgid "Add"
+msgstr "Hinzufügen"
+
+msgctxt "Texture Displacement"
+msgid "Override"
+msgstr "Ersetzen"
+
+msgctxt "Texture Displacement"
+msgid "Subtract"
+msgstr "Subtrahieren"
+
+msgctxt "Texture Displacement"
+msgid "Multiply"
+msgstr "Multiplizieren"
+
+msgid "Divide"
+msgstr "Dividieren"
+
+msgid "The base layer has nothing beneath it to combine with, so it always adds."
+msgstr "Die Basisebene hat nichts darunter, mit dem sie kombiniert werden könnte, daher wird sie immer hinzugefügt."
+
+msgid "What this layer does where it overlaps the ones below. Add and Subtract pile relief on or carve it away. Override replaces them, so only this layer's relief is left where it is painted. Multiply and Divide scale what is underneath, which turns this layer into a mask over it - there, Depth acts as a strength, and 1 mm leaves white areas untouched."
+msgstr "Was diese Ebene dort bewirkt, wo sie die darunterliegenden überlappt. „Hinzufügen“ und „Subtrahieren“ häufen Relief auf oder tragen es ab. „Ersetzen“ überschreibt sie, sodass dort, wo diese Ebene aufgemalt ist, nur ihr Relief übrig bleibt. „Multiplizieren“ und „Dividieren“ skalieren das Darunterliegende, wodurch diese Ebene zu einer Maske darüber wird - dort wirkt „Tiefe“ als Stärke, und 1 mm lässt weiße Bereiche unverändert."
+
+msgid "Adjust placement"
+msgstr "Platzierung anpassen"
+
+msgid "Adjust placement - drag the handle on the model to move the texture"
+msgstr "Platzierung anpassen - den Griff auf dem Modell ziehen, um die Textur zu verschieben"
+
+msgid "Paint something with this layer first."
+msgstr "Bemalen Sie zuerst etwas mit dieser Ebene."
+
+msgid "Fewer settings"
+msgstr "Weniger Einstellungen"
+
+msgid "More settings"
+msgstr "Mehr Einstellungen"
+
+msgid "Subdivision"
+msgstr "Unterteilung"
+
+msgid "Only painted area (adaptive)"
+msgstr "Nur bemalter Bereich (adaptiv)"
+
+msgid "Adds triangles only where you painted, instead of everywhere. On a large part with a small decal that is the difference between thousands of triangles and millions, and your paint survives the refinement."
+msgstr "Fügt nur dort Dreiecke hinzu, wo Sie gemalt haben, statt überall. Bei einem großen Teil mit einem kleinen Aufkleber ist das der Unterschied zwischen Tausenden und Millionen von Dreiecken, und Ihre Bemalung übersteht die Verfeinerung."
+
+msgid "Follow texture detail"
+msgstr "Texturdetails folgen"
+
+msgid "Spends the triangles where the texture actually bends - packed along ridges and edges, sparse over flat ground - instead of spreading them evenly. The same detail for fewer triangles on most textures."
+msgstr "Setzt die Dreiecke dort ein, wo sich die Textur tatsächlich krümmt - dicht entlang von Graten und Kanten, spärlich über ebenen Flächen - statt sie gleichmäßig zu verteilen. Bei den meisten Texturen dieselben Details mit weniger Dreiecken."
+
+msgid "Max edge"
+msgstr "Max. Kante"
+
+msgid "Target edge"
+msgstr "Zielkante"
+
+msgid "No triangle in the painted area stays larger than this, even where the texture is flat. Keep it near the size of the smallest feature you want to come out."
+msgstr "Kein Dreieck im bemalten Bereich bleibt größer als dieser Wert, auch dort, wo die Textur flach ist. Halten Sie ihn nahe an der Größe des kleinsten Merkmals, das herauskommen soll."
+
+msgid "Triangles in the painted area are split until none is larger than this. Smaller means finer detail and, fast, a lot more triangles."
+msgstr "Dreiecke im bemalten Bereich werden geteilt, bis keines größer als dieser Wert ist. Kleiner bedeutet feinere Details und, sehr schnell, deutlich mehr Dreiecke."
+
+msgid "Detail"
+msgstr "Detail"
+
+msgid "How far the mesh may sit from the shape the texture describes, in millimetres. Smaller follows fine detail and costs triangles; larger only chases the big features."
+msgstr "Wie weit das Netz von der Form, die die Textur beschreibt, abweichen darf, in Millimetern. Kleinere Werte folgen feinen Details und kosten Dreiecke; größere erfassen nur die großen Merkmale."
+
+msgid "Min edge"
+msgstr "Min. Kante"
+
+msgid "A floor on triangle size, so a sharp step in the texture cannot be chased forever. Lower it for finer relief, raise it if the count runs away at hard edges."
+msgstr "Eine Untergrenze für die Dreiecksgröße, damit eine scharfe Stufe in der Textur nicht endlos verfolgt wird. Verringern Sie den Wert für ein feineres Relief, erhöhen Sie ihn, wenn die Anzahl an harten Kanten ausufert."
+
+msgid "Edge detail"
+msgstr "Kantendetail"
+
+msgid "Triangle size along the outline of the painted area, where the relief drops back to the bare surface. Lower it if that rim looks jagged; it only costs triangles along the outline. 0 turns it off."
+msgstr "Dreiecksgröße entlang des Umrisses des bemalten Bereichs, wo das Relief auf die blanke Oberfläche zurückfällt. Verringern Sie den Wert, wenn dieser Rand gezackt aussieht; es kostet nur Dreiecke entlang des Umrisses. 0 deaktiviert dies."
+
+msgid "Color detail"
+msgstr "Farbdetail"
+
+msgid "Triangle size where two colors meet. Each triangle prints in one filament, so a color edge can only be as sharp as the triangles along it - and nothing else refines there, since the surface is flat across a change of color. 0 turns it off."
+msgstr "Dreiecksgröße dort, wo zwei Farben aufeinandertreffen. Jedes Dreieck wird mit einem Filament gedruckt, daher kann eine Farbkante nur so scharf sein wie die Dreiecke entlang dieser Kante - und dort verfeinert sonst nichts, da die Oberfläche über einen Farbwechsel hinweg flach ist. 0 deaktiviert dies."
+
+msgid "Triangle budget: set with Triangles, below."
+msgstr "Dreiecksbudget: wird unten mit „Dreiecke“ festgelegt."
+
+msgid "Preview: %1% triangle"
+msgid_plural "Preview: %1% triangles"
+msgstr[0] "Vorschau: %1% Dreieck"
+msgstr[1] "Vorschau: %1% Dreiecke"
+
+msgid "Steps"
+msgstr "Schritte"
+
+msgid "Splits every triangle of the model into four, this many times over. Each step quadruples the count - 3 turns 100 k triangles into 6.4 M - so prefer refining only the painted area unless you need the whole model finer."
+msgstr "Teilt jedes Dreieck des Modells in vier, so oft wie angegeben. Jeder Schritt vervierfacht die Anzahl - 3 macht aus 100 k Dreiecken 6,4 M - verfeinern Sie daher besser nur den bemalten Bereich, es sei denn, Sie benötigen das ganze Modell feiner."
+
+msgid "Hide preview"
+msgstr "Vorschau ausblenden"
+
+msgid "Preview subdivision"
+msgstr "Vorschau der Unterteilung"
+
+msgid "Shows what the refinement would produce as a wireframe, without touching the model."
+msgstr "Zeigt als Gittermodell, was die Verfeinerung erzeugen würde, ohne das Modell zu verändern."
+
+msgid "Subdivide"
+msgstr "Unterteilen"
+
+msgid "Refines the painted area to the target edge length and carries your paint onto the finer mesh. The rest of the model is left as it is."
+msgstr "Verfeinert den bemalten Bereich auf die Ziel-Kantenlänge und überträgt Ihre Bemalung auf das feinere Netz. Der Rest des Modells bleibt unverändert."
+
+msgid "Replaces the model's geometry with the subdivided mesh and clears any not-yet-baked paint on it (already-baked relief is unaffected)."
+msgstr "Ersetzt die Geometrie des Modells durch das unterteilte Netz und löscht noch nicht eingebrannte Bemalung darauf (bereits eingebranntes Relief ist nicht betroffen)."
+
+msgid "Remeshing"
+msgstr "Neuvernetzung"
+
+msgid "Triangle size the whole model is rebuilt with, in millimetres. Displacement works best on an even mesh; this is what makes one out of an uneven import."
+msgstr "Dreiecksgröße, mit der das ganze Modell neu aufgebaut wird, in Millimetern. Die Verschiebung funktioniert am besten auf einem gleichmäßigen Netz; so entsteht eines aus einem ungleichmäßigen Import."
+
+msgid "Before"
+msgstr "Vorher"
+
+msgid "After"
+msgstr "Nachher"
+
+msgid "Keep sharp edges"
+msgstr "Scharfe Kanten beibehalten"
+
+msgid "Holds hard edges and open borders in place while the rest is remeshed. Without it the remesher slides vertices along the surface and rounds every crisp edge off - a cube comes back with wobbly edges."
+msgstr "Hält harte Kanten und offene Ränder an Ort und Stelle, während der Rest neu vernetzt wird. Ohne diese Option verschiebt die Neuvernetzung Eckpunkte entlang der Oberfläche und rundet jede scharfe Kante ab - ein Würfel kommt mit welligen Kanten zurück."
+
+msgid "How sharp a fold has to be, in degrees, before the remesher treats it as an edge worth keeping. Lower protects more of the model's shape; higher rebuilds more of it evenly."
+msgstr "Wie scharf ein Knick in Grad sein muss, damit die Neuvernetzung ihn als erhaltenswerte Kante behandelt. Niedrigere Werte schützen mehr von der Form des Modells; höhere bauen mehr davon gleichmäßig neu auf."
+
+msgid "Remesh"
+msgstr "Neu vernetzen"
+
+msgid "Rebuilds the whole model with triangles close to this edge length - splitting the big ones and merging the small ones - so displacement has an even density to work with. Replaces the geometry; your paint is carried onto the new triangles spatially, so it survives (already-baked relief is kept too)."
+msgstr "Baut das ganze Modell mit Dreiecken nahe dieser Kantenlänge neu auf - große werden geteilt, kleine zusammengeführt -, damit die Verschiebung eine gleichmäßige Dichte vorfindet. Ersetzt die Geometrie; Ihre Bemalung wird räumlich auf die neuen Dreiecke übertragen und bleibt so erhalten (bereits eingebranntes Relief bleibt ebenfalls erhalten)."
+
+msgid "Result"
+msgstr "Ergebnis"
+
+msgid "Displace up to the border"
+msgstr "Bis zum Rand verschieben"
+
+msgid "Lets the relief run right to the edge of the painted area. Turn it off to hold that outer ring flat, which keeps the displacement strictly inside your paint but flattens the pattern at the border."
+msgstr "Lässt das Relief bis direkt an den Rand des bemalten Bereichs reichen. Deaktivieren Sie dies, um den äußeren Ring flach zu halten. Dadurch bleibt die Verschiebung strikt innerhalb Ihrer Bemalung, aber das Muster wird am Rand abgeflacht."
+
+msgid "Smooth result"
+msgstr "Ergebnis glätten"
+
+msgid "Smooths the geometry after the texture has been applied, to take the hard steps out of a low-resolution image. Only what the displacement moved is touched. The Smoothing slider on a layer is a different thing: it blurs the image before it is used."
+msgstr "Glättet die Geometrie, nachdem die Textur angewendet wurde, um die harten Stufen eines niedrig aufgelösten Bildes zu entfernen. Nur was die Verschiebung bewegt hat, wird verändert. Der Schieberegler „Glättung“ einer Ebene ist etwas anderes: Er zeichnet das Bild vor der Verwendung weich."
+
+msgctxt "Texture Displacement"
+msgid "Strength"
+msgstr "Stärke"
+
+msgid "How far each pass pulls a vertex towards its neighbours. High values round the relief off quickly; low values need more passes but keep more of the detail."
+msgstr "Wie stark jeder Durchgang einen Eckpunkt zu seinen Nachbarn zieht. Hohe Werte runden das Relief schnell ab; niedrige Werte benötigen mehr Durchgänge, erhalten aber mehr Details."
+
+msgid "Passes"
+msgstr "Durchgänge"
+
+msgid "How many smoothing passes to run. More passes spread the smoothing further across the surface; Strength decides how much each one moves."
+msgstr "Wie viele Glättungsdurchgänge ausgeführt werden. Mehr Durchgänge verteilen die Glättung weiter über die Oberfläche; „Stärke“ bestimmt, wie stark jeder einzelne bewegt."
+
+msgid "Ignore outer ring"
+msgstr "Äußeren Ring ignorieren"
+
+msgid "Keeps the outer ring of the painted area out of the smoothing. Its neighbours outside the paint never move, so smoothing it drags the relief down and leaves the pattern half-melted at the border."
+msgstr "Hält den äußeren Ring des bemalten Bereichs aus der Glättung heraus. Seine Nachbarn außerhalb der Bemalung bewegen sich nie, sodass das Glätten das Relief nach unten ziehen und das Muster am Rand halb geschmolzen zurücklassen würde."
+
+msgid "Smooth baked mesh now"
+msgstr "Eingebranntes Netz jetzt glätten"
+
+msgid "Applies the smoothing above to the model itself, right now, within the painted area. For relief that is already baked in - anything not yet baked is smoothed by Bake."
+msgstr "Wendet die obige Glättung sofort auf das Modell selbst an, innerhalb des bemalten Bereichs. Für bereits eingebranntes Relief - alles noch nicht Eingebrannte wird beim Einbrennen geglättet."
+
+msgid "Leave flat"
+msgstr "Eben lassen"
+
+msgid "Undersides"
+msgstr "Unterseiten"
+
+msgid "Painted faces that point downwards and are within this angle of horizontal get no texture. A few degrees keep the face on the build plate flat. 0 is off."
+msgstr "Bemalte Flächen, die nach unten zeigen und höchstens um diesen Winkel von der Waagerechten abweichen, bekommen keine Textur. Wenige Grad halten die Fläche auf der Druckplatte eben. 0 schaltet dies aus."
+
+msgid "Top faces"
+msgstr "Oberseiten"
+
+msgid "Painted faces that point upwards and are within this angle of horizontal get no texture. Horizontal faces are printed as whole layers, so fine relief on them turns into steps. 0 is off."
+msgstr "Bemalte Flächen, die nach oben zeigen und höchstens um diesen Winkel von der Waagerechten abweichen, bekommen keine Textur. Waagerechte Flächen werden als ganze Schichten gedruckt, ein feines Relief wird dort zu Stufen. 0 schaltet dies aus."
+
+msgid "No new overhangs"
+msgstr "Keine neuen Überhänge"
+
+msgid "No point of the surface is moved downwards. The texture still moves it sideways, but it adds nothing that hangs over and needs support."
+msgstr "Kein Punkt der Oberfläche wird nach unten verschoben. Die Textur verschiebt sie weiterhin seitlich, erzeugt aber nichts, das überhängt und Stützen braucht."
+
+msgid "Sharp edges"
+msgstr "Scharfe Kanten"
+
+msgid "Keeps the full height of the relief up to the hard edges of the model and lets the two sides meet there. Without it a groove runs along every hard edge."
+msgstr "Behält die volle Höhe des Reliefs bis an die harten Kanten des Modells und lässt beide Seiten dort zusammentreffen. Ohne diese Option verläuft an jeder harten Kante eine Rille."
+
+msgid "Experimental: classic bake pipeline"
+msgstr "Experimentell: klassische Einbrenn-Pipeline"
+
+msgid "Bake by moving the vertices the mesh already has, after preparing it (remesh, adaptive subdivision, and a cut along sharp steps in the texture). Keeps the topology, which is what colors need. The default pipeline instead refines, cleans up sliver triangles, displaces and simplifies in one run; nothing needs preparing first, but it does not produce colors yet."
+msgstr "Brennt ein, indem die bereits vorhandenen Eckpunkte des Netzes verschoben werden, nachdem es vorbereitet wurde (Neuvernetzung, adaptive Unterteilung und ein Schnitt entlang scharfer Stufen in der Textur). Behält die Topologie bei, die für Farben benötigt wird. Die Standard-Pipeline hingegen verfeinert, bereinigt Splitterdreiecke, verschiebt und vereinfacht in einem Durchgang; nichts muss vorher vorbereitet werden, sie erzeugt aber noch keine Farben."
+
+msgid "Align mesh to texture edges"
+msgstr "Netz an Texturkanten ausrichten"
+
+msgid "Slide vertices sideways onto the edges in the texture before displacing them. Displacement can only move vertices up and down, so without this a sharp step in the image lands wherever the triangles happen to be and comes out as a staircase. Moving the vertices onto the step first gives a straight wall at the same triangle count."
+msgstr "Schiebt Eckpunkte seitlich auf die Kanten in der Textur, bevor die Verschiebung angewendet wird. Die Verschiebung kann Eckpunkte nur auf und ab bewegen, daher landet eine scharfe Stufe im Bild ohne diese Option dort, wo die Dreiecke zufällig liegen, und erscheint als Treppe. Werden die Eckpunkte zuerst auf die Stufe gelegt, entsteht bei gleicher Dreiecksanzahl eine gerade Wand."
+
+msgid "Clean up slivers"
+msgstr "Splitterdreiecke bereinigen"
+
+msgid "Collapse the thin triangles refinement inherits from the model's own tessellation, before displacement samples them. A sliver's three corners land on three unrelated parts of the texture, which is what makes the relief look jagged."
+msgstr "Lässt die dünnen Dreiecke, die die Verfeinerung von der Tessellierung des Modells übernimmt, zusammenfallen, bevor die Verschiebung sie abtastet. Die drei Ecken eines Splitterdreiecks landen auf drei unzusammenhängenden Stellen der Textur, wodurch das Relief gezackt aussieht."
+
+msgid "Budget"
+msgstr "Budget"
+
+msgid "%d k (auto)"
+msgstr "%d k (auto)"
+
+msgid "How many thousand triangles this bake may spend on the area you painted. Relief already baked into the rest of the model is kept on top of it, so a second bake somewhere else gets the same budget as the first. Raise it if the warning below Resolution says the detail will not fit; 0 keeps every triangle the refinement produced, however many that is."
+msgstr "Wie viele tausend Dreiecke dieser Einbrennvorgang für den bemalten Bereich verwenden darf. Bereits in den Rest des Modells eingebranntes Relief bleibt zusätzlich erhalten, sodass ein zweiter Einbrennvorgang an anderer Stelle dasselbe Budget erhält wie der erste. Erhöhen Sie den Wert, wenn die Warnung unter „Auflösung“ meldet, dass die Details nicht hineinpassen; 0 behält jedes von der Verfeinerung erzeugte Dreieck, egal wie viele es sind."
+
+msgid "On: the resolution follows the size of the model and the budget is left at its default. Untick to set both yourself - worth doing for a texture much finer or much coarser than the part it sits on."
+msgstr "Ein: Die Auflösung richtet sich nach der Größe des Modells, und das Budget bleibt auf dem Standardwert. Deaktivieren Sie dies, um beides selbst festzulegen - lohnenswert bei einer Textur, die viel feiner oder viel gröber ist als das Teil, auf dem sie liegt."
+
+msgid "%.2f mm (auto)"
+msgstr "%.2f mm (auto)"
+
+msgid "Chosen from the size of the model: %1$.2f mm triangles, budget %2% k. Untick Auto to set them yourself."
+msgstr "Aus der Größe des Modells gewählt: Dreiecke mit %1$.2f mm, Budget %2% k. Deaktivieren Sie „Automatisch“, um die Werte selbst festzulegen."
+
+msgid "How fine the mesh is made under the paint, in millimetres. It has to be smaller than the detail you want out of the texture - a 0.5 mm groove needs triangles well under 0.5 mm. Smaller costs triangles fast: halving it needs four times as many, and once they no longer fit the budget the bake simplifies back down and the detail goes with it."
+msgstr "Wie fein das Netz unter der Bemalung erzeugt wird, in Millimetern. Der Wert muss kleiner sein als die Details, die Sie aus der Textur herausholen möchten - eine 0,5-mm-Rille benötigt Dreiecke deutlich unter 0,5 mm. Kleinere Werte kosten schnell Dreiecke: Eine Halbierung erfordert viermal so viele, und sobald sie nicht mehr ins Budget passen, vereinfacht der Einbrennvorgang wieder und die Details gehen verloren."
+
+msgid "Needs about %1% triangles, budget %2% - the bake will simplify back down and lose detail."
+msgstr "Benötigt etwa %1% Dreiecke, Budget %2% - der Einbrennvorgang vereinfacht wieder und verliert Details."
+
+msgid "How many thousand triangles the refinement may add to the model. The triangle that fits worst is always split first, so even a run that spends the lot has spent it where it shows most. Raise it if the relief still looks coarse."
+msgstr "Wie viele tausend Dreiecke die Verfeinerung dem Modell hinzufügen darf. Das am schlechtesten passende Dreieck wird immer zuerst geteilt, sodass selbst ein Durchlauf, der alles aufbraucht, die Dreiecke dort eingesetzt hat, wo es am meisten auffällt. Erhöhen Sie den Wert, wenn das Relief noch grob aussieht."
+
+msgid "Preparing..."
+msgstr "Vorbereiten..."
+
+msgid "Baking..."
+msgstr "Einbrennen..."
+
+msgid "Nothing is painted yet. The UV editor's seam tool is on, so strokes on the model mark seams instead of painting - turn it off in the pane to paint."
+msgstr "Es ist noch nichts bemalt. Das Nahtwerkzeug des UV-Editors ist aktiv, daher markieren Striche auf dem Modell Nähte, statt zu malen - schalten Sie es im Bereich aus, um zu malen."
+
+msgid "Nothing is painted yet."
+msgstr "Es ist noch nichts bemalt."
+
+msgid "Turn the painted height maps into real geometry, by moving the vertices that are already there. Use Subdivide first if the mesh is too coarse to show the detail."
+msgstr "Wandelt die gemalten Höhenkarten in echte Geometrie um, indem die bereits vorhandenen Eckpunkte verschoben werden. Verwenden Sie zuerst „Unterteilen“, wenn das Netz zu grob ist, um die Details darzustellen."
+
+msgid "Turn the painted height maps into real geometry. The mesh is remeshed to an even density and refined where the texture bends first, so the detail has vertices to land on - all in one step."
+msgstr "Wandelt die gemalten Höhenkarten in echte Geometrie um. Das Netz wird auf eine gleichmäßige Dichte neu vernetzt und zuerst dort verfeinert, wo sich die Textur krümmt, damit die Details Eckpunkte vorfinden - alles in einem Schritt."
+
+msgid "Stops the bake. Whatever it had already finished stays on the model, and can be undone."
+msgstr "Stoppt das Einbrennen. Was bereits fertiggestellt wurde, bleibt auf dem Modell und kann rückgängig gemacht werden."
+
+msgid "Closes the tool without baking. Your paint, layers and settings stay with the model."
+msgstr "Schließt das Werkzeug ohne Einbrennen. Ihre Bemalung, Ebenen und Einstellungen bleiben beim Modell."
+
+msgid "%1% k"
+msgstr "%1% k"
+
+msgid "Model: %1% triangle - the bake refines to the resolution above, up to its budget"
+msgid_plural "Model: %1% triangles - the bake refines to the resolution above, up to its budget"
+msgstr[0] "Modell: %1% Dreieck - der Einbrennvorgang verfeinert bis zur obigen Auflösung, bis zu seinem Budget"
+msgstr[1] "Modell: %1% Dreiecke - der Einbrennvorgang verfeinert bis zur obigen Auflösung, bis zu seinem Budget"
+
+msgid "Bake moves existing vertices - the model stays at %1% triangle"
+msgid_plural "Bake moves existing vertices - the model stays at %1% triangles"
+msgstr[0] "Einbrennen verschiebt vorhandene Eckpunkte - das Modell bleibt bei %1% Dreieck"
+msgstr[1] "Einbrennen verschiebt vorhandene Eckpunkte - das Modell bleibt bei %1% Dreiecken"
+
+msgid "Bake result up to ~%1% k triangle"
+msgid_plural "Bake result up to ~%1% k triangles"
+msgstr[0] "Einbrennergebnis bis zu ~%1% k Dreieck"
+msgstr[1] "Einbrennergebnis bis zu ~%1% k Dreiecke"
+
+msgid "%1% layer not painted, skipped"
+msgid_plural "%1% layers not painted, skipped"
+msgstr[0] "%1% Ebene nicht bemalt, übersprungen"
+msgstr[1] "%1% Ebenen nicht bemalt, übersprungen"
+
+msgid "%1% not painted, skipped"
+msgid_plural "%1% not painted, skipped"
+msgstr[0] "%1% nicht bemalt, übersprungen"
+msgstr[1] "%1% nicht bemalt, übersprungen"
+
+msgid "Entering Texture displacement painting"
+msgstr "Texturverschiebung malen beginnen"
+
+msgid "Leaving Texture displacement painting"
+msgstr "Texturverschiebung malen verlassen"
+
+msgid "Texture displacement editing"
+msgstr "Texturverschiebung bearbeiten"
+
+msgid "Baking texture displacement"
+msgstr "Texturverschiebung wird eingebrannt"
+
+msgid "The bake produced no displacement, so nothing was changed and the paint was kept. Check that the painted layer has a texture and a non-zero depth."
+msgstr "Das Einbrennen hat keine Verschiebung erzeugt, daher wurde nichts geändert und die Bemalung beibehalten. Prüfen Sie, ob die bemalte Ebene eine Textur und eine Tiefe ungleich null hat."
+
+msgid "The triangle budget limited the detail: this resolution needs %1% triangles, the budget kept %2%. Raise Budget or use a coarser Resolution for the full detail."
+msgstr "Das Dreiecksbudget hat die Details begrenzt: Diese Auflösung benötigt %1% Dreiecke, das Budget hat %2% behalten. Erhöhen Sie „Budget“ oder verwenden Sie eine gröbere „Auflösung“, um alle Details zu erhalten."
+
+msgid "Capturing bake stages"
+msgstr "Einbrennstufen werden erfasst"
+
+msgid "Preparing mesh for texture displacement"
+msgstr "Netz wird für die Texturverschiebung vorbereitet"
+
+msgid "The selected image is empty."
+msgstr "Das ausgewählte Bild ist leer."
+
+msgid "Failed to prepare the texture for use."
+msgstr "Die Textur konnte nicht für die Verwendung vorbereitet werden."
+
+msgid "Could not create the folder for imported textures."
+msgstr "Der Ordner für importierte Texturen konnte nicht erstellt werden."
+
+msgid "Failed to save the imported texture."
+msgstr "Die importierte Textur konnte nicht gespeichert werden."
+
+msgid "Only your own imported textures can be removed."
+msgstr "Nur Ihre eigenen importierten Texturen können entfernt werden."
+
+msgid "Could not delete the texture file."
+msgstr "Die Texturdatei konnte nicht gelöscht werden."
+
+msgid "Could not load the selected image."
+msgstr "Das ausgewählte Bild konnte nicht geladen werden."
+
+msgid "Could not read the texture file."
+msgstr "Die Texturdatei konnte nicht gelesen werden."
+
+msgid "Projection frame - drag over the model, then Apply"
+msgstr "Projektionsrahmen - über das Modell ziehen, dann „Anwenden“"
+
+msgid "Moving island  |  release to drop, Esc to cancel"
+msgstr "Insel wird verschoben  |  loslassen zum Ablegen, Esc zum Abbrechen"
+
+msgid "Rotating island: %d°  |  Shift = snap 15°, click to confirm, Esc to cancel"
+msgstr "Insel wird gedreht: %d°  |  Umschalt = auf 15° einrasten, klicken zum Bestätigen, Esc zum Abbrechen"
+
+msgid "Scaling island  |  click to confirm, Esc to cancel"
+msgstr "Insel wird skaliert  |  klicken zum Bestätigen, Esc zum Abbrechen"
+
+msgid "Moving vertex  |  release to drop"
+msgstr "Eckpunkt wird verschoben  |  loslassen zum Ablegen"
+
+msgid "Moving edge  |  release to drop"
+msgstr "Kante wird verschoben  |  loslassen zum Ablegen"
+
+msgid "Panning"
+msgstr "Schwenken"
+
+msgid "Paint the area on the model, then press Unwrap"
+msgstr "Bemalen Sie den Bereich auf dem Modell und drücken Sie dann „Abwickeln“"
+
+msgid "Pick Unwrap as a texture layer's mapping to edit its UVs here"
+msgstr "Wählen Sie „Abwickeln“ als Projektion einer Texturebene, um ihre UVs hier zu bearbeiten"
+
+msgid "%d vertex selected  |  drag = move together, Shift/Ctrl click = add/remove"
+msgid_plural "%d vertices selected  |  drag = move together, Shift/Ctrl click = add/remove"
+msgstr[0] "%d Eckpunkt ausgewählt  |  ziehen = gemeinsam verschieben, Umschalt/Strg-Klick = hinzufügen/entfernen"
+msgstr[1] "%d Eckpunkte ausgewählt  |  ziehen = gemeinsam verschieben, Umschalt/Strg-Klick = hinzufügen/entfernen"
+
+msgid "Vertex mode: drag a vertex to reshape  |  Shift/Ctrl click = multi-select, wheel = zoom, Home = frame"
+msgstr "Eckpunktmodus: Eckpunkt zum Umformen ziehen  |  Umschalt/Strg-Klick = Mehrfachauswahl, Mausrad = Zoom, Pos1 = einpassen"
+
+msgid "%d edge selected  |  drag = move together, Shift/Ctrl click = add/remove"
+msgid_plural "%d edges selected  |  drag = move together, Shift/Ctrl click = add/remove"
+msgstr[0] "%d Kante ausgewählt  |  ziehen = gemeinsam verschieben, Umschalt/Strg-Klick = hinzufügen/entfernen"
+msgstr[1] "%d Kanten ausgewählt  |  ziehen = gemeinsam verschieben, Umschalt/Strg-Klick = hinzufügen/entfernen"
+
+msgid "Edge mode: drag an island edge to reshape  |  Shift/Ctrl click = multi-select, wheel = zoom, Home = frame"
+msgstr "Kantenmodus: Inselkante zum Umformen ziehen  |  Umschalt/Strg-Klick = Mehrfachauswahl, Mausrad = Zoom, Pos1 = einpassen"
+
+msgid "%d island selected  |  drag = move together, Shift/Ctrl click = add/remove, R/S = rotate/scale primary"
+msgid_plural "%d islands selected  |  drag = move together, Shift/Ctrl click = add/remove, R/S = rotate/scale primary"
+msgstr[0] "%d Insel ausgewählt  |  ziehen = gemeinsam verschieben, Umschalt/Strg-Klick = hinzufügen/entfernen, R/S = primäre drehen/skalieren"
+msgstr[1] "%d Inseln ausgewählt  |  ziehen = gemeinsam verschieben, Umschalt/Strg-Klick = hinzufügen/entfernen, R/S = primäre drehen/skalieren"
+
+msgid "Island %d selected  |  drag = move, R = rotate, S = scale, Shift/Ctrl click = multi-select, Home = frame"
+msgstr "Insel %d ausgewählt  |  ziehen = verschieben, R = drehen, S = skalieren, Umschalt/Strg-Klick = Mehrfachauswahl, Pos1 = einpassen"
+
+msgid "Click an island to select  |  Shift/Ctrl click = multi-select, wheel = zoom, middle-drag = pan, Home = frame all"
+msgstr "Insel zum Auswählen anklicken  |  Umschalt/Strg-Klick = Mehrfachauswahl, Mausrad = Zoom, mit mittlerer Maustaste ziehen = schwenken, Pos1 = alles einpassen"
+
+msgid "  |  snap ON"
+msgstr "  |  Einrasten EIN"
+
+msgid "Change texture - choose another one from the texture library"
+msgstr "Textur ändern - eine andere aus der Texturbibliothek wählen"
+
+msgid "The active layer's tile size: how much of the model one repeat of the texture covers. The canvas is measured in tiles, so one grid cell is one repeat. Change it with Tile size in the layer's settings."
+msgstr "Die Kachelgröße der aktiven Ebene: wie viel des Modells eine Wiederholung der Textur abdeckt. Die Arbeitsfläche wird in Kacheln gemessen, sodass eine Rasterzelle einer Wiederholung entspricht. Ändern Sie sie über „Kachelgröße“ in den Einstellungen der Ebene."
+
+msgid "Height map - show the layer's texture under the islands"
+msgstr "Höhenkarte - die Textur der Ebene unter den Inseln anzeigen"
+
+msgid "Checker - a test grid; squares stay square where the unwrap does not stretch"
+msgstr "Schachbrett - ein Testraster; die Quadrate bleiben quadratisch, wo die Abwicklung nicht dehnt"
+
+msgid "Distortion - color each island by how much the unwrap stretches it"
+msgstr "Verzerrung - jede Insel danach einfärben, wie stark die Abwicklung sie dehnt"
+
+msgid "Unwrap"
+msgstr "Abwickeln"
+
+msgid "Seam angle"
+msgstr "Nahtwinkel"
+
+msgid "Edges sharper than this are cut, and the pieces either side of them are flattened separately. Lower it to cut more: each piece then lies flat with less stretching, at the cost of the texture not running continuously across the cut. Takes effect at the next Unwrap."
+msgstr "Kanten, die schärfer als dieser Wert sind, werden geschnitten, und die Teile auf beiden Seiten werden getrennt abgeflacht. Verringern Sie den Wert, um mehr zu schneiden: Jedes Teil liegt dann mit weniger Dehnung flach, allerdings verläuft die Textur nicht durchgehend über den Schnitt. Wirkt sich beim nächsten Abwickeln aus."
+
+msgid "Connect islands"
+msgstr "Inseln verbinden"
+
+msgid "Lay the unwrap out as a connected net: pieces that share an edge are unfolded next to each other (a cube becomes a joined net rather than six loose squares). They stay separate islands, so you can still move any of them by hand afterwards."
+msgstr "Legt die Abwicklung als zusammenhängendes Faltnetz aus: Teile, die eine Kante teilen, werden nebeneinander aufgeklappt (ein Würfel wird zu einem zusammenhängenden Würfelnetz statt zu sechs losen Quadraten). Sie bleiben getrennte Inseln, sodass Sie jede davon anschließend noch von Hand verschieben können."
+
+msgid "Island - work on whole islands. Click one to select it, then drag to move it, right-drag to rotate it, or press R to rotate and S to scale with the mouse (click or Enter to confirm, Esc to cancel)."
+msgstr "Insel - mit ganzen UV-Inseln arbeiten. Klicken Sie eine an, um sie auszuwählen, und ziehen Sie sie dann zum Verschieben, ziehen Sie mit der rechten Maustaste zum Drehen, oder drücken Sie R zum Drehen und S zum Skalieren mit der Maus (Klick oder Eingabe zum Bestätigen, Esc zum Abbrechen)."
+
+msgid "Vertex - drag vertices to reshape an island by hand; Shift adds to the selection, Ctrl toggles one in or out of it."
+msgstr "Eckpunkt - Eckpunkte ziehen, um eine UV-Insel von Hand umzuformen; Umschalt fügt zur Auswahl hinzu, Strg nimmt einen Eckpunkt in die Auswahl auf oder entfernt ihn daraus."
+
+msgid "Edge - drag edges to reshape an island by hand; Shift adds to the selection, Ctrl toggles one in or out of it."
+msgstr "Kante - Kanten ziehen, um eine UV-Insel von Hand umzuformen; Umschalt fügt zur Auswahl hinzu, Strg nimmt eine Kante in die Auswahl auf oder entfernt sie daraus."
+
+msgid "Mark seams - click edges on the model to cut the unwrap along them. The edge under the cursor is highlighted yellow; click to mark it red, click a red edge again to unmark it. Painting is paused while this is on."
+msgstr "Nähte markieren - Kanten auf dem Modell anklicken, um die Abwicklung entlang dieser Kanten zu schneiden. Die Kante unter dem Mauszeiger wird gelb hervorgehoben; klicken, um sie rot zu markieren, eine rote Kante erneut anklicken, um die Markierung aufzuheben. Das Malen ist pausiert, solange dies aktiv ist."
+
+msgid "Path - instead of clicking every edge, click a start point and then an end point: the whole shortest path between them is seamed at once. Available while marking seams."
+msgstr "Pfad - statt jede Kante anzuklicken, einen Start- und dann einen Endpunkt anklicken: Der gesamte kürzeste Pfad dazwischen wird auf einmal zur Naht. Verfügbar beim Markieren von Nähten."
+
+msgid "Clear seams - remove every seam marked on this layer"
+msgstr "Nähte löschen - alle auf dieser Ebene markierten Nähte entfernen"
+
+msgid "Average scale - give every island the same texel density"
+msgstr "Skalierung angleichen - jeder Insel dieselbe Texeldichte geben"
+
+msgid "Cut - split the selected island across its long axis"
+msgstr "Teilen - die ausgewählte Insel quer zu ihrer Längsachse teilen"
+
+msgid "Join - unfold the selected island onto its nearest neighbour along their shared edge"
+msgstr "Verbinden - die ausgewählte Insel entlang der gemeinsamen Kante an ihren nächsten Nachbarn aufklappen"
+
+msgid "Unjoin - send the selected island back to its own packed position"
+msgstr "Lösen - die ausgewählte Insel an ihre eigene gepackte Position zurücksetzen"
+
+msgid "Clear UV edits - discard all manual vertex/edge moves and return the unwrap to its automatic shape"
+msgstr "UV-Bearbeitungen löschen - alle manuellen Eckpunkt-/Kantenverschiebungen verwerfen und die Abwicklung in ihre automatische Form zurückversetzen"
+
+msgid "Snap - stick islands together when dragging one against another"
+msgstr "Einrasten - Inseln aneinander haften lassen, wenn eine gegen eine andere gezogen wird"
+
+msgid "Frame all islands, fitting every one of them in view (Home or F).\nElsewhere on the canvas: scroll to zoom around the cursor, and middle-drag - or drag empty space - to pan."
+msgstr "Alle UV-Inseln einpassen, sodass jede von ihnen in der Ansicht sichtbar ist (Pos1 oder F).\nAn anderer Stelle der Arbeitsfläche: scrollen, um um den Mauszeiger zu zoomen, und mit mittlerer Maustaste ziehen - oder einen leeren Bereich ziehen -, um zu schwenken."
+
+msgid "What is selected, and the exact figures of the move, rotation or scale while you drag one."
+msgstr "Was ausgewählt ist, und die genauen Werte der Verschiebung, Drehung oder Skalierung, während Sie ziehen."
+
+msgid "No layer mapped with Unwrap"
+msgstr "Keine Ebene mit „Abwickeln“ projiziert"
+
+msgid "%.1f mm tile"
+msgstr "Kachel %.1f mm"
+
+msgid "The pane follows the active texture layer, and that layer has to be mapped with Unwrap (LSCM). Add a layer and set its Mapping to Unwrap."
+msgstr "Der Bereich folgt der aktiven Texturebene, und diese Ebene muss mit „Abwickeln“ (LSCM) abgebildet sein. Fügen Sie eine Ebene hinzu und stellen Sie ihre „Texturabbildung“ auf „Abwickeln“."
+
+msgid "Out of date - the paint, the seams or the seam angle changed since this unwrap was made. Press to unwrap again."
+msgstr "Veraltet - die Bemalung, die Nähte oder der Nahtwinkel haben sich seit dieser Abwicklung geändert. Drücken, um erneut abzuwickeln."
+
+msgid "Flatten the painted area into UV islands. It is computed only when you press this, not on every edit - so paint, change the seam angle or mark seams first, then press Unwrap."
+msgstr "Flacht den bemalten Bereich in UV-Inseln ab. Dies wird nur beim Drücken berechnet, nicht bei jeder Bearbeitung - also zuerst malen, den Nahtwinkel ändern oder Nähte markieren und dann „Abwickeln“ drücken."
+
+msgid "Turn Mark seams on first - Path is a quicker way of marking them."
+msgstr "Schalten Sie zuerst „Nähte markieren“ ein - „Pfad“ ist eine schnellere Möglichkeit, sie zu markieren."
+
+msgid "No seams are marked on this layer."
+msgstr "Auf dieser Ebene sind keine UV-Nähte markiert."
+
+msgid "No islands have been reshaped by hand, so there is nothing to discard."
+msgstr "Es wurden keine UV-Inseln von Hand umgeformt, daher gibt es nichts zu verwerfen."
+
+msgid "%d island"
+msgid_plural "%d islands"
+msgstr[0] "%d Insel"
+msgstr[1] "%d Inseln"
+
+msgid "%s face"
+msgid_plural "%s faces"
+msgstr[0] "%s Fläche"
+msgstr[1] "%s Flächen"
+
+msgid "How the painted area came out of the unwrap: the number of separate pieces it was cut into (at the seams and at edges sharper than the seam angle), and how many triangles they hold in total."
+msgstr "Wie der bemalte Bereich aus der Abwicklung hervorgegangen ist: die Anzahl der separaten Teile, in die er geschnitten wurde (an den UV-Nähten und an Kanten, die schärfer als der Nahtwinkel sind), und wie viele Dreiecke sie insgesamt enthalten."
+
+msgid "Press Unwrap first - there are no islands to work on yet."
+msgstr "Drücken Sie zuerst „Abwickeln“ - es gibt noch keine UV-Inseln zum Bearbeiten."
+
+msgid "Click an island on the canvas first, in Island mode."
+msgstr "Klicken Sie zuerst im Modus „Insel“ auf eine UV-Insel auf der Arbeitsfläche."
