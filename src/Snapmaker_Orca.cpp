@@ -20,6 +20,9 @@
 #include <cstdio>
 #include <string>
 #include <cstring>
+#ifdef __GLIBC__
+#include <malloc.h>
+#endif
 #include <iostream>
 #include <math.h>
 
@@ -6424,6 +6427,12 @@ __declspec(dllexport) int __stdcall Snapmaker_Orca_get_privacy_policy() { return
 #else /* _MSC_VER */
 int main(int argc, char **argv)
 {
+#ifdef __GLIBC__
+    // Trolli Slicer: blocks from 1 MB on go back to the system when they are freed. By itself the limit grows up to 32 MB with
+    // the first large model, and the memory for loading it stays with the program. 90 of 620 MB with 3.4 million triangles.
+    mallopt(M_MMAP_THRESHOLD, 1024 * 1024);
+    mallopt(M_TRIM_THRESHOLD, 1024 * 1024);
+#endif
     initSentry();
     auto soft_start_time = get_time_timestamp();    
     auto res = CLI().run(argc, argv);
