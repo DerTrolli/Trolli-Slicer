@@ -2737,6 +2737,15 @@ indexed_triangle_set build_texture_displacement_v2(const indexed_triangle_set   
     // source surface) so the refined faces can be tested against the paint itself, not against the
     // source triangle they came from.
     std::vector<uint8_t> excluded(mesh.indices.size(), 1);
+    std::vector<uint8_t> leave_flat; // Trolli Slicer
+    if (options.top_limit_deg > 0.f || options.bottom_limit_deg > 0.f) {
+        leave_flat.resize(mesh.indices.size());
+        for (size_t t = 0; t < mesh.indices.size(); ++t) {
+            const Vec3d a = mesh.vertices[size_t(mesh.indices[t][0])].cast<double>();
+            const Vec3d n = (mesh.vertices[size_t(mesh.indices[t][1])].cast<double>() - a).cross(mesh.vertices[size_t(mesh.indices[t][2])].cast<double>() - a);
+            leave_flat[t] = within_angle_limits(flip_normals ? Vec3d(-n) : n, options);
+        }
+    }
     indexed_triangle_set painted_pieces;
     {
         const TriangleMesh selector_mesh(mesh);
@@ -2748,8 +2757,18 @@ indexed_triangle_set build_texture_displacement_v2(const indexed_triangle_set   
             selector.deserialize(data, dirty);
             dirty = true;
             std::vector<int> piece_src;
-            const indexed_triangle_set patch =
+            indexed_triangle_set patch =
                 selector.get_facets_strict(EnforcerBlockerType::ENFORCER, &piece_src);
+            // Trolli Slicer: faces that are to stay flat count as not painted. The samplers above still see all of the paint, so an
+            // unwrap and its islands stay as they are shown in the UV editor.
+            size_t kept = 0;
+            for (size_t i = 0; i < patch.indices.size() && i < piece_src.size(); ++i)
+                if (piece_src[i] < 0 || size_t(piece_src[i]) >= leave_flat.size() || !leave_flat[size_t(piece_src[i])]) {
+                    patch.indices[kept] = patch.indices[i];
+                    piece_src[kept++]   = piece_src[i];
+                }
+            patch.indices.resize(kept);
+            piece_src.resize(kept);
             for (const int src : piece_src)
                 if (src >= 0 && size_t(src) < excluded.size())
                     excluded[size_t(src)] = 0;
@@ -2823,7 +2842,9 @@ indexed_triangle_set build_texture_displacement_v2(const indexed_triangle_set   
     // The sampler already returns millimetres, so the displacement stage must not scale it again.
     settings.displace.amplitude = 1.f;
     settings.displace.symmetric = false;
-    // The paint decides what moves here, so the angle limits stay off.
+    settings.displace.no_downward_z = options.no_downward_z;
+    settings.displace.sharp_edges   = options.sharp_edges;
+    // The paint decides what moves here, so the angle limits stay off (see paint_within_angle_limits()).
     settings.displace.bottom_angle_limit = 0.f;
     settings.displace.top_angle_limit    = 0.f;
     // The sampler's normal only picks the projection blend (triplanar weights); the displacement
@@ -3492,6 +3513,14 @@ static indexed_triangle_set build_texture_displacement_in_place(
     return mesh;
 }
 
+bool within_angle_limits(const Vec3d &outward, const TextureDisplacementOptions &options)
+{
+    // a hair more, so that a limit of 45 degrees includes a slope of 45 degrees
+    const auto   reaches = [](double cosine, float limit_deg) { return limit_deg > 0.f && cosine >= std::cos(Geometry::deg2rad(double(limit_deg))) - 1e-5; };
+    const double length  = outward.norm();
+    return length > 0. && (reaches(outward.z() / length, options.top_limit_deg) || reaches(-outward.z() / length, options.bottom_limit_deg));
+}
+
 indexed_triangle_set build_texture_displacement(const indexed_triangle_set                  &base_mesh,
                                                  const std::vector<TextureDisplacementLayer> &layers,
                                                  const TextureDisplacementFacetsData         &facets_data,
@@ -3723,6 +3752,58 @@ struct PatchRegion {
     }
 };
 
+// Trolli Slicer: the edge fade of a layer (TextureDisplacementLayer::edge_smoothing) for the default bake, which had none. Weight and
+// reach are those of the classic path, the distance is measured straight to the border of the paint.
+struct EdgeFade {
+    indexed_triangle_set     border; // the edges with paint on one side only, as triangles without area
+    AABBTreeIndirect::Tree3f tree;
+    float                    reach = 0.f; // of the place furthest inside
+    float                    k     = 1.f;
+
+    float distance(const Vec3f &pos) const
+    {
+        size_t      hit = 0;
+        Vec3f       foot;
+        const float d2 = AABBTreeIndirect::squared_distance_to_indexed_triangle_set(border.vertices, border.indices, tree, pos, hit, foot);
+        return d2 > 0.f ? std::sqrt(d2) : 0.f;
+    }
+    float weight(const Vec3f &pos) const { return std::clamp(this->distance(pos) / reach * k, 0.f, 1.f); }
+
+    static std::shared_ptr<const EdgeFade> make(const indexed_triangle_set &patch, float amount)
+    {
+        std::map<std::pair<int, int>, int> uses;
+        for (const stl_triangle_vertex_indices &t : patch.indices)
+            for (int i = 0; i < 3; ++i)
+                ++uses[std::minmax(t[i], t[(i + 1) % 3])];
+        auto out = std::make_shared<EdgeFade>();
+        for (const auto &[edge, count] : uses)
+            if (const Vec3f &a = patch.vertices[size_t(edge.first)], &b = patch.vertices[size_t(edge.second)]; count == 1 && a != b) {
+                const int first = int(out->border.vertices.size());
+                out->border.vertices.push_back(a);
+                out->border.vertices.push_back(b);
+                out->border.indices.emplace_back(first, first + 1, first + 1);
+            }
+        if (out->border.indices.empty())
+            return nullptr; // painted all over
+        out->tree = AABBTreeIndirect::build_aabb_tree_over_indexed_triangle_set(out->border.vertices, out->border.indices);
+        // The furthest place inside is looked for on a grid over every triangle, since a flat side may be only two of them.
+        const float step = std::sqrt(std::max(area_3d(patch), 1e-6f) / 5000.f);
+        for (const stl_triangle_vertex_indices &t : patch.indices) {
+            const Vec3f &a = patch.vertices[size_t(t[0])];
+            const Vec3f  u = patch.vertices[size_t(t[1])] - a, v = patch.vertices[size_t(t[2])] - a;
+            const int    n = std::clamp(int(std::ceil(std::max({u.norm(), v.norm(), (u - v).norm()}) / step)), 1, 200);
+            for (int i = 0; i <= n; ++i)
+                for (int j = 0; i + j <= n; ++j)
+                    out->reach = std::max(out->reach, out->distance(a + u * (float(i) / n) + v * (float(j) / n)));
+        }
+        if (out->reach <= 1e-6f)
+            return nullptr;
+        const float share = std::clamp(amount, 0.f, 1.f);
+        out->k            = share < 1.f ? (1.f - share) / std::max(share, 1e-3f) : 0.f;
+        return out;
+    }
+};
+
 struct PreparedLayer {
     DecodedHeightTexture     tex;
     TextureDisplacementLayer layer;  // a copy of the params (depth/tiling/rotation/offset/blend/...)
@@ -3734,6 +3815,7 @@ struct PreparedLayer {
     // The painted patch of a layer without an unwrap lookup (the unwrap's own lookup already stops at its patch).
     // Null when the paint covers the whole mesh, where every point is on it.
     std::shared_ptr<const PatchRegion> region;
+    std::shared_ptr<const EdgeFade>    fade; // null without an edge fade
 
     // The uv to hand sample_layer_height()/sample_layer_color(): nullptr for every analytic projection
     // (they project `pos` themselves). False means `pos` is off this layer's paint and the layer must be
@@ -3831,7 +3913,11 @@ std::shared_ptr<std::vector<PreparedLayer>> prepare_sampleable_layers(
             region   = std::move(r);
         }
 
-        prepared->push_back({ tex, *layer, centroid, axis, std::move(lscm), std::move(region) });
+        std::shared_ptr<const EdgeFade> fade;
+        if (!need_color && layer->edge_smoothing && layer->edge_smoothing_amount > 0.f)
+            fade = EdgeFade::make(patch, layer->edge_smoothing_amount);
+
+        prepared->push_back({ tex, *layer, centroid, axis, std::move(lscm), std::move(region), std::move(fade) });
     }
     return prepared;
 }
@@ -3897,7 +3983,9 @@ HeightFieldSampler make_combined_displacement_sampler(const indexed_triangle_set
             const float signed_h = (h - p.layer.midlevel) * p.layer.depth_mm * sign;
             // The first (lowest) sampleable layer folds additively; the rest use their own blend mode -
             // same rule build_texture_displacement() applies per vertex.
-            total = blend_displacement(total, signed_h, any ? p.layer.blend_mode : TextureBlendMode::Add);
+            const float blended = blend_displacement(total, signed_h, any ? p.layer.blend_mode : TextureBlendMode::Add);
+            // The effect of the layer fades, not its input: see the classic path.
+            total = p.fade ? total + (blended - total) * p.fade->weight(pos) : blended;
             any   = true;
         }
         return total;
@@ -5786,6 +5874,10 @@ std::string texture_displacement_layers_to_json(const std::vector<TextureDisplac
     opt["color_mix_enabled"]  = options.color_mix_enabled;
     opt["color_despeckle"]    = options.color_despeckle;
     opt["color_mix_count"]    = options.color_mix_count;
+    opt["top_limit_deg"]      = options.top_limit_deg;
+    opt["bottom_limit_deg"]   = options.bottom_limit_deg;
+    opt["no_downward_z"]      = options.no_downward_z;
+    opt["sharp_edges"]        = options.sharp_edges;
     opt["active_slot"]        = options.active_slot;
     opt["panel_mode"]         = options.panel_mode;
 
@@ -5881,6 +5973,12 @@ bool texture_displacement_layers_from_json(const std::string                    
         read(opt, "color_mix_enabled", out_options.color_mix_enabled);
         read(opt, "color_despeckle", out_options.color_despeckle);
         read(opt, "color_mix_count", out_options.color_mix_count);
+        read(opt, "top_limit_deg", out_options.top_limit_deg);
+        read(opt, "bottom_limit_deg", out_options.bottom_limit_deg);
+        read(opt, "no_downward_z", out_options.no_downward_z);
+        read(opt, "sharp_edges", out_options.sharp_edges);
+        out_options.top_limit_deg    = std::clamp(out_options.top_limit_deg, 0.f, 90.f);
+        out_options.bottom_limit_deg = std::clamp(out_options.bottom_limit_deg, 0.f, 90.f);
         read(opt, "active_slot", out_options.active_slot);
         read(opt, "panel_mode", out_options.panel_mode);
         out_options.active_slot = std::clamp(out_options.active_slot, 0, int(TEXTURE_DISPLACEMENT_MAX_LAYERS) - 1);

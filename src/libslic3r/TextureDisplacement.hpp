@@ -457,6 +457,15 @@ struct TextureDisplacementOptions
     // finer than the mesh leaves behind, without eating features that are genuinely a facet wide.
     int          color_despeckle   = 2;
 
+    // Trolli Slicer, after BumpMesh: painted faces within this many degrees of horizontal stay as they are, on the top and on the
+    // underside, so that a model can be painted all over and still lies flat on the plate. 0 is off.
+    float top_limit_deg    = 0.f;
+    float bottom_limit_deg = 0.f;
+    // No point moves down, so the texture makes no new overhangs.
+    bool  no_downward_z    = false;
+    // Full height up to sharp edges instead of a groove along them (TextureBakeCrease.hpp).
+    bool  sharp_edges      = true;
+
     // Where the panel was left, rather than anything the bake reads. It lives with the volume because
     // that is what it describes: reopening a project should put the user back on the layer they were
     // editing, in the mode they were editing it in, not on slot 0 in Standard.
@@ -468,7 +477,7 @@ struct TextureDisplacementOptions
         ar(displace_border, smooth_enabled, smooth_strength, smooth_iterations, smooth_skip_border,
            pipeline_v2, v2_refine_mm, v2_regularize, v2_max_triangles_k,
            v2_relocate, v2_flip_edges, color_mix_enabled, color_despeckle, color_mix_count,
-           active_slot, panel_mode);
+           active_slot, panel_mode, top_limit_deg, bottom_limit_deg, no_downward_z, sharp_edges);
     }
 };
 
@@ -1063,6 +1072,9 @@ Transform3d texture_displacement_bake_frame(const Transform3d &volume_to_world, 
 Transform3d texture_displacement_bake_frame(const Transform3d &volume_to_world);
 
 // Area-weighted vertex normals of `its` - the directions the bake both projects and displaces along.
+// Trolli Slicer: whether TextureDisplacementOptions::top_limit_deg or bottom_limit_deg leave a face with this direction alone.
+bool within_angle_limits(const Vec3d &outward, const TextureDisplacementOptions &options);
+
 std::vector<Vec3f> texture_displacement_vertex_normals(const indexed_triangle_set &its);
 
 // The frame the Cylindrical and Spherical projections wrap around: `patch`'s triangle-corner centroid,

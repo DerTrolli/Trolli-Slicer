@@ -25,6 +25,7 @@ add_executable(${_TEST_NAME}_tests
 	test_paint_transfer.cpp
 	test_surface_texture.cpp
 	test_texture_displacement.cpp
+	test_texture_limits.cpp
 	test_color_core.cpp
 	test_gradient_bake.cpp
 	test_filament_renumber_log.cpp

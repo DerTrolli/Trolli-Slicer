@@ -43,6 +43,9 @@ struct DisplaceSettings
     // Distance in mm over which displacement ramps up from a mask boundary. 0 leaves a hard edge.
     float boundary_falloff = 0.f;
 
+    // Trolli Slicer: keep the full height up to sharp edges, see TextureBakeCrease.hpp.
+    bool sharp_edges = true;
+
     // Laplacian iterations on the blend normal only - the displacement direction must stay the exact
     // smooth normal or copies of a position move differently and the mesh cracks. Inside a blend band
     // the weight gradient is largest, so a few degrees of vertex-to-vertex jitter multiplies the

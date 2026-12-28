@@ -307,6 +307,8 @@ set(lisbslic3r_sources
     SurfaceTexture.hpp
     TextureDisplacement.cpp
     TextureDisplacement.hpp
+    TextureBake/TextureBakeCrease.cpp
+    TextureBake/TextureBakeCrease.hpp
     TextureBake/TextureBakeDebug.cpp
     TextureBake/TextureBakeDebug.hpp
     TextureBake/TextureBakeDecimate.cpp

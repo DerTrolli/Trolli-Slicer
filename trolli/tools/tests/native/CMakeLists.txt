@@ -44,6 +44,7 @@ target_compile_definitions(trolli_print_tests PRIVATE TEST_DATA_DIR="${CMAKE_SOU
 
 # OrcaSlicer's tests of the texture tool: cmake --build . --target trolli_texture_tests
 add_executable(trolli_texture_tests EXCLUDE_FROM_ALL section_main.cpp ${CMAKE_SOURCE_DIR}/tests/libslic3r/test_texture_displacement.cpp
+    ${CMAKE_SOURCE_DIR}/tests/libslic3r/test_texture_limits.cpp
     ${CMAKE_SOURCE_DIR}/tests/nanosvg_impl.cpp)
 target_include_directories(trolli_texture_tests PRIVATE section_catch ${CMAKE_SOURCE_DIR}/tests)
 

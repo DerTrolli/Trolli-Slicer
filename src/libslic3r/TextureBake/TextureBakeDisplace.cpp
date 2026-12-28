@@ -1,4 +1,5 @@
 #include "TextureBakeDisplace.hpp"
+#include "TextureBakeCrease.hpp"
 #include "libslic3r/TextureBake/TextureBakeIndex.hpp"
 #include "libslic3r/Point.hpp"
 
@@ -46,11 +47,15 @@ TriSoup apply_displacement(const TriSoup &geometry, const HeightSampleFn &sample
     }
     const size_t unique_count = size_t(next_id);
 
+    // Trolli Slicer: positions on sharp edges are handled per face, everything about them is marked with `creases`.
+    Creases creases;
+    if (settings.sharp_edges)
+        creases.find(geometry, vertex_id, unique_count);
+
     // Pass 1: area-weighted smooth normals per position, plus what masking and falloff need.
     std::vector<Vec3d>   smooth_nrm(unique_count, Vec3d::Zero());
     std::vector<double>  masked_area(unique_count, 0.0), total_area(unique_count, 0.0);
     const bool           have_weights = !geometry.exclude_weight.empty();
-    std::vector<uint8_t> user_excluded_face(have_weights ? count / 3 : 0, 0);
     std::vector<uint8_t> excluded_pos(have_weights ? unique_count : 0, 0);
 
     for (size_t t = 0; t + 2 < count; t += 3) {
@@ -70,10 +75,9 @@ TriSoup apply_displacement(const TriSoup &geometry, const HeightSampleFn &sample
             const float avg = (geometry.exclude_weight[t] + geometry.exclude_weight[t + 1] +
                                geometry.exclude_weight[t + 2]) / 3.f;
             user_excluded = avg > 0.99f;
-            if (user_excluded)
-                user_excluded_face[t / 3] = 1;
         }
 
+        creases.add_triangle(geometry, vertex_id, t, face_area, angle_masked, user_excluded);
         for (int v = 0; v < 3; ++v) {
             const size_t vid = size_t(vertex_id[t + size_t(v)]);
             if (user_excluded && have_weights)
@@ -96,24 +100,35 @@ TriSoup apply_displacement(const TriSoup &geometry, const HeightSampleFn &sample
         smooth_nrm[id]   = (len > 0.0) ? Vec3d(smooth_nrm[id] / len) : Vec3d(0.0, 0.0, 1.0);
     }
 
+    creases.finish();
+
     // Pass 1.5: the smoothed blend normal - see the header for why it is separate.
+    // By node: a position on a sharp edge has one for each face there, so that nothing is blended across the edge.
     std::vector<Vec3d> blend_nrm = smooth_nrm;
+    const size_t       node_count = creases.empty() ? unique_count : creases.node_count();
+    blend_nrm.resize(node_count, Vec3d::Zero());
+    if (!creases.empty())
+        for (size_t s = 0; s < creases.slot_count(); ++s)
+            if (creases.active(s))
+                for (int g = 0; g < creases.group_count(s); ++g)
+                    blend_nrm[size_t(creases.group_node(int(s), g))] = creases.group(s, g).normal;
+    const auto node_of = [&](size_t corner) { return creases.empty() ? vertex_id[corner] : creases.node(vertex_id, corner); };
     if (settings.blend_normal_smoothing > 0 && unique_count > 0) {
         // CSR adjacency over the welded graph, deliberately a multigraph: duplicates weight a pair by
         // how often it shares an edge, so a well-connected surface couples more strongly.
-        std::vector<uint32_t> degree(unique_count, 0);
+        std::vector<uint32_t> degree(node_count, 0);
         const auto            add_degree = [&](int a, int b) {
             if (a != b) { ++degree[size_t(a)]; ++degree[size_t(b)]; }
         };
         for (size_t t = 0; t + 2 < count; t += 3) {
-            const int a = vertex_id[t], b = vertex_id[t + 1], c = vertex_id[t + 2];
+            const int a = node_of(t), b = node_of(t + 1), c = node_of(t + 2);
             add_degree(a, b); add_degree(b, c); add_degree(c, a);
         }
-        std::vector<uint32_t> csr_start(unique_count + 1, 0);
-        for (size_t id = 0; id < unique_count; ++id)
+        std::vector<uint32_t> csr_start(node_count + 1, 0);
+        for (size_t id = 0; id < node_count; ++id)
             csr_start[id + 1] = csr_start[id] + degree[id];
-        std::vector<uint32_t> neighbors(csr_start[unique_count]);
-        std::vector<uint32_t> cursor(unique_count, 0);
+        std::vector<uint32_t> neighbors(csr_start[node_count]);
+        std::vector<uint32_t> cursor(node_count, 0);
         const auto            add_edge = [&](int a, int b) {
             if (a == b)
                 return;
@@ -121,14 +136,14 @@ TriSoup apply_displacement(const TriSoup &geometry, const HeightSampleFn &sample
             neighbors[csr_start[size_t(b)] + cursor[size_t(b)]++] = uint32_t(a);
         };
         for (size_t t = 0; t + 2 < count; t += 3) {
-            const int a = vertex_id[t], b = vertex_id[t + 1], c = vertex_id[t + 2];
+            const int a = node_of(t), b = node_of(t + 1), c = node_of(t + 2);
             add_edge(a, b); add_edge(b, c); add_edge(c, a);
         }
 
-        std::vector<Vec3d> cur = smooth_nrm, nxt(unique_count, Vec3d::Zero());
+        std::vector<Vec3d> cur = blend_nrm, nxt(node_count, Vec3d::Zero());
         for (int iter = 0; iter < settings.blend_normal_smoothing; ++iter) {
             // Jacobi, so every vertex reads the previous iteration and the rows are independent.
-            tbb::parallel_for(tbb::blocked_range<size_t>(0, unique_count, 4096), [&](const tbb::blocked_range<size_t> &r) {
+            tbb::parallel_for(tbb::blocked_range<size_t>(0, node_count, 4096), [&](const tbb::blocked_range<size_t> &r) {
                 for (size_t id = r.begin(); id < r.end(); ++id) {
                     const uint32_t s = csr_start[id], e = csr_start[id + 1];
                     if (e == s) {
@@ -237,27 +252,52 @@ TriSoup apply_displacement(const TriSoup &geometry, const HeightSampleFn &sample
                           }
                       });
 
+    // How far every position moves along its smooth normal. Only angle masking uses the per-position blend, so an excluded face never
+    // dims its neighbours through a shared vertex. A position that belongs to an excluded face is pinned, which seals the boundary.
+    const auto height = [&](double value, double masked_frac, double ramp) {
+        return ramp * (1.0 - masked_frac) * (settings.symmetric ? value - 0.5 : value) * double(settings.amplitude);
+    };
+    std::vector<double> disp(unique_count, 0.0);
+    for (size_t vid = 0; vid < unique_count; ++vid)
+        if (excluded_pos.empty() || excluded_pos[vid] == 0)
+            disp[vid] = height(grey[vid], total_area[vid] > 0.0 ? masked_area[vid] / total_area[vid] : 0.0, falloff.empty() ? 1.0 : falloff[vid]);
+
+    // The same for each face at a sharp edge. Only the face without texture is held at 0 there: the edge moves to where the other
+    // one, at its full height, meets its plane. With a falloff the edge of the mask is meant to fade, so it stays pinned.
+    std::vector<Vec3d> crease_moves;
+    if (!creases.empty()) {
+        tbb::parallel_for(tbb::blocked_range<size_t>(0, creases.slot_count()), [&](const tbb::blocked_range<size_t> &range) {
+            for (size_t s = range.begin(); s < range.end(); ++s) {
+                if (!creases.active(s))
+                    continue;
+                const size_t vid    = size_t(creases.position(s));
+                const bool   pinned = !excluded_pos.empty() && excluded_pos[vid] != 0;
+                const Vec3f &p      = geometry.pos[size_t(representative[vid])];
+                for (int g = 0; g < creases.group_count(s); ++g) {
+                    Creases::Group &group = creases.group(s, g);
+                    if (pinned && (settings.boundary_falloff > 0.f || group.excluded))
+                        continue;
+                    if (pinned)
+                        creases.release(s);
+                    // A hair inside the face, so that layers and unwraps that end at the edge are asked on the right side of it.
+                    const Vec3f at    = p + (group.inward * 0.002).cast<float>();
+                    const float value = sample(at, group.normal.cast<float>(), blend_nrm[size_t(creases.group_node(int(s), g))].cast<float>());
+                    group.height = height(double(value), group.area > 0.0 ? group.masked / group.area : 0.0, falloff.empty() ? 1.0 : falloff[vid]);
+                }
+            }
+        });
+        crease_moves = creases.moves(geometry, vertex_id, smooth_nrm, disp);
+    }
+
     // Pass 3: move every copy of a position by the identical vector. Each iteration writes only its
     // own output slot, so the loop is independent per corner.
     tbb::parallel_for(tbb::blocked_range<size_t>(0, count), [&](const tbb::blocked_range<size_t> &range) {
     for (size_t i = range.begin(); i < range.end(); ++i) {
         const Vec3f &p   = geometry.pos[i];
         const size_t vid = size_t(vertex_id[i]);
-
-        // Only angle masking uses the per-position blend, so an excluded face never dims its
-        // neighbours through a shared vertex.
-        const bool face_excluded = !user_excluded_face.empty() && user_excluded_face[i / 3] != 0;
-        // Pinned where an included face shares a position with an excluded one, sealing the boundary.
-        const bool sealed_boundary =
-            !face_excluded && !excluded_pos.empty() && excluded_pos[vid] != 0;
         const double masked_frac = total_area[vid] > 0.0 ? masked_area[vid] / total_area[vid] : 0.0;
-        const double centered    = settings.symmetric ? (grey[vid] - 0.5) : grey[vid];
-        const double ramp        = falloff.empty() ? 1.0 : falloff[vid];
-        const double disp = (face_excluded || sealed_boundary)
-                                ? 0.0
-                                : ramp * (1.0 - masked_frac) * centered * double(settings.amplitude);
-
-        Vec3d moved = p.cast<double>() + smooth_nrm[vid] * disp;
+        const int    slot        = creases.empty() ? -1 : creases.slot(int(vid));
+        Vec3d moved = p.cast<double>() + (slot >= 0 ? crease_moves[size_t(slot)] : Vec3d(smooth_nrm[vid] * disp[vid]));
 
         // Stop a partly masked vertex poking through the surface it borders.
         if (masked_frac > 0.0) {

@@ -1544,9 +1544,21 @@ void GLGizmoTextureDisplacement::rebuild_shaded_preview_mesh()
     init_data.reserve_vertices(tri_total * 3);
     init_data.reserve_indices(tri_total * 3);
     unsigned vcount = 0;
-    const auto emit_triangles = [&](const indexed_triangle_set &its, float weight, bool painted) {
+    // Trolli Slicer: painted faces that the angle limits leave alone are shown without texture
+    const ModelVolume *limited_part = texture_volume();
+    const bool         has_limits   = limited_part != nullptr && (limited_part->texture_displacement_options.top_limit_deg > 0.f ||
+                                                          limited_part->texture_displacement_options.bottom_limit_deg > 0.f);
+    const Matrix3d     to_world     = has_limits ? Matrix3d(texture_displacement_volume_to_world(*limited_part).linear()) : Matrix3d(Matrix3d::Identity());
+    const double       side         = to_world.determinant() < 0. ? -1. : 1.;
+    const auto         stays_flat   = [&](const indexed_triangle_set &its, const stl_triangle_vertex_indices &tri) {
+        const Vec3d a = to_world * its.vertices[size_t(tri[0])].cast<double>();
+        return within_angle_limits(side * (to_world * its.vertices[size_t(tri[1])].cast<double>() - a).cross(to_world * its.vertices[size_t(tri[2])].cast<double>() - a),
+                                   limited_part->texture_displacement_options);
+    };
+    const auto emit_triangles = [&](const indexed_triangle_set &its, float weight_of_all, bool painted) {
         for (size_t f = 0; f < its.indices.size(); ++f) {
             const stl_triangle_vertex_indices &tri = its.indices[f];
+            const float weight = has_limits && painted && stays_flat(its, tri) ? 0.f : weight_of_all;
             // One value for the whole triangle: island_active is an interpolated varying, so the three
             // corners have to agree or the shader moves part of a triangle and not the rest.
             const float act = (painted && f < m_shaded_active_face.size() && m_shaded_active_face[f]) ? 1.f : 0.f;
@@ -8534,6 +8546,26 @@ void GLGizmoTextureDisplacement::on_render_input_window(float x, float y, float 
     // Shown in both modes. The pipeline switch, the two v2 experiments and the stage debugger are
     // developer controls: kept, but off the panel unless this is flipped.
     static constexpr bool SHOW_PIPELINE_DEV_CONTROLS = false;
+    // Trolli Slicer, after BumpMesh: in both modes, as they are what makes "paint everything" printable.
+    if (mv != nullptr && mv->texture_displacement_options.pipeline_v2) {
+        TextureDisplacementOptions &opts = mv->texture_displacement_options;
+        ImGui::Separator();
+        heading(_L("Leave flat"));
+        m_preview_params_dirty |= float_row("##bottom_limit", _L("Undersides"), &opts.bottom_limit_deg, 0.f, 90.f, "%.0f°", false, 0.f,
+                                            _L("Painted faces that point downwards and are within this angle of horizontal get no texture. "
+                                               "A few degrees keep the face on the build plate flat. 0 is off."));
+        m_preview_params_dirty |= float_row("##top_limit", _L("Top faces"), &opts.top_limit_deg, 0.f, 90.f, "%.0f°", false, 0.f,
+                                            _L("Painted faces that point upwards and are within this angle of horizontal get no texture. "
+                                               "Horizontal faces are printed as whole layers, so fine relief on them turns into steps. 0 is off."));
+        m_preview_params_dirty |= m_imgui->bbl_checkbox(_L("No new overhangs"), opts.no_downward_z);
+        hover_tip(_u8L("No point of the surface is moved downwards. The texture still moves it sideways, but it adds nothing that "
+                       "hangs over and needs support."));
+        if (pro_mode()) {
+            m_preview_params_dirty |= m_imgui->bbl_checkbox(_L("Sharp edges"), opts.sharp_edges);
+            hover_tip(_u8L("Keeps the full height of the relief up to the hard edges of the model and lets the two sides meet there. "
+                           "Without it a groove runs along every hard edge."));
+        }
+    }
     if (mv != nullptr) {
         TextureDisplacementOptions &opts = mv->texture_displacement_options;
         ImGui::Separator();
