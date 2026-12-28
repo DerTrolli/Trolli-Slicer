@@ -1010,16 +1010,13 @@ void TreeSupport::detect_overhangs(bool check_support_necessity/* = false*/)
                         bool  is_sharp_tail = false;
                         // 1. nothing below. Rescue thin-but-wide rings (small area + large bbox, or
                         // erodes to nothing) as sharp tails so they aren't dropped later.
-                        if (!overlaps(offset_ex(expoly, 0.1 * extrusion_width_scaled), lower_polys) &&
-                            area(expoly) < SQ(m_support_params.thresh_big_overhang) &&
+                        // Trolli Slicer: the sizes are compared first, that is quick and mostly enough.
+                        if (area(expoly) < SQ(m_support_params.thresh_big_overhang) &&
                             (get_extents(expoly).area() < SQ(m_support_params.thresh_big_overhang) ||
-                             offset_ex(expoly, -radius_thresh_small_overhang).empty())) {
+                             offset_ex(expoly, -radius_thresh_small_overhang).empty()) &&
+                            !overlaps(offset_ex(expoly, 0.1 * extrusion_width_scaled), lower_polys)) {
                             is_sharp_tail = !offset_ex(expoly, -0.1 * extrusion_width_scaled).empty();
                         }
-                        if (is_sharp_tail && lower_layer->lower_layer) {
-                            if (overlaps(offset_ex(expoly, 0.1 * extrusion_width_scaled), lower_layer->lower_layer->lslices_extrudable)) is_sharp_tail = false;
-                        }
-
                         if (is_sharp_tail && lower_layer->lower_layer) {
                             if (overlaps(offset_ex(expoly, 0.1 * extrusion_width_scaled), lower_layer->lower_layer->lslices_extrudable))
                                 is_sharp_tail = false;
@@ -1037,6 +1034,8 @@ void TreeSupport::detect_overhangs(bool check_support_necessity/* = false*/)
 
 
                 // check cantilever
+                if (overhangs_all_layers[layer_nr].empty())
+                    continue;
                 auto lower_layer_support_thresh = offset_ex(lower_polys, extrusion_width_scaled, SUPPORT_SURFACES_OFFSET_PARAMETERS);
                 // lower_layer_offset may be very small, so we need to do max and then add 0.1
                 lower_layer_offseted = offset_ex(lower_layer_offseted, scale_(std::max(extrusion_width - lower_layer_offset, 0.) + 0.1));
