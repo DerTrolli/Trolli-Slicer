@@ -86,3 +86,20 @@ TEST_CASE("Errors while unpacking or reading end both threads", "[ExtractInBackg
         REQUIRE(part == stop_at + 1);
     }
 }
+
+TEST_CASE("The checksum of archives is CRC-32", "[ExtractInBackground]")
+{
+    REQUIRE(mz_crc32(MZ_CRC32_INIT, reinterpret_cast<const unsigned char*>("123456789"), 9) == 0xCBF43926); // the check value of the standard
+    const std::string text = random_text(300);
+    const auto       *data = reinterpret_cast<const unsigned char*>(text.data());
+    for (size_t begin = 0; begin < 9; ++ begin)
+        for (size_t size = 0; size < 60; ++ size) {
+            unsigned int bit_by_bit = 0xFFFFFFFF;
+            for (size_t i = 0; i < size; ++ i) {
+                bit_by_bit ^= data[begin + i];
+                for (int bit = 0; bit < 8; ++ bit)
+                    bit_by_bit = (bit_by_bit >> 1) ^ ((bit_by_bit & 1) ? 0xEDB88320 : 0);
+            }
+            REQUIRE(mz_crc32(MZ_CRC32_INIT, data + begin, size) == mz_ulong(~bit_by_bit));
+        }
+}
