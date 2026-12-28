@@ -60,7 +60,8 @@
 #include <cstdlib>
 #include <ostream>
 #include <functional>
-#include <queue>
+#include <limits>
+#include <new>
 
 #ifdef CLIPPERLIB_NAMESPACE_PREFIX
   namespace CLIPPERLIB_NAMESPACE_PREFIX {
@@ -73,7 +74,7 @@
 #endif
 
 enum ClipType { ctIntersection, ctUnion, ctDifference, ctXor };
-enum PolyType { ptSubject, ptClip };
+enum PolyType : unsigned char { ptSubject, ptClip };
 //By far the most widely used winding rules for polygon filling are
 //EvenOdd & NonZero (GDI, GDI+, XLib, OpenGL, Cairo, AGG, Quartz, SVG, Gr32)
 //Others rules include Positive, Negative and ABS_GTR_EQ_TWO (only in OpenGL)
@@ -223,7 +224,7 @@ void ReversePaths(Paths& p);
 struct IntRect { cInt left; cInt top; cInt right; cInt bottom; };
 
 //enums that are used internally ...
-enum EdgeSide { esLeft = 1, esRight = 2};
+enum EdgeSide : unsigned char { esLeft = 1, esRight = 2};
 
 // namespace Internal {
   //forward declarations (for stuff used internally) ...
@@ -236,23 +237,94 @@ enum EdgeSide { esLeft = 1, esRight = 2};
     IntPoint Top;
     // Slope (dx/dy). For horiontal edges, the slope is set to HORIZONTAL (-1.0E+40).
     double Dx;
-    PolyType PolyTyp;
-    EdgeSide Side;
-    // Winding number delta. 1 or -1 depending on winding direction, 0 for open paths and flat closed paths.
-    int WindDelta;
+    // Trolli Slicer: everything up to here is read for every edge at every scanbeam and shares one cache line (see EdgeAllocator).
+    TEdge *NextInAEL;
+    TEdge *PrevInAEL;
+    // Next edge in the Local Minima List chain.
+    TEdge *NextInLML;
     int WindCnt;
     int WindCnt2; //winding count of the opposite polytype
     int OutIdx;
+    PolyType PolyTyp;
+    EdgeSide Side;
+    // Winding number delta. 1 or -1 depending on winding direction, 0 for open paths and flat closed paths.
+    signed char WindDelta;
     // Next edge in the input path.
     TEdge *Next;
     // Previous edge in the input path.
     TEdge *Prev;
-    // Next edge in the Local Minima List chain.
-    TEdge *NextInLML;
-    TEdge *NextInAEL;
-    TEdge *PrevInAEL;
     TEdge *NextInSEL;
     TEdge *PrevInSEL;
+  };
+
+  // Trolli Slicer: edges start at a cache line.
+  template<typename T>
+  struct EdgeAllocator {
+    using value_type = T;
+    EdgeAllocator() = default;
+    template<typename U> EdgeAllocator(const EdgeAllocator<U>&) {}
+    T*   allocate(size_t n) {
+      void *p = scalable_aligned_malloc(n * sizeof(T), 64);
+      if (p == nullptr) throw std::bad_alloc();
+      return static_cast<T*>(p);
+    }
+    void deallocate(T *p, size_t) { scalable_aligned_free(p); }
+    template<typename U> bool operator==(const EdgeAllocator<U>&) const { return true; }
+    template<typename U> bool operator!=(const EdgeAllocator<U>&) const { return false; }
+  };
+
+  // Trolli Slicer: the Y coordinates to visit, highest first, like std::priority_queue. The place of a value that was taken out stays
+  // free until the next push(), because the end of the next edge usually belongs close to the top: that saves most of the moving.
+  class ScanbeamQueue {
+  public:
+    bool empty() const { return m_heap.size() == size_t(m_hole); }
+    void clear() { m_heap.clear(); m_hole = false; }
+    cInt top() { this->fill_hole(); return m_heap.front(); }
+    void pop() { this->fill_hole(); m_hole = true; }
+    // Same as !empty() && top() == y, without closing the gap.
+    bool top_is(cInt y) const {
+      if (! m_hole)
+        return ! m_heap.empty() && m_heap.front() == y;
+      return (m_heap.size() > 1 && m_heap[1] == y) || (m_heap.size() > 2 && m_heap[2] == y);
+    }
+    void push(cInt y) {
+      if (m_hole) {
+        m_hole = false;
+        this->sift_down(y);
+      } else {
+        size_t i = m_heap.size();
+        m_heap.push_back(y);
+        for (; i > 0 && m_heap[(i - 1) / 2] < y; i = (i - 1) / 2)
+          m_heap[i] = m_heap[(i - 1) / 2];
+        m_heap[i] = y;
+      }
+    }
+  private:
+    void fill_hole() {
+      if (m_hole) {
+        m_hole = false;
+        cInt last = m_heap.back();
+        m_heap.pop_back();
+        if (! m_heap.empty())
+          this->sift_down(last);
+      }
+    }
+    // Put y in place of the root.
+    void sift_down(cInt y) {
+      const size_t n = m_heap.size();
+      size_t       i = 0;
+      for (size_t child = 1; child < n; child = 2 * i + 1) {
+        if (child + 1 < n)
+          child += size_t(m_heap[child] < m_heap[child + 1]);
+        if (m_heap[child] <= y)
+          break;
+        m_heap[i] = m_heap[child];
+        i = child;
+      }
+      m_heap[i] = y;
+    }
+    std::vector<cInt, Allocator<cInt>> m_heap;
+    bool                               m_hole = false;
   };
 
   struct IntersectNode {
@@ -358,7 +430,7 @@ public:
       return false;
 
     // Allocate a new edge array.
-    std::vector<TEdge, Allocator<TEdge>> edges(num_edges_total);
+    std::vector<TEdge, EdgeAllocator<TEdge>> edges(num_edges_total);
     // Fill in the edge array.
     bool result = false;
     TEdge *p_edge = edges.data();
@@ -405,7 +477,7 @@ protected:
 #endif // CLIPPERLIB_INT32
 
   // A vector of edges per each input path.
-  using Edges = std::vector<TEdge, Allocator<TEdge>>;
+  using Edges = std::vector<TEdge, EdgeAllocator<TEdge>>;
   std::vector<Edges, Allocator<Edges>> m_edges;
   // Don't remove intermediate vertices of a collinear sequence of points.
   bool             m_PreserveCollinear;
@@ -464,7 +536,11 @@ private:
   ClipType              m_ClipType;
   // A priority queue (a binary heap) of Y coordinates.
   using cInts = std::vector<cInt, Allocator<cInt>>;
-  std::priority_queue<cInt, cInts> m_Scanbeam;
+  ScanbeamQueue         m_Scanbeam;
+  // Trolli Slicer: filled by BuildIntersectList(): the edges that end at the top of the scanbeam, from left to right,
+  std::vector<TEdge*, Allocator<TEdge*>> m_TopEdges;
+  // and whether no other edge needs a look there (nothing crosses inside the scanbeam).
+  bool                  m_OnlyTopEdges = false;
   // Maxima are collected by ProcessEdgesAtTopOfScanbeam(), consumed by ProcessHorizontal().
   cInts                 m_Maxima;
   TEdge                *m_ActiveEdges;
@@ -511,9 +587,11 @@ private:
   void DisposeOutPt(OutPt *pt) { pt->Next = m_OutPtsFree; m_OutPtsFree = pt; }
   void DisposeOutPts(OutPt*& pp) { if (pp != nullptr) { pp->Prev->Next = m_OutPtsFree; m_OutPtsFree = pp; } }
   void DisposeAllOutRecs();
-  bool ProcessIntersections(const cInt topY);
-  void BuildIntersectList(const cInt topY);
+  bool ProcessIntersections(const cInt botY, const cInt topY);
+  void BuildIntersectList(const cInt botY, const cInt topY);
   void ProcessEdgesAtTopOfScanbeam(const cInt topY);
+  void ProcessTopEdges(const cInt topY);
+  void PromoteIntermediate(TEdge *&e);
   void BuildResult(Paths& polys);
   void BuildResult2(PolyTree& polytree);
   void SetHoleState(TEdge *e, OutRec *outrec);

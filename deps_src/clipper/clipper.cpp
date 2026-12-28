@@ -1066,7 +1066,7 @@ Clipper::Clipper(int initOptions) :
 void Clipper::Reset()
 {
   ClipperBase::Reset();
-  m_Scanbeam = std::priority_queue<cInt, cInts>{};
+  m_Scanbeam.clear();
   m_Maxima.clear();
   m_ActiveEdges = 0;
   m_SortedEdges = 0;
@@ -1114,17 +1114,20 @@ bool Clipper::ExecuteInternal()
     Reset();
     if (m_MinimaList.empty()) return true;
     cInt botY = m_Scanbeam.top();
-    do { m_Scanbeam.pop(); } while (! m_Scanbeam.empty() && botY == m_Scanbeam.top());
+    do { m_Scanbeam.pop(); } while (m_Scanbeam.top_is(botY));
     do {
       InsertLocalMinimaIntoAEL(botY);
       ProcessHorizontals();
 	    m_GhostJoins.clear();
 	    if (m_Scanbeam.empty()) break;
       cInt topY = m_Scanbeam.top();
-      do { m_Scanbeam.pop(); } while (! m_Scanbeam.empty() && topY == m_Scanbeam.top());
-      succeeded = ProcessIntersections(topY);
+      do { m_Scanbeam.pop(); } while (m_Scanbeam.top_is(topY));
+      succeeded = ProcessIntersections(botY, topY);
       if (!succeeded) break;
-      ProcessEdgesAtTopOfScanbeam(topY);
+      if (m_OnlyTopEdges)
+        ProcessTopEdges(topY);
+      else
+        ProcessEdgesAtTopOfScanbeam(topY);
       botY = topY;
     } while (!m_Scanbeam.empty() || !m_MinimaList.empty());
   }
@@ -2232,8 +2235,10 @@ void Clipper::ProcessHorizontal(TEdge *horzEdge)
   if (!eLastHorz->NextInLML)
     eMaxPair = GetMaximaPair(eLastHorz);
 
-  cInts::const_iterator maxIt;
-  cInts::const_reverse_iterator maxRit;
+  // Trolli Slicer: both have a value from the start. Only the one for the first direction is searched below, but consecutive horizontals may
+  // change the direction, and the other one was used without a value then (crash or random points).
+  cInts::const_iterator maxIt = m_Maxima.end();
+  cInts::const_reverse_iterator maxRit = m_Maxima.rend();
   if (!m_Maxima.empty())
   {
       //get the first maxima in range (X) ...
@@ -2435,11 +2440,12 @@ void Clipper::UpdateEdgeIntoAEL(TEdge *&e)
 }
 //------------------------------------------------------------------------------
 
-bool Clipper::ProcessIntersections(const cInt topY)
+bool Clipper::ProcessIntersections(const cInt botY, const cInt topY)
 {
+  m_OnlyTopEdges = false;
   if( !m_ActiveEdges ) return true;
   try {
-    BuildIntersectList(topY);
+    BuildIntersectList(botY, topY);
     size_t IlSize = m_IntersectList.size();
     if (IlSize == 0) return true;
     if (IlSize == 1 || FixupIntersectionOrder()) {
@@ -2462,18 +2468,52 @@ bool Clipper::ProcessIntersections(const cInt topY)
 }
 //------------------------------------------------------------------------------
 
-void Clipper::BuildIntersectList(const cInt topY)
+void Clipper::BuildIntersectList(const cInt botY, const cInt topY)
 {
   if ( !m_ActiveEdges ) return;
 
-  //prepare for sorting ...
+  // Trolli Slicer: one walk moves all edges to the top of the scanbeam and finds those that end there. Mostly the edges are still in
+  // order then: nothing crosses, and there is nothing to sort. The original went through all edges four times per scanbeam.
   TEdge* e = m_ActiveEdges;
+  bool in_order = true, touching = false;
+  // With open paths a horizontal edge may stay in the list, that needs the long way.
+  const bool closed = !m_HasOpenPaths;
+  m_TopEdges.clear();
+  for (cInt last = std::numeric_limits<cInt>::min(); e; e = e->NextInAEL)
+  {
+    cInt x;
+    if (e->Top.y() == topY)
+    {
+      x = e->Top.x();
+      m_TopEdges.emplace_back(e);
+    }
+    else
+      x = e->Bot.x() + Round<cInt>(e->Dx * (topY - e->Bot.y()));
+    e->Curr.x() = x;
+    if (closed)
+      e->Curr.y() = topY;
+    in_order &= last <= x;
+    touching |= last == x;
+    last = x;
+  }
+  if (in_order)
+  {
+#ifndef CLIPPERLIB_USE_XYZ
+    // StrictlySimple has to look at edges that touch.
+    m_OnlyTopEdges = closed && (!m_StrictSimple || !touching);
+#endif
+    return;
+  }
+
+  //prepare for sorting ...
+  e = m_ActiveEdges;
   m_SortedEdges = e;
   while( e )
   {
     e->PrevInSEL = e->PrevInAEL;
     e->NextInSEL = e->NextInAEL;
-    e->Curr.x() = TopX( *e, topY );
+    if (closed)
+      e->Curr.y() = botY; // as before the walk, IntersectPoint() needs it
     e = e->NextInAEL;
   }
 
@@ -2666,35 +2706,87 @@ void Clipper::ProcessEdgesAtTopOfScanbeam(const cInt topY)
   while(e)
   {
     if(IsIntermediate(e, topY))
-    {
-      OutPt* op = 0;
-      if( e->OutIdx >= 0 ) 
-        op = AddOutPt(e, e->Top);
-      UpdateEdgeIntoAEL(e);
-
-      //if output polygons share an edge, they'll need joining later ...
-      TEdge* ePrev = e->PrevInAEL;
-      TEdge* eNext = e->NextInAEL;
-      if (ePrev && ePrev->Curr.x() == e->Bot.x() &&
-        ePrev->Curr.y() == e->Bot.y() && op &&
-        ePrev->OutIdx >= 0 && ePrev->Curr.y() > ePrev->Top.y() &&
-        SlopesEqual(e->Curr, e->Top, ePrev->Curr, ePrev->Top, m_UseFullRange) &&
-        (e->WindDelta != 0) && (ePrev->WindDelta != 0))
-      {
-        OutPt* op2 = AddOutPt(ePrev, e->Bot);
-        m_Joins.emplace_back(Join(op, op2, e->Top));
-      }
-      else if (eNext && eNext->Curr.x() == e->Bot.x() &&
-        eNext->Curr.y() == e->Bot.y() && op &&
-        eNext->OutIdx >= 0 && eNext->Curr.y() > eNext->Top.y() &&
-        SlopesEqual(e->Curr, e->Top, eNext->Curr, eNext->Top, m_UseFullRange) &&
-        (e->WindDelta != 0) && (eNext->WindDelta != 0))
-      {
-        OutPt* op2 = AddOutPt(eNext, e->Bot);
-        m_Joins.emplace_back(Join(op, op2, e->Top));
-      }
-    }
+      PromoteIntermediate(e);
     e = e->NextInAEL;
+  }
+}
+//------------------------------------------------------------------------------
+
+void Clipper::PromoteIntermediate(TEdge *&e)
+{
+  OutPt* op = 0;
+  if( e->OutIdx >= 0 ) 
+    op = AddOutPt(e, e->Top);
+  UpdateEdgeIntoAEL(e);
+
+  //if output polygons share an edge, they'll need joining later ...
+  TEdge* ePrev = e->PrevInAEL;
+  TEdge* eNext = e->NextInAEL;
+  if (ePrev && ePrev->Curr.x() == e->Bot.x() &&
+    ePrev->Curr.y() == e->Bot.y() && op &&
+    ePrev->OutIdx >= 0 && ePrev->Curr.y() > ePrev->Top.y() &&
+    SlopesEqual(e->Curr, e->Top, ePrev->Curr, ePrev->Top, m_UseFullRange) &&
+    (e->WindDelta != 0) && (ePrev->WindDelta != 0))
+  {
+    OutPt* op2 = AddOutPt(ePrev, e->Bot);
+    m_Joins.emplace_back(Join(op, op2, e->Top));
+  }
+  else if (eNext && eNext->Curr.x() == e->Bot.x() &&
+    eNext->Curr.y() == e->Bot.y() && op &&
+    eNext->OutIdx >= 0 && eNext->Curr.y() > eNext->Top.y() &&
+    SlopesEqual(e->Curr, e->Top, eNext->Curr, eNext->Top, m_UseFullRange) &&
+    (e->WindDelta != 0) && (eNext->WindDelta != 0))
+  {
+    OutPt* op2 = AddOutPt(eNext, e->Bot);
+    m_Joins.emplace_back(Join(op, op2, e->Top));
+  }
+}
+//------------------------------------------------------------------------------
+
+// Trolli Slicer: ProcessEdgesAtTopOfScanbeam() for a scanbeam without crossings. BuildIntersectList() has moved all edges already, only
+// those that end here need work. Same steps in the same order.
+void Clipper::ProcessTopEdges(const cInt topY)
+{
+  for (TEdge *&e : m_TopEdges)
+  {
+    if (!e->NextInLML)
+    {
+      // The other half of a maximum is taken out together with the first one.
+      const bool deleted = !e->NextInAEL && !e->PrevInAEL && m_ActiveEdges != e;
+      TEdge* eMaxPair = deleted ? nullptr : GetMaximaPairEx(e);
+      if (!deleted && (!eMaxPair || !IsHorizontal(*eMaxPair)))
+      {
+        if (m_StrictSimple) m_Maxima.emplace_back(e->Top.x());
+        DoMaxima(e);
+      }
+      e = nullptr;
+    }
+    else if (IsHorizontal(*e->NextInLML))
+    {
+      UpdateEdgeIntoAEL(e);
+      if (e->OutIdx >= 0)
+        AddOutPt(e, e->Bot);
+      AddEdgeToSEL(e);
+      e = nullptr;
+    }
+  }
+
+  if (m_SortedEdges)
+  {
+    std::sort(m_Maxima.begin(), m_Maxima.end());
+    ProcessHorizontals();
+    m_Maxima.clear();
+    // Horizontals change the list of edges.
+    for (TEdge *e = m_ActiveEdges; e; e = e->NextInAEL)
+      if (IsIntermediate(e, topY))
+        PromoteIntermediate(e);
+  }
+  else
+  {
+    m_Maxima.clear();
+    for (TEdge *e : m_TopEdges)
+      if (e)
+        PromoteIntermediate(e);
   }
 }
 //------------------------------------------------------------------------------
