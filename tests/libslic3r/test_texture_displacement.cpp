@@ -2535,6 +2535,7 @@ TEST_CASE("TextureDisplacement: baking a second face leaves the first face's rel
     options.pipeline_v2        = true;
     options.v2_refine_mm       = 0.5f;
     options.v2_max_triangles_k = 0; // no simplification
+    options.sharp_edges        = false; // Trolli Slicer: with them the common edge follows the second face, see test_texture_limits.cpp
 
     // Paints exactly the triangles whose three corners satisfy `on_face` - no brush spill.
     const auto paint_where = [](const indexed_triangle_set &mesh, auto on_face) {

@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace Slic3r {
 namespace TextureBake {
@@ -18,6 +19,8 @@ static constexpr int MAX_GROUPS = 6;
 static constexpr double MITER_LIMIT = 2.;
 // Pull towards the move along the averaged normal. Only decides the directions that the faces leave free.
 static constexpr double MITER_RIDGE = 0.01;
+// How much of the way to the next point of a face an edge may move into that face; half of it when that point is on an edge, too.
+static constexpr double INTRUSION_SHARE = 0.9;
 static constexpr int    FOLD_GUARD_ROUNDS  = 6;
 static constexpr double FOLD_GUARD_MIN_COS = 0.05; // a triangle tilted by more than 87 degrees counts as folded
 
@@ -170,22 +173,46 @@ int Creases::group_node(int slot, int group) const
 // Every face wants its displaced surface at its own height along its own normal: d * n = h for all of them. On a 90 degree edge that
 // is d = h_a n_a + h_b n_b. Solved by least squares, as there are more faces at corners.
 //
-// Two guards, for when that point is away from the edge: it may not move into a face it bounds, or it would pass the points of that
+// Two guards, for when that point is away from the edge: it may not move far into a face it bounds, or it would pass the points of that
 // face and fold it (inside corners, one face much higher than the other), and it may not run away on an acute wedge.
+//
+// Changed from BumpMesh, which allows no movement into a face at all. That leaves a ridge of the full depth along every edge when the
+// texture goes inwards, and at a corner its projections, one after the other, end up outside of the model. Here an edge may go as far
+// as the triangles next to it have room, for a texture that only goes inwards at least as far as without sharp edges.
 std::vector<Vec3d> Creases::moves(const TriSoup &geometry, const std::vector<int> &vertex_id, const std::vector<Vec3d> &normals,
                                   const std::vector<double> &heights) const
 {
     std::vector<Vec3d> out(this->slot_count(), Vec3d::Zero());
+
+    // the room for every face at every edge point
+    std::vector<double> room(m_groups.size(), std::numeric_limits<double>::max());
+    for (size_t i = 0; i < vertex_id.size(); ++i) {
+        const int s = this->slot(vertex_id[i]);
+        if (s < 0)
+            continue;
+        const size_t t = i - i % 3;
+        const size_t k = size_t(m_start[size_t(s)]) + m_group_of[i];
+        for (size_t j = t; j < t + 3; ++j)
+            if (j != i) {
+                const Vec3d  to    = (geometry.pos[j] - geometry.pos[i]).cast<double>();
+                const double depth = to.dot(m_groups[k].inward);
+                if (depth > 1e-3 * to.norm())
+                    room[k] = std::min(room[k], depth * (this->slot(vertex_id[j]) >= 0 ? 0.5 * INTRUSION_SHARE : INTRUSION_SHARE));
+            }
+    }
+
     for (size_t s = 0; s < this->slot_count(); ++s) {
         if (!m_is_active[s])
             continue;
         const int n     = this->group_count(s);
         double    h_sum = 0., area = 0., h_max = 0.;
+        bool      only_inwards = true;
         for (int g = 0; g < n; ++g)
             if (const Group &group = this->group(s, g); group.area > 0.) {
                 h_sum += group.area * group.height;
                 area += group.area;
                 h_max = std::max(h_max, std::abs(group.height));
+                only_inwards &= group.height <= 0.;
             }
         if (h_max == 0.)
             continue;
@@ -200,12 +227,25 @@ std::vector<Vec3d> Creases::moves(const TriSoup &geometry, const std::vector<int
             }
         Vec3d move = std::abs(m.determinant()) > 1e-12 ? Vec3d(m.inverse() * rhs) : smooth;
 
-        for (int round = 0; round < 2; ++round)
+        // The closest move that goes no further into any face than allowed (Dykstra's projections).
+        double allowed[MAX_GROUPS], correction[MAX_GROUPS] = {};
+        for (int g = 0; g < n; ++g) {
+            allowed[g] = room[size_t(m_start[s] + g)];
+            if (only_inwards)
+                allowed[g] = std::max(allowed[g], smooth.dot(this->group(s, g).inward));
+        }
+        for (int round = 0; round < 30; ++round) {
+            double change = 0.;
             for (int g = 0; g < n; ++g) {
-                const Vec3d &in = this->group(s, g).inward;
-                if (const double into = move.dot(in); into > 0.)
-                    move -= into * in;
+                const Vec3d &in     = this->group(s, g).inward;
+                const double before = correction[g];
+                correction[g]       = in.isZero() ? 0. : std::max(0., move.dot(in) + before - allowed[g]);
+                move += (before - correction[g]) * in;
+                change = std::max(change, std::abs(before - correction[g]));
             }
+            if (change < 1e-6)
+                break;
+        }
         if (const double length = move.norm(), limit = MITER_LIMIT * h_max; length > limit)
             move *= limit / length;
         out[s] = move;

@@ -47,6 +47,7 @@ add_executable(trolli_texture_tests EXCLUDE_FROM_ALL section_main.cpp ${CMAKE_SO
     ${CMAKE_SOURCE_DIR}/tests/libslic3r/test_texture_limits.cpp
     ${CMAKE_SOURCE_DIR}/tests/nanosvg_impl.cpp)
 target_include_directories(trolli_texture_tests PRIVATE section_catch ${CMAKE_SOURCE_DIR}/tests)
+target_compile_definitions(trolli_texture_tests PRIVATE TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/data" TEST_RESOURCES_DIR="${CMAKE_SOURCE_DIR}/resources")
 
 foreach (target trolli_gradient_tests trolli_preset_dump trolli_preview_tables trolli_print_tests trolli_texture_tests)
     if (UNIX AND NOT APPLE)
