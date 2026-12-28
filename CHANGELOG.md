@@ -26,7 +26,7 @@ What OrcaSlicer's tool brings: up to 8 layers per part, a library of pictures an
 What is different here
 - **Colours, gradients, supports, seams and fuzzy skin stay where they were** when a texture is baked. OrcaSlicer looks for the nearest triangle; here the paint is carried over exactly, with the method of 0.5.0.
 - **Texture areas survive** cutting, splitting, merging, simplifying and replacing a model.
-- **Sharp edges** (from BumpMesh): the relief keeps its full height up to the hard edges. Without it a groove runs along every edge, for example all around a cube.
+- **Sharp edges** (from BumpMesh): the relief keeps its full height up to the hard edges. Without it a groove runs along every edge, for example all around a cube. Improved here: BumpMesh leaves a ridge along the edges when the texture goes inwards.
 - **Leave flat** (from BumpMesh): undersides and top faces up to an angle you choose get no texture, even when everything is painted. Off by default.
 - **No new overhangs** (from BumpMesh): no point moves down. Off by default.
 - **Edge fade works.** In OrcaSlicer 2.5.5 the switch has no effect on the default way of baking.

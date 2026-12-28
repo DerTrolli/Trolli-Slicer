@@ -18,6 +18,8 @@ Base: "Texture Displacement" of OrcaSlicer **2.5.5** (AGPL-3.0, commit of tag `v
 
 State on 2026-12-28: all five steps are written on branch `texture-0.6`, not built into the program and never seen in a window.
 
+The 85 tests of the relief (78 of OrcaSlicer, 7 of ours; one of OrcaSlicer runs without sharp edges) pass, compiled on their own without the program.
+
 Step 5 in detail. Already in OrcaSlicer's tool, which contains an older BumpMesh: fine triangles only where needed, triangle budget, large flat faces kept, untouched faces kept, nothing below the plate, relief in both directions, one picture like a stamp. Added from BumpMesh: sharp edges (`TextureBakeCrease.*`), faces that stay flat (`within_angle_limits()`), no new overhangs (`no_downward_z`). Repaired: edge fade in the default bake (`EdgeFade`), which OrcaSlicer 2.5.5 ignores.
 
 Left out for now: wrapping along the outline of a part, projection from six sides without blending, turning the side faces around the vertical axis, a picture size that closes without a seam around a cylinder, separate width and height of the picture, a soft brush.
