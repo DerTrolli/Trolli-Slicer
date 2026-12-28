@@ -6,7 +6,7 @@
 
 ## 0.6: OrcaSlicer's texture tool as the base
 
-Base: "Texture Displacement" of OrcaSlicer **2.5.5** (AGPL-3.0, commit of tag `v2.5.5`), because it is finished, fast and has a live preview (tested by the owner's dad). What BumpMesh (CNC Kitchen, AGPL-3.0) does better goes on top. Our small tool of 0.5.0 (`SurfaceTexture`, a dialog without a preview) is replaced once the new one is proven.
+Base: "Texture Displacement" of OrcaSlicer **2.5.5** (AGPL-3.0, commit of tag `v2.5.5`), because it is finished, fast and has a live preview (tested by a second user). What BumpMesh (CNC Kitchen, AGPL-3.0) does better goes on top. Our small tool of 0.5.0 (`SurfaceTexture`, a dialog without a preview) is replaced once the new one is proven.
 
 | Step | What | Where |
 |---|---|---|

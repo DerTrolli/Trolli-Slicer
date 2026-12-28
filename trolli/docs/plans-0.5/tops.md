@@ -1,7 +1,7 @@
 <!-- Plan written in the night to 2026-12-25 by research agents. It is not a description of what was built: see CHANGELOG.md. -->
 # Work package "tops": top and bottom faces of gradients
 
-Tree: `/var/home/trolli/Desktop/New Folder/orca-fork-build/step5` at 37c6f806b7, only read. All paths below are under `src/libslic3r` unless noted.
+Tree: the source folder at 37c6f806b7, only read. All paths below are under `src/libslic3r` unless noted.
 Marks: **[read]** in the source, **[measured]** in G-code or the photo, **[model]** calculated, **[assumed]**.
 Nothing here has been built, sliced or printed. The table code (section 2.2) was compiled alone and agrees with the Python model.
 

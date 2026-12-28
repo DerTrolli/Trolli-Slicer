@@ -25,6 +25,10 @@ New, under Strength > Top/bottom shells, in the advanced view:
 
 The simple view stays as short as it was: OrcaSlicer shows these four there too, here they need the advanced view.
 
+**Setup for Windows:** `Trolli-Slicer-...-Windows-Setup.exe`, in English and German. It needs no administrator, adds a start menu entry, a desktop icon and an entry under "Apps", and keeps its settings in a folder of its own (`%APPDATA%\Trolli Slicer`), so Snapmaker Orca on the same PC is not touched. The ZIP without installation stays.
+
+**Updates:** the program asks the project's page on GitHub at the start whether there is a newer version (switch in Preferences > Updates, with a button to check now; also Help > Check for Update). The version from the setup then updates itself with one click: download, comparison with the checksum on GitHub, the usual question about unsaved work, install, start again. The ZIP and the Linux version open the download page. Only works once the project page is public.
+
 Fixed on the way
 - Changing the top surface density from or to 0 % did not renew the top surface expansion.
 - The flow calibration ignores a top direction from the preset, so its test pattern stays the same.

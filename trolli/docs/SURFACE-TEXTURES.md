@@ -4,7 +4,7 @@ Agent research, not yet checked by hand or built. Two parts were read from web p
 
 # Design: surface texture inside the slicer, with paint kept in place
 
-`SRC` = `/var/home/trolli/Desktop/New Folder/snapmaker-orca-linux-v2/src`. I read the local code directly. Upstream code was read through WebFetch, which summarises with a small model, so re-check upstream details in the source before coding. Nothing was edited, built or run.
+`SRC` = `snapmaker-orca-linux-v2/src`. I read the local code directly. Upstream code was read through WebFetch, which summarises with a small model, so re-check upstream details in the source before coding. Nothing was edited, built or run.
 
 ## Short answer
 
@@ -209,7 +209,7 @@ Separately, the [wiki](https://www.orcaslicer.com/wiki/print_prepare/prepare_tex
 
 ## 2. Options for this fork
 
-**Local state** (`/var/home/trolli/Desktop/New Folder/snapmaker-orca-linux-v2`)
+**Local state** (`snapmaker-orca-linux-v2`)
 - `version.inc` gives base version 2.4.3.
 - A grep of `src`, `resources` and `tests` found no `TextureDisplacement`, `remap_painting` or `restore_painting`.
 - `src/slic3r/GUI/Plater.cpp`, `clear_before_change_mesh` (about lines 24007-24020), resets all four paint channels on mesh change.
@@ -316,7 +316,7 @@ PrusaSlicer #15335's description calls its BumpMesh-derived code MIT. That confl
 
 # In-slicer surface texture with paint preserved
 
-All local paths are under `SRC` = `/var/home/trolli/Desktop/New Folder/snapmaker-orca-linux-v2/src`.
+All local paths are under `SRC` = `snapmaker-orca-linux-v2/src`.
 
 ## 0. Headline: upstream OrcaSlicer already has this, including paint transfer
 
@@ -402,13 +402,13 @@ No mesh-to-mesh paint transfer exists locally. The nearest relatives are the fac
 
 ## 4. Mesh libraries
 
-- **libigl** (`/var/home/trolli/Desktop/New Folder/snapmaker-orca-linux-v2/deps_src/libigl/igl/`):
+- **libigl** (`snapmaker-orca-linux-v2/deps_src/libigl/igl/`):
   - `loop` is used by "Subdivision mesh" (`SRC/libslic3r/TriangleMeshDeal.cpp:14`). It moves vertices, so it is wrong for texturing.
   - `upsample.cpp` splits 1 to 4 and writes the children of face i at 4i..4i+3, so parent tracking is free.
   - `decimate` and `qslim` are vendored; I saw no callers, but did not search for them exhaustively.
 - **libslic3r:** `its_quadric_edge_collapse` (`QuadricEdgeCollapse.hpp`) takes no face attributes and returns no face map. `ShortEdgeCollapse` is used by the seam placer.
 - **AABB queries:** `AABBTreeIndirect.hpp:672` (build) and `:796` (closest point).
-- **CGAL 5.4** (`/var/home/trolli/Desktop/New Folder/snapmaker-orca-linux-v2/deps/CGAL/CGAL.cmake:10`): `remesh.h` is included (`MeshBoolean.cpp:21`), but I found no `isotropic_remeshing` call.
+- **CGAL 5.4** (`snapmaker-orca-linux-v2/deps/CGAL/CGAL.cmake:10`): `remesh.h` is included (`MeshBoolean.cpp:21`), but I found no `isotropic_remeshing` call.
 - **mcut** is used for booleans.
 - I found no in-tree adaptive length-based subdivider for plain meshes. `TriangleSelector`'s splitter works on paint trees.
 
