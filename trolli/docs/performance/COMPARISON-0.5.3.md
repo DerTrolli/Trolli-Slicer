@@ -53,4 +53,4 @@ Where another one is faster, it is mostly with one small model: Cura up to 23 % 
 
 ## About the memory numbers
 
-The highest memory use of the same program with the same project differs from run to run, because it depends on which steps happen to overlap: five small models on one core took 227 to 267 MB in 22 runs of eleven versions, and the strong print 500 to 650 MB in 30 runs of six versions. The smallest of one or two runs counts here, so single differences below about 15 % mean little.
+The highest memory use of the same program with the same project differs from run to run, because it depends on which steps happen to overlap: five small models on one core took 219 to 273 MB in 22 runs of eleven versions, and the strong print 500 to 650 MB in 30 runs of six versions. The smallest of one or two runs counts here, so single differences below about 15 % mean little.
