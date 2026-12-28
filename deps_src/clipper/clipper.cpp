@@ -361,7 +361,8 @@ inline cInt TopX(TEdge &edge, const cInt currentY)
 }
 //------------------------------------------------------------------------------
 
-void IntersectPoint(TEdge &Edge1, TEdge &Edge2, IntPoint &ip)
+// Trolli Slicer: botY is the bottom of the scanbeam, where Edge1.Curr.y() was before BuildIntersectList() moved the edges up.
+void IntersectPoint(TEdge &Edge1, TEdge &Edge2, const cInt botY, IntPoint &ip)
 {
 #ifdef CLIPPERLIB_USE_XYZ  
   ip.z() = 0;
@@ -369,7 +370,7 @@ void IntersectPoint(TEdge &Edge1, TEdge &Edge2, IntPoint &ip)
 
   if (Edge1.Dx == Edge2.Dx)
   {
-    ip.y() = Edge1.Curr.y();
+    ip.y() = botY;
     ip.x() = TopX(Edge1, ip.y());
     return;
   }
@@ -409,9 +410,9 @@ void IntersectPoint(TEdge &Edge1, TEdge &Edge2, IntPoint &ip)
     ip.x() = TopX(std::fabs(Edge1.Dx) < std::fabs(Edge2.Dx) ? Edge1 : Edge2, ip.y());
   }
   //finally, don't allow 'ip' to be BELOW curr.y() (ie bottom of scanbeam) ...
-  if (y > Edge1.Curr.y())
+  if (y > botY)
   {
-    ip.y() = Edge1.Curr.y();
+    ip.y() = botY;
     //use the more vertical edge to derive X ...
     ip.x() = TopX(std::fabs(Edge1.Dx) > std::fabs(Edge2.Dx) ? Edge2 : Edge1, ip.y());
   }
@@ -2505,45 +2506,49 @@ void Clipper::BuildIntersectList(const cInt botY, const cInt topY)
     return;
   }
 
-  //prepare for sorting ...
-  e = m_ActiveEdges;
-  m_SortedEdges = e;
-  while( e )
+  // Bubble sort of the edges by their place at the top. Every swap is a crossing, and their order is important.
+  // Trolli Slicer: done in an array instead of the linked list, without the parts that are in order already.
+  m_SortBuffer.clear();
+  for (e = m_ActiveEdges; e; e = e->NextInAEL)
+    m_SortBuffer.emplace_back(e->Curr.x(), e);
+  std::pair<cInt, TEdge*> *edges = m_SortBuffer.data();
+  for (size_t begin = 0, end = m_SortBuffer.size() - 1; begin < end; )
   {
-    e->PrevInSEL = e->PrevInAEL;
-    e->NextInSEL = e->NextInAEL;
-    if (closed)
-      e->Curr.y() = botY; // as before the walk, IntersectPoint() needs it
-    e = e->NextInAEL;
-  }
-
-  //bubblesort ...
-  bool isModified;
-  do
-  {
-    isModified = false;
-    e = m_SortedEdges;
-    while( e->NextInSEL )
-    {
-      TEdge *eNext = e->NextInSEL;
-      IntPoint Pt;
-      if(e->Curr.x() > eNext->Curr.x())
+    size_t first_swap = end, last_swap = begin;
+    for (size_t i = begin; i < end; ++ i)
+      if (edges[i].first > edges[i + 1].first)
       {
-        IntersectPoint(*e, *eNext, Pt);
-
-        if (Pt.y() < topY) Pt = IntPoint2d(TopX(*e, topY), topY);
-        m_IntersectList.emplace_back(IntersectNode(e, eNext, Pt));
-        SwapPositionsInSEL(e, eNext);
-        isModified = true;
+        TEdge *e1 = edges[i].second, *e2 = edges[i + 1].second;
+        IntPoint Pt;
+        IntersectPoint(*e1, *e2, closed ? botY : e1->Curr.y(), Pt);
+        if (Pt.y() < topY) Pt = IntPoint2d(TopX(*e1, topY), topY);
+        m_IntersectList.emplace_back(IntersectNode(e1, e2, Pt));
+        std::swap(edges[i], edges[i + 1]);
+        if (first_swap == end) first_swap = i;
+        last_swap = i;
       }
-      else
-        e = eNext;
-    }
-    if( e->PrevInSEL ) e->PrevInSEL->NextInSEL = 0;
-    else break;
+    if (first_swap == end) break;
+    begin = first_swap > 0 ? first_swap - 1 : 0;
+    end = last_swap;
   }
-  while ( isModified );
-  m_SortedEdges = 0; //important
+#ifndef CLIPPERLIB_USE_XYZ
+  // After the crossings all edges are in the order of m_SortBuffer.
+  if (closed)
+  {
+    bool touching = false;
+    if (m_StrictSimple)
+      for (size_t i = 1; i < m_SortBuffer.size(); ++ i)
+        touching |= edges[i - 1].first == edges[i].first;
+    m_OnlyTopEdges = !touching;
+    if (m_OnlyTopEdges && m_TopEdges.size() > 1)
+    {
+      m_TopEdges.clear();
+      for (const std::pair<cInt, TEdge*> &edge : m_SortBuffer)
+        if (edge.second->Top.y() == topY)
+          m_TopEdges.emplace_back(edge.second);
+    }
+  }
+#endif
 }
 //------------------------------------------------------------------------------
 
@@ -2560,7 +2565,13 @@ bool Clipper::FixupIntersectionOrder()
   //pre-condition: intersections are sorted Bottom-most first.
   //Now it's crucial that intersections are made only between adjacent edges,
   //so to ensure this the order of intersections may need adjusting ...
-  CopyAELToSEL();
+  // Trolli Slicer: only the edges that cross are asked for their neighbors, no need to prepare all.
+  for (const IntersectNode &node : m_IntersectList)
+    for (TEdge *e : { node.Edge1, node.Edge2 })
+    {
+      e->PrevInSEL = e->PrevInAEL;
+      e->NextInSEL = e->NextInAEL;
+    }
   std::sort(m_IntersectList.begin(), m_IntersectList.end(), [](const IntersectNode &node1, const IntersectNode &node2) { return node2.Pt.y() < node1.Pt.y(); });
 
   size_t cnt = m_IntersectList.size();

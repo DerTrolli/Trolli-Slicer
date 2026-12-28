@@ -541,6 +541,8 @@ private:
   std::vector<TEdge*, Allocator<TEdge*>> m_TopEdges;
   // and whether no other edge needs a look there (nothing crosses inside the scanbeam).
   bool                  m_OnlyTopEdges = false;
+  // Used by BuildIntersectList() for sorting: X at the top of the scanbeam and the edge.
+  std::vector<std::pair<cInt, TEdge*>, Allocator<std::pair<cInt, TEdge*>>> m_SortBuffer;
   // Maxima are collected by ProcessEdgesAtTopOfScanbeam(), consumed by ProcessHorizontal().
   cInts                 m_Maxima;
   TEdge                *m_ActiveEdges;
