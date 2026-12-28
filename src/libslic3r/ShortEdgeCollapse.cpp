@@ -1,19 +1,40 @@
 #include "ShortEdgeCollapse.hpp"
 #include "libslic3r/NormalUtils.hpp"
 
+#if defined(_MSC_VER) && (defined(_M_X64) || defined(_M_IX86))
+#include <xmmintrin.h>
+#endif
+
 #include <unordered_map>
 #include <unordered_set>
 #include <random>
 #include <algorithm>
+#include <cstdint>
+#include <numeric>
+
+#include <tbb/blocked_range.h>
+#include <tbb/parallel_for.h>
 
 namespace Slic3r {
 
+// Trolli Slicer: asks the processor to fetch what is needed a few steps later. The triangles are visited in random order,
+// so without this nearly every step waits for the memory.
+template<class T> static inline void prefetch(const T *address)
+{
+#if defined(__GNUC__) || defined(__clang__)
+    __builtin_prefetch(address);
+#elif defined(_M_X64) || defined(_M_IX86)
+    _mm_prefetch(reinterpret_cast<const char*>(address), _MM_HINT_T0);
+#else
+    (void) address;
+#endif
+}
+
 void its_short_edge_collpase(indexed_triangle_set &mesh, size_t target_triangle_count) {
     // whenever vertex is removed, its mapping is update to the index of vertex with wich it merged
-    std::vector<size_t> vertices_index_mapping(mesh.vertices.size());
-    for (size_t idx = 0; idx < vertices_index_mapping.size(); ++idx) {
-        vertices_index_mapping[idx] = idx;
-    }
+    // Trolli Slicer: indices of 32 bits as in the mesh, half the memory
+    std::vector<uint32_t> vertices_index_mapping(mesh.vertices.size());
+    std::iota(vertices_index_mapping.begin(), vertices_index_mapping.end(), 0);
     // Algorithm uses get_final_index query to get the actual vertex index. The query also updates all mappings on the way, essentially flattening the mapping
     std::vector<size_t> flatten_queue;
     auto get_final_index = [&vertices_index_mapping, &flatten_queue](const size_t &orig_index) {
@@ -31,7 +52,7 @@ void its_short_edge_collpase(indexed_triangle_set &mesh, size_t target_triangle_
     };
 
     // if face is removed, mark it here
-    std::vector<bool> face_removal_flags(mesh.indices.size(), false);
+    std::vector<uint8_t> face_removal_flags(mesh.indices.size(), 0);
 
     std::vector<Vec3i32> triangles_neighbors = its_face_neighbors_par(mesh);
 
@@ -42,15 +63,25 @@ void its_short_edge_collpase(indexed_triangle_set &mesh, size_t target_triangle_
     // NOTE: This score is not updated, even though the decimation does change the mesh. It saves computation time, and there are no strong reasons to update.
     std::vector<float> min_vertex_dot_product(mesh.vertices.size(), 1);
     {
-        std::vector<Vec3f> face_normals = its_face_normals(mesh);
         std::vector<Vec3f> vertex_normals = NormalUtils::create_normals(mesh);
 
-        for (size_t face_idx = 0; face_idx < mesh.indices.size(); ++face_idx) {
-            Vec3i32 t = mesh.indices[face_idx];
-            Vec3f n = face_normals[face_idx];
-            min_vertex_dot_product[t[0]] = std::min(min_vertex_dot_product[t[0]], n.dot(vertex_normals[t[0]]));
-            min_vertex_dot_product[t[1]] = std::min(min_vertex_dot_product[t[1]], n.dot(vertex_normals[t[1]]));
-            min_vertex_dot_product[t[2]] = std::min(min_vertex_dot_product[t[2]], n.dot(vertex_normals[t[2]]));
+        // Trolli Slicer: calculated on all cores, block by block, and entered on this one
+        static constexpr const size_t BLOCK_SIZE = 32768;
+        std::vector<Vec3f> dot_products(std::min(BLOCK_SIZE, mesh.indices.size()));
+        for (size_t block_begin = 0; block_begin < mesh.indices.size(); block_begin += BLOCK_SIZE) {
+            const size_t block_end = std::min(block_begin + BLOCK_SIZE, mesh.indices.size());
+            tbb::parallel_for(tbb::blocked_range<size_t>(block_begin, block_end, 2048), [&mesh, &vertex_normals, &dot_products, block_begin](const tbb::blocked_range<size_t> &range) {
+                for (size_t face_idx = range.begin(); face_idx < range.end(); ++face_idx) {
+                    const Vec3i32 &t = mesh.indices[face_idx];
+                    const Vec3f    n = its_face_normal(mesh, t);
+                    dot_products[face_idx - block_begin] = Vec3f(n.dot(vertex_normals[t[0]]), n.dot(vertex_normals[t[1]]), n.dot(vertex_normals[t[2]]));
+                }
+            });
+            for (size_t face_idx = block_begin; face_idx < block_end; ++face_idx)
+                for (int i = 0; i < 3; ++i) {
+                    float &min_dot_product = min_vertex_dot_product[mesh.indices[face_idx][i]];
+                    min_dot_product = std::min(min_dot_product, dot_products[face_idx - block_begin][i]);
+                }
         }
     }
 
@@ -59,7 +90,7 @@ void its_short_edge_collpase(indexed_triangle_set &mesh, size_t target_triangle_
         if (face_idx < 0) {
             return;
         }
-        face_removal_flags[face_idx] = true;
+        face_removal_flags[face_idx] = 1;
         Vec3i32 neighbors = triangles_neighbors[face_idx];
         int n_a = neighbors[0] != other_face_idx ? neighbors[0] : neighbors[1];
         int n_b = neighbors[2] != other_face_idx ? neighbors[2] : neighbors[1];
@@ -80,12 +111,8 @@ void its_short_edge_collpase(indexed_triangle_set &mesh, size_t target_triangle_
     };
 
     std::mt19937_64 generator { 27644437 };// default constant seed! so that results are deterministic
-    std::vector<size_t> face_indices(mesh.indices.size());
-    for (size_t idx = 0; idx < face_indices.size(); ++idx) {
-        face_indices[idx] = idx;
-    }
-    //tmp face indices used only for swapping
-    std::vector<size_t> tmp_face_indices(mesh.indices.size());
+    std::vector<uint32_t> face_indices(mesh.indices.size());
+    std::iota(face_indices.begin(), face_indices.end(), 0);
 
     float decimation_ratio = 1.0f; // decimation ratio updated in each iteration. it is number of removed triangles / number of all
     float edge_len = 0.2f; // Allowed collapsible edge size. Starts low, but is gradually increased
@@ -99,7 +126,25 @@ void its_short_edge_collpase(indexed_triangle_set &mesh, size_t target_triangle_
         std::shuffle(face_indices.begin(), face_indices.end(), generator);
         
         int allowed_face_removals = int(face_indices.size()) - int(target_triangle_count);
-        for (const size_t &face_idx : face_indices) {
+        for (size_t i = 0; i < face_indices.size(); ++i) {
+            if (i + 24 < face_indices.size()) {
+                prefetch(&face_removal_flags[face_indices[i + 24]]);
+                prefetch(&mesh.indices[face_indices[i + 24]]);
+                prefetch(&triangles_neighbors[face_indices[i + 24]]);
+                if (! face_removal_flags[face_indices[i + 12]]) {
+                    for (int vertex_idx : mesh.indices[face_indices[i + 12]]) {
+                        prefetch(&vertices_index_mapping[vertex_idx]);
+                        prefetch(&mesh.vertices[vertex_idx]);
+                        prefetch(&min_vertex_dot_product[vertex_idx]);
+                    }
+                    for (int neighbor_idx : triangles_neighbors[face_indices[i + 12]])
+                        if (neighbor_idx >= 0) {
+                            prefetch(&triangles_neighbors[neighbor_idx]);
+                            prefetch(&face_removal_flags[neighbor_idx]);
+                        }
+                }
+            }
+            const size_t face_idx = face_indices[i];
             if (face_removal_flags[face_idx]) {
                 // if face already removed from previous collapses, skip (each collapse removes two triangles [at least] )
                 continue;
@@ -142,13 +187,8 @@ void its_short_edge_collpase(indexed_triangle_set &mesh, size_t target_triangle_
 
         // filter face_indices, remove those that have been collapsed
         size_t prev_size = face_indices.size();
-        tmp_face_indices.clear();
-        for (size_t face_idx : face_indices) {
-            if (!face_removal_flags[face_idx]){
-                tmp_face_indices.push_back(face_idx);
-            }
-        }
-        face_indices.swap(tmp_face_indices);
+        face_indices.erase(std::remove_if(face_indices.begin(), face_indices.end(), [&face_removal_flags](uint32_t face_idx) { return face_removal_flags[face_idx] != 0; }),
+                           face_indices.end());
 
         decimation_ratio = float(prev_size - face_indices.size()) / float(prev_size);
         //std::cout << " DECIMATION RATIO: " << decimation_ratio << std::endl;
@@ -179,8 +219,9 @@ void its_short_edge_collpase(indexed_triangle_set &mesh, size_t target_triangle_
         final_indices.push_back(final_face);
     }
 
-    mesh.vertices = final_vertices;
-    mesh.indices = final_indices;
+    // Trolli Slicer: moved, a copy would keep the memory of the large mesh
+    mesh.vertices = std::move(final_vertices);
+    mesh.indices = std::move(final_indices);
 }
 
 } //namespace Slic3r

@@ -1,5 +1,10 @@
 #include "NormalUtils.hpp"
 
+#include <algorithm>
+
+#include <tbb/blocked_range.h>
+#include <tbb/parallel_for.h>
+
 using namespace Slic3r;
 
 Vec3f NormalUtils::create_triangle_normal(
@@ -100,22 +105,34 @@ NormalUtils::Normals NormalUtils::create_normals_nelson_weighted(
     std::vector<Vec3f> normals(count_vertices, Vec3f(.0f, .0f, .0f));
     std::vector<float> count(count_vertices, 0.f);
     const std::vector<stl_vertex> &vertices = its.vertices;
-    for (const auto &indice : its.indices) {
-        Vec3f normal = create_triangle_normal(indice, vertices);
+    // Trolli Slicer: calculated on all cores, block by block, and added up on this one in the same order as before
+    struct FaceNormal { Vec3f normal; Vec3f coefs; };
+    static constexpr const size_t BLOCK_SIZE = 32768;
+    std::vector<FaceNormal> face_normals(std::min(BLOCK_SIZE, its.indices.size()));
+    for (size_t block_begin = 0; block_begin < its.indices.size(); block_begin += BLOCK_SIZE) {
+        const size_t block_end = std::min(block_begin + BLOCK_SIZE, its.indices.size());
+        tbb::parallel_for(tbb::blocked_range<size_t>(block_begin, block_end, 2048), [&its, &vertices, &face_normals, block_begin](const tbb::blocked_range<size_t> &range) {
+            for (size_t face_idx = range.begin(); face_idx < range.end(); ++face_idx) {
+                const auto &indice = its.indices[face_idx];
+                const stl_vertex &v0 = vertices[indice[0]];
+                const stl_vertex &v1 = vertices[indice[1]];
+                const stl_vertex &v2 = vertices[indice[2]];
 
-        const stl_vertex &v0 = vertices[indice[0]];
-        const stl_vertex &v1 = vertices[indice[1]];
-        const stl_vertex &v2 = vertices[indice[2]];
+                float e0 = (v0 - v1).norm();
+                float e1 = (v1 - v2).norm();
+                float e2 = (v2 - v0).norm();
 
-        float e0 = (v0 - v1).norm();
-        float e1 = (v1 - v2).norm();
-        float e2 = (v2 - v0).norm();
-
-        Vec3f coefs(e0 * e2, e0 * e1, e1 * e2);
-        for (int i = 0; i < 3; ++i) {
-            const float &weight = coefs[i];
-            normals[indice[i]] += normal * weight;
-            count[indice[i]] += weight;
+                face_normals[face_idx - block_begin] = { create_triangle_normal(indice, vertices), Vec3f(e0 * e2, e0 * e1, e1 * e2) };
+            }
+        });
+        for (size_t face_idx = block_begin; face_idx < block_end; ++face_idx) {
+            const auto       &indice = its.indices[face_idx];
+            const FaceNormal &face   = face_normals[face_idx - block_begin];
+            for (int i = 0; i < 3; ++i) {
+                const float &weight = face.coefs[i];
+                normals[indice[i]] += face.normal * weight;
+                count[indice[i]] += weight;
+            }
         }
     }
     // normalize to size 1

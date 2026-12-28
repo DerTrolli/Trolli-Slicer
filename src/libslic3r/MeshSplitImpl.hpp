@@ -7,6 +7,11 @@
 #pragma warning( disable : 4805 )
 #endif
 
+#include <algorithm>
+#include <atomic>
+#include <utility>
+#include <vector>
+
 #include "TriangleMesh.hpp"
 #include "libnest2d/tools/benchmark.h"
 #include "Execution/ExecutionTBB.hpp"
@@ -234,43 +239,91 @@ std::vector<Vec3i32> create_face_neighbors_index(ExPolicy &&ex, const indexed_tr
 
     auto               vertex_triangles = VertexFaceIndex{its};
     static constexpr int no_value         = -1;
+    static constexpr int shared_edge      = -2;
     std::vector<Vec3i32> neighbors(indices.size(),
                                  Vec3i32(no_value, no_value, no_value));
 
-    //for (int face_idx = 0; face_idx < indices.size(); face_idx++) {
+    // Gives this edge the first face that fits and has no neighbor there yet.
+    auto find_neighbor = [&neighbors, &indices, &vertex_triangles](size_t face_idx, int edge_index) {
+        int& neighbor_edge = neighbors[face_idx][edge_index];
+        // check if done
+        if (neighbor_edge != no_value)
+            // This edge already has a neighbor assigned.
+            return;
+        Vec2i32 edge_indices = its_triangle_edge(indices[face_idx], edge_index);
+        // IMPROVE: use same vector for 2 sides of triangle
+        for (const size_t other_face : vertex_triangles[edge_indices[0]]) {
+            if (other_face <= face_idx) continue;
+            const stl_triangle_vertex_indices &face_indices = indices[other_face];
+            int vertex_index = its_triangle_vertex_index(face_indices, edge_indices[1]);
+            // NOT Contain second vertex?
+            if (vertex_index < 0) continue;
+            // Has NOT oposite direction?
+            if (edge_indices[0] != face_indices[(vertex_index + 1) % 3]) continue;
+            //BBS: if this neighbor has already marked before, skip it
+            if (neighbors[other_face][vertex_index] != no_value)
+                continue;
+            //BBS: the same triangle with opposite direction, also treat it as open edges
+            //if (its_triangle_vertex_the_same(face_indices, triangle_indices))
+            //    continue;
+            neighbor_edge = other_face;
+            neighbors[other_face][vertex_index] = face_idx;
+            break;
+        }
+    };
+
+    // Trolli Slicer: every thread only writes to its own faces. Before, a face was also entered at its neighbor, and with more
+    // than two faces at one edge (doubled or turned faces) the result depended on which thread came first.
+    std::atomic<bool> has_shared_edges{ false }, has_degenerate_faces{ false };
     execution::for_each(ex, size_t(0), indices.size(),
-        [&neighbors, &indices, &vertex_triangles] (size_t face_idx)
+        [&neighbors, &indices, &vertex_triangles, &has_shared_edges, &has_degenerate_faces] (size_t face_idx)
         {
-            Vec3i32& neighbor = neighbors[face_idx];
-            const stl_triangle_vertex_indices & triangle_indices = indices[face_idx];
+            const stl_triangle_vertex_indices &triangle_indices = indices[face_idx];
+            if (triangle_indices[0] == triangle_indices[1] || triangle_indices[1] == triangle_indices[2] || triangle_indices[2] == triangle_indices[0]) {
+                has_degenerate_faces.store(true, std::memory_order_relaxed);
+                return;
+            }
             for (int edge_index = 0; edge_index < 3; ++edge_index) {
-                // check if done
-                int& neighbor_edge = neighbor[edge_index];
-                if (neighbor_edge != no_value)
-                    // This edge already has a neighbor assigned.
-                    continue;
-                Vec2i32 edge_indices = its_triangle_edge(triangle_indices, edge_index);
-                // IMPROVE: use same vector for 2 sides of triangle
+                const Vec2i32 edge_indices = its_triangle_edge(triangle_indices, edge_index);
+                int opposite = no_value, num_opposite = 0, num_same = 0;
                 for (const size_t other_face : vertex_triangles[edge_indices[0]]) {
-                    if (other_face <= face_idx) continue;
+                    if (other_face == face_idx) continue;
                     const stl_triangle_vertex_indices &face_indices = indices[other_face];
-                    int vertex_index = its_triangle_vertex_index(face_indices, edge_indices[1]);
-                    // NOT Contain second vertex?
+                    const int vertex_index = its_triangle_vertex_index(face_indices, edge_indices[1]);
                     if (vertex_index < 0) continue;
-                    // Has NOT oposite direction?
-                    if (edge_indices[0] != face_indices[(vertex_index + 1) % 3]) continue;
-                    //BBS: if this neighbor has already marked before, skip it
-                    if (neighbors[other_face][vertex_index] != no_value)
-                        continue;
-                    //BBS: the same triangle with opposite direction, also treat it as open edges
-                    //if (its_triangle_vertex_the_same(face_indices, triangle_indices))
-                    //    continue;
-                    neighbor_edge = other_face;
-                    neighbors[other_face][vertex_index] = face_idx;
-                    break;
+                    if (edge_indices[0] == face_indices[(vertex_index + 1) % 3]) {
+                        ++ num_opposite;
+                        opposite = int(other_face);
+                    } else
+                        ++ num_same;
+                }
+                if (num_opposite == 1 && num_same == 0)
+                    neighbors[face_idx][edge_index] = opposite;
+                else if (num_opposite > 0) {
+                    neighbors[face_idx][edge_index] = shared_edge;
+                    has_shared_edges.store(true, std::memory_order_relaxed);
                 }
             }
         }, execution::max_concurrency(ex));
+
+    if (has_degenerate_faces) {
+        // One after another, as a single thread always did.
+        std::fill(neighbors.begin(), neighbors.end(), Vec3i32(no_value, no_value, no_value));
+        for (size_t face_idx = 0; face_idx < indices.size(); ++face_idx)
+            for (int edge_index = 0; edge_index < 3; ++edge_index)
+                find_neighbor(face_idx, edge_index);
+    } else if (has_shared_edges) {
+        // The same for these edges only. All faces of such an edge are marked, the others do not depend on them.
+        std::vector<std::pair<size_t, int>> edges;
+        for (size_t face_idx = 0; face_idx < indices.size(); ++face_idx)
+            for (int edge_index = 0; edge_index < 3; ++edge_index)
+                if (int &neighbor = neighbors[face_idx][edge_index]; neighbor == shared_edge) {
+                    neighbor = no_value;
+                    edges.emplace_back(face_idx, edge_index);
+                }
+        for (const auto &[face_idx, edge_index] : edges)
+            find_neighbor(face_idx, edge_index);
+    }
 
     return neighbors;
 }

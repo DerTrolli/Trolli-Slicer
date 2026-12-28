@@ -167,7 +167,8 @@ private:
 struct VertexFaceIndex
 {
 public:
-    using iterator = std::vector<size_t>::const_iterator;
+    // Trolli Slicer: 32 bits are enough, the faces of a mesh have indices of 32 bits
+    using iterator = std::vector<uint32_t>::const_iterator;
 
     VertexFaceIndex(const indexed_triangle_set &its) { this->create(its); }
     VertexFaceIndex() {}
@@ -185,7 +186,7 @@ public:
 
 private:
     std::vector<size_t>     m_vertex_to_face_start;
-    std::vector<size_t>     m_vertex_faces_all;
+    std::vector<uint32_t>   m_vertex_faces_all;
 };
 
 // Map from a face edge to a unique edge identifier or -1 if no neighbor exists.
