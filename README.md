@@ -2,7 +2,7 @@
 
 # Trolli Slicer
 
-A personal fork of [Snapmaker Orca](https://github.com/Snapmaker/OrcaSlicer) 2.4.3 for Linux (Flatpak) and, since 0.5.0, Windows, made for the Snapmaker U1 with its four toolheads. It prints smoother colour gradients, sends files straight to the printer on the home network, and needs no Snapmaker account or cloud.
+A free slicer for Linux and Windows, based on [Snapmaker Orca](https://github.com/Snapmaker/OrcaSlicer) 2.4.3 and made for the Snapmaker U1 with its four toolheads. It prints smoother colour gradients, sends files straight to the printer on the home network, and needs no Snapmaker account or cloud.
 
 Not affiliated with Snapmaker. Licensed under AGPL-3.0, like the projects it is based on. This version was modified in December 2026.
 
@@ -12,7 +12,7 @@ Not affiliated with Snapmaker. Licensed under AGPL-3.0, like the projects it is 
 - To-do list and research: [trolli/docs](trolli/docs)
 - Build and test scripts: [trolli/tools](trolli/tools)
 
-**Status:** 0.5.2 is installed on the PC of the owner (Linux) and ready for Windows as a ZIP under Releases (both 2026-12-27). Nothing of 0.5.0, 0.5.1 and 0.5.2 has been printed yet.
+**Status:** a hobby project in active development. Downloads are under [Releases](https://github.com/DerTrolli/Trolli-Slicer/releases). It is used with one real printer, a Snapmaker U1, and nothing from 0.5.0 on has been printed on it yet. Read [what is not tested](#not-tested-known-limits) before you print, and stay next to the printer the first time.
 
 ---
 
@@ -92,7 +92,7 @@ The original can already mix filaments and print a simple gradient. That part co
 - **Changed: one title bar on Linux**, drawn by the desktop, so moving and maximizing work.
 - **Changed: print pictures show the gradient** on the printer's screen, in Fluidd and in the project file.
 - **Changed: own name, icon, build plate logo and version number**, and a splash screen that can be dark.
-- **New: update check** that only notifies. It is not active yet, because there is no public release page.
+- **New: updates.** The program asks this page on GitHub at the start whether there is a newer version; Preferences > Updates has a switch for it and a button to check now. The Windows version from the setup then updates itself with one click. The ZIP and the Linux version open the download page.
 
 ### Other printers and filaments
 
@@ -159,11 +159,15 @@ Every version's own list is in the [changelog](CHANGELOG.md).
 
 ## Install on Windows
 
-There is no installer. Unpack the whole ZIP file and start `Trolli Slicer.exe` in it. Settings are kept in the folder `data_dir` next to the program, an installed Snapmaker Orca is left alone, and deleting the folder removes everything. Windows warns at the first start because the program is not signed. See [trolli/docs/WINDOWS.txt](trolli/docs/WINDOWS.txt).
+Download `Trolli-Slicer-<version>-Windows-Setup.exe` from [Releases](https://github.com/DerTrolli/Trolli-Slicer/releases) and start it. It needs no administrator, and later versions install themselves from inside the program. An installed Snapmaker Orca is left alone.
+
+Windows warns at the first start because the program has no paid signature: "More info", then "Run anyway". Only do this with a file from this page.
+
+Without installation: unpack the whole ZIP file and start `Trolli Slicer.exe` in it. It keeps its settings in the folder `data_dir` next to the program and does not update itself. See [trolli/docs/WINDOWS.txt](trolli/docs/WINDOWS.txt).
 
 ## Install on Linux
 
-There is no public download yet. Build the Flatpak bundle first, see below. It needs the GNOME 49 runtime from Flathub. Then:
+Download the `.flatpak` file from [Releases](https://github.com/DerTrolli/Trolli-Slicer/releases). It needs the GNOME 49 runtime from Flathub. Then, with the name of the downloaded file:
 
 ```
 flatpak install --user trolli-slicer.flatpak
@@ -179,7 +183,7 @@ macOS is not built or tested here. For it, use [Snapmaker's own releases](https:
 Clone with the printer profiles, which are a submodule:
 
 ```
-git clone --recurse-submodules <address of this repository> ~/build/trolli-slicer/snapmaker-orca-linux
+git clone --recurse-submodules https://github.com/DerTrolli/Trolli-Slicer ~/build/trolli-slicer/snapmaker-orca-linux
 cd ~/build/trolli-slicer/snapmaker-orca-linux
 trolli/tools/build/server-build.sh test     # checks the build container only
 trolli/tools/build/server-build.sh build    # writes ~/build/trolli-slicer/out/trolli-slicer.flatpak
@@ -229,7 +233,11 @@ What this fork took over on top of Snapmaker Orca 2.4.3:
 | [Bambu Studio](https://github.com/bambulab/BambuStudio) | AGPL-3.0 | Values and official colours of Bambu Lab's filaments; the hidden wall after the seam |
 | [Snapmaker/OrcaSlicer issue 1363](https://github.com/Snapmaker/OrcaSlicer/issues/1363) | (report only) | The detour around the prime tower; the code here is our own |
 
-The changes in this fork were written with an AI assistant (Claude) and tried out by the owner on a Snapmaker U1.
+The changes in this fork were written with an AI assistant (Claude) and tried out on a real Snapmaker U1.
+
+## Questions, bugs, security
+
+Please use the [issues of this project](https://github.com/DerTrolli/Trolli-Slicer/issues), not those of Snapmaker or OrcaSlicer: they cannot help with changes made here. Security problems: see [SECURITY.md](SECURITY.md).
 
 ## License
 

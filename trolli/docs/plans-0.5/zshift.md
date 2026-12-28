@@ -50,7 +50,7 @@ Patent notes (not legal advice):
 - US11813789B2 (divisional, granted 2023-11-14, active): methods in which selected beads of the bottom and top layer are lower, by halving the material flow or doubling the speed. Close to the 0.5x/1.5x ends of a brick column.
 - US20240217167A1: object with stepped bead heights, notice of allowance about 2026-11-20.
 
-**For both features:** private, experimental, off by default. Look at the patents again before any public release (1.0). This belongs on the public-release checklist.
+**Looked at again on 2026-12-28, before going public** (Google Patents, not legal advice): brick layers have no code in the program, only two hidden settings without a function. US20240217167A1 got its notice of allowance on 2026-11-20. EP4094924A1 (same inventor) counts as withdrawn since 2026-09-18. For smoother slopes both Autodesk patents are active and list only US members; OrcaSlicer publishes the same method. The part closest to their wording (`zaa_minimize_perimeter_height`) is 0 = off here, and smoother slopes as a whole are off by default. **Before brick layers get a function: look again.**
 
 ## 2. Why not the obvious ways
 

@@ -1,6 +1,6 @@
 # Changelog: Trolli Slicer
 
-Trolli Slicer is a personal fork of Snapmaker Orca 2.4.3 (AGPL-3.0), which is a fork of OrcaSlicer, Bambu Studio and PrusaSlicer.
+Trolli Slicer is a fork of Snapmaker Orca 2.4.3 (AGPL-3.0), which is a fork of OrcaSlicer, Bambu Studio and PrusaSlicer.
 
 ## How versions work
 
@@ -63,7 +63,7 @@ Fixed (all of these are older than this fork)
 
 Compared with the original Snapmaker Orca 2.4.3 (22 projects without gradients, run in turns): 222 s → 147 s, **34 % less time** and 15 % less memory. The smallest saving was 10 % (gyroid infill, strong tree supports), the largest 70 % (helical gear). 100 equal Benchies: 44.5 → 20.0 s.
 
-On the PC of the owner (Ryzen 7 5800X), 0.5.1 → 0.5.2, one run each: 100 equal Benchies with a gradient 114 → 47 s, four gradient Benchies 7.9 → 7.4 s.
+On a desktop PC (Ryzen 7 5800X), 0.5.1 → 0.5.2, one run each: 100 equal Benchies with a gradient 114 → 47 s, four gradient Benchies 7.9 → 7.4 s.
 
 How it got faster
 
@@ -107,7 +107,7 @@ What is different in the G-code from 0.5.1
 Tested
 - 182 original print tests, no failures. 145 difficult projects, each twice: sizes, 1 to 100 copies, all infills, supports, seams, fuzzy skin, beam interlocking, painting, mechanical parts, 2 million triangles, Vyper. Another 76 projects from earlier versions with and without the speed changes: 68 give the same G-code, one has random fuzzy skin, 7 cannot be sliced in either.
 - The finished Linux package: the same 76 projects again, with the same result. In the hidden window: four Benchies sliced, sent to a simulated printer, cut, undone, sliced and sent again. Both files are the same and differ from 0.5.1 in 8 lines, only in the last digit. The same view in 0.5.1 and 0.5.2: the same picture, pixel for pixel.
-- Installed on the PC of the owner: two projects give the same moves as on the server.
+- Installed on a desktop PC: two projects give the same moves as on the server.
 - Windows version, built and tried on GitHub's rented Windows computer (no graphics card): setup assistant with the Vyper, opening projects and a model, slicing with and without the window. A gradient project and a Vyper project give exactly the same G-code as 0.5.1 for Windows.
 
 Known
@@ -152,7 +152,7 @@ Tested
 - 109 projects against 0.5.0, every command and comment: gradients, mixes, supports, towers, print by object, other printers, painting. 91 are the same. 18 differ, all for the reasons under "Fixed" or because of random fuzzy skin. In all of them except the fuzzy one, every printed line of the model itself is the same: 10 differ only in supports, raft or skirt, 7 only in the pressure advance values.
 - All 109 a second time, and once on a single core: the same files, except the one with fuzzy skin.
 - In the hidden window, against 0.5.0: 20 pictures of the preview, all views and sliders, are the same pixel for pixel. Four Benchies sliced and sent to a simulated printer: the same file as from 0.5.0. Cut, sliced, undone and sliced again: the same file once more. Memory after slicing 3.8 instead of 4.5 GB (without a graphics card, whose memory counts here as well).
-- The finished Linux package: all 109 projects sliced again, the same files as before (except fuzzy skin). Installed on the PC of the owner, two projects sliced there: the same moves. Four Benchies on that PC (Ryzen 7 5800X, other programs running): 8.9 instead of 19.1 s, 605 instead of 780 MB.
+- The finished Linux package: all 109 projects sliced again, the same files as before (except fuzzy skin). Installed on a desktop PC, two projects sliced there: the same moves. Four Benchies on that PC (Ryzen 7 5800X, other programs running): 8.9 instead of 19.1 s, 605 instead of 780 MB.
 - Windows version, built and tried on GitHub's rented Windows computer (no graphics card): setup assistant with the Vyper, opening projects and a model, slicing in the window and without it. The gradient project gives the same filament (73.98 g) and the same 540 color changes as on Linux, the Vyper project the same filament (1.97 g). The estimated times differ by a few seconds, as before. Both projects are the same line by line in 0.5.0 and 0.5.1 for Windows. Windows and Linux differ from each other in about 0.3 % of the lines of the gradient project, in 0.5.0 exactly as in 0.5.1.
 
 Known
@@ -255,7 +255,7 @@ Fixed
 Tested (build 1, 2026-12-24)
 - 47 automatic tests, no failed check. One independent check of all changes, nothing that stops the version.
 - Six cubes against 0.3.9: the same 541 filament changes and the same plastic for every kind of line; 9,066 instead of 11,444 retractions, 1.6 m instead of 10.9 m of extra way at the tower, 5 h 18 min instead of 5 h 32 min (estimates).
-- The owner's four gradient Benchies: 9 h 40 min, 77.4 g, 926 changes (0.3.5: 12 h 51 min, 91.1 g, 1,366). Tower there, no dips, inside of the bed. The same numbers in the window.
+- The four gradient Benchies: 9 h 40 min, 77.4 g, 926 changes (0.3.5: 12 h 51 min, 91.1 g, 1,366). Tower there, no dips, inside of the bed. The same numbers in the window.
 - A print without gradients: only infill and bridge lines differ from 0.3.9.
 - Not tested: a real print with this version, the solid body on a print, the setup assistant in the window, every printer other than the U1.
 
@@ -298,7 +298,7 @@ Security (four agents tried to break the program, others checked their findings;
 Tested (2026-12-24, builds 4 and 6; built and tested, not printed yet)
 - 46 automatic tests. Eight projects sliced and replayed with a new G-code checker (`trolli/tools/tests/gcode/gcheck.cpp`), which compares every move with the plastic printed before it: no dips, no move through printed plastic, no cold or pulled-back printing. The six cubes: 182 dips with the original Snapmaker Orca 2.4.3, 97 with 0.3.7, 0 now. A model without gradients gives the same G-code as 0.3.8.
 - Ten upload cases against a simulated printer (broken, stalled, switched off, refused, cancelled, lost answer).
-- The whole program on a virtual screen with a copy of the owner's settings: hints for infill and for a bottom face, command question (refused: does not run, allowed: runs), adding, removing and deleting filaments and mixes, second starts, Home page, preferences, sending, Device tab.
+- The whole program on a virtual screen with a copy of real settings: hints for infill and for a bottom face, command question (refused: does not run, allowed: runs), adding, removing and deleting filaments and mixes, second starts, Home page, preferences, sending, Device tab.
 - Not tested: the real printer page in the Device tab, merging filaments with manual changes, "send all" twice in a row, an address that redirects.
 - Build 6 (fewer color changes, fewer trips, raft, object marks): six cubes 809 -> 541 color changes, trips through open air 5,465 -> 3,508 (original 2,283), tower 10.6 -> 7.2 m of filament, estimate 6 h 41 -> 5 h 32; every line of the cubes is the same as before, only the order differs. Also sliced without a tower, without infill, with one wall, and on a raft with supports. 47 automatic tests. The window was not tested again: nothing in it changed since build 4.
 
@@ -356,7 +356,7 @@ Tested
 
 Tested
 - 10 automatic tests of the wall pieces, the gradient tests, two code reviews. The finished build gives the same G-code as the tested code.
-- On a hidden screen: start, the owner's six cubes, all four tabs of the mixing window, dragging a filament, slicing and preview.
+- On a hidden screen: start, the six test cubes, all four tabs of the mixing window, dragging a filament, slicing and preview.
 - Not tested: resizing the mixing window by hand, reopening at the last size, a double click on a file while the slicer is open, and a real print.
 
 ## 0.3.5 (built, tested and installed 2026-12-24; Device page and print pictures)
@@ -366,7 +366,7 @@ Fixed
 - If that process ever crashes again, opening the Device tab loads the page again.
 - **The pictures of a print show the gradient**: in the G-code (printer screen, Fluidd) and in the project file. They had one mixed colour. The small pictures that carry filament numbers instead of colours are unchanged.
 
-Confirmed by the owner with 0.3.4: sending a G-code to the U1 works.
+Confirmed on the real printer with 0.3.4: sending a G-code to the U1 works.
 
 Tested
 - 39 automatic tests, no failures. Three gradient projects give the same G-code as with 0.3.4.
@@ -458,7 +458,7 @@ Tested (sliced and measured, nothing printed yet)
 - 48 variants of the test project sliced without a window: painted and assigned, bottom-up on and off, upright, 1, 45, 90 and 180 degrees, 2 to 4 filaments, repeats of 2 to 20 mm, layers of 0.08 to 0.28 mm, one object after the other. All within the limits. Along the axis of the model, filament share in the outer walls against the wanted one in steps of 2 mm: at 45 degrees at most 2.2 points off, at 90 degrees 2.0. One variant is too low to be judged.
 - Nozzle against plastic that is already there: at most 0.057 mm too low beside the steepest slope that is allowed (0.6 mm to the side), 0.024 mm with a repeat of 20 mm. Z moves at 6.5 mm/s at most while printing; the U1 allows 30.
 - 8 projects without gradients slice to the same G-code as in 0.3.0; three larger ones differ by as few lines as two runs of the same version do.
-- On a hidden screen, with a copy of the owner's settings and the "- Copy" printer preset: plate logo, tilted colours in the 3D view, mixing window (boxes and their labels), bottom-up on and off, slicing, sliced view, paint tool.
+- On a hidden screen, with a copy of real settings and the "- Copy" printer preset: plate logo, tilted colours in the 3D view, mixing window (boxes and their labels), bottom-up on and off, slicing, sliced view, paint tool.
 - Tilted gradients take long: four filaments at 45 degrees need about 1370 tool changes for three small cubes.
 
 ## 0.3.1 (built, sliced, measured and installed 2026-12-24; step 2 of the gradient plan: circular gradients and a repeat in mm)

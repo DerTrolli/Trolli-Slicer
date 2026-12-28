@@ -207,7 +207,7 @@ Things we took back or got wrong:
 | 0.3.1 | Circular gradients, repeat in mm | 33 automatic tests, 14 variants sliced and measured |
 | 0.3.2 | The gradient turns with the model | 36 automatic tests, 48 variants sliced and measured, hidden screen |
 | 0.3.3 | Top and bottom faces show the gradient | 37 automatic tests, 52 variants sliced and measured, hidden screen |
-| 0.3.4 | Every painted line has its own start and end | 39 automatic tests, sliced and measured, hidden screen; upload to the real U1 confirmed by the owner |
+| 0.3.4 | Every painted line has its own start and end | 39 automatic tests, sliced and measured, hidden screen; upload to the real U1 confirmed |
 | 0.3.5 | Printer page no longer gray, print pictures show the gradient | 39 automatic tests, replay of the printer's page; cubes printed, photos showed bumps and wrong colours at the bottom |
 | 0.3.6 | Far fewer stops on visible walls, larger mixing window | Six cubes, leaning cubes and four Benchys sliced against 0.3.5, hidden screen; no print result noted |
 | 0.3.7 | The inside follows the gradient | Cubes sliced against 0.3.6, hidden screen; six cubes printed: sides clean with barely any bulging, tops striped, fine strings outside |
@@ -236,4 +236,4 @@ Yes. The licence, AGPL-3.0, allows changes. Whoever passes the program on has to
 Because of the colour changes. A plain cube needs none. Our six cubes in three colours need 541, and after each one the new head is cleaned on the tower. The slicer estimates five and a half hours for them.
 
 **Can I have it?**
-Not as a public download yet. It is a private project, tested on one printer. There is a Linux version and, since 0.5.0, a Windows version that runs from a folder. A public version is the plan for 1.0.
+Yes, from the releases page of the project on GitHub, for Linux and Windows. It is a hobby project, tested on one printer, so stay next to your printer the first time. 1.0 will be the version that counts as finished.

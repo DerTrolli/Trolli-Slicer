@@ -5,11 +5,10 @@ body:
   - type: markdown
     attributes:
       value: |
-        **Thank you for using Snapmaker Orca and wanting to report a bug.**
-        
-        Please note that this is not the place to make feature requests or ask for help.
-        For this, please use the [Feature request](https://github.com/Snapmaker/OrcaSlicer/issues/new?assignees=&labels=&projects=&template=feature_request.yml) issue type or you can discuss your idea on our [Discord server](https://discord.gg/P4VE9UY9gJ) with others.
-        
+        **Thank you for reporting a bug in Trolli Slicer.**
+
+        This is a hobby project. If the same thing happens in Snapmaker Orca or OrcaSlicer too, please say so.
+
         Before filing, please check if the issue already exists (either open or closed) by using the search bar on the issues page. If it does, comment there. Even if it's closed, we can reopen it based on your comment.
   - type: checkboxes
     attributes:
@@ -21,9 +20,9 @@ body:
   - type: input
     id: version
     attributes:
-      label: Snapmaker_Orca Version
-      description: Which version of Snapmaker Orca are you running? You can see the full version in `Help` -> `About Snapmaker Orca`.
-      placeholder: e.g. 1.9.0
+      label: Trolli Slicer version
+      description: Which version are you running? See `Help` -> `About Trolli Slicer`.
+      placeholder: e.g. 0.5.3
     validations:
       required: true
   - type: dropdown
@@ -34,7 +33,6 @@ body:
       multiple: true
       options:
         - Linux
-        - macOS
         - Windows
     validations:
       required: true
@@ -43,7 +41,7 @@ body:
     attributes:
       label: "OS Version"
       description: "What OS version does this relate to?"
-      placeholder: "i.e. OS: Windows 7/8/10/11 ..., Ubuntu 22.04/Fedora 36 ..., macOS 10.15/11.1/12.3 ..."
+      placeholder: "i.e. OS: Windows 7/8/10/11 ..., Ubuntu 22.04/Fedora 36 ... ..."
     validations:
       required: true
   - type: textarea
@@ -62,7 +60,7 @@ body:
     attributes:
       label: Printer
       description: Which printer was selected
-      placeholder: Voron 2.4/VzBot/Prusa MK4/Bambu Lab X1 series/Bambu Lab P1P/...
+      placeholder: Snapmaker U1/Anycubic Vyper/...
     validations:
       required: true
   - type: textarea
@@ -96,14 +94,14 @@ body:
     attributes:
       value: |
         Please be sure to add the following files:
-          * Please upload a ZIP archive containing the **project file** used when the problem arise. Please export it just before or after the problem occurs. Even if you did nothing and/or there is no object, export it! (We need the configurations in project file).
+          * Please upload a ZIP archive containing the **project file** used when the problem arise. Please export it just before or after the problem occurs. Even if you did nothing and/or there is no object, export it! (We need the configurations in project file). **This page is public: anybody can download what you upload.**
             You can export the project file from the application menu in `File`->`Save project as...`, then zip it
           * A **log file** for crashes and similar issues.
             You can find your log file here:
-            Windows: `%APPDATA%\Snapmaker_Orca\log` or usually `C:\Users\<your username>\AppData\Roaming\Snapmaker_Orca\log`
-            MacOS: `$HOME/Library/Application Support/Snapmaker_Orca/log`
-            Linux: `$HOME/.config/Snapmaker_Orca/log`
-            If Snapmaker Orca still starts, you can also reach this directory from the application menu in `Help` -> `Show Configuration Folder`
+            Windows, from the setup: `%APPDATA%\Trolli Slicer\log`
+            Windows, from the ZIP: `data_dir\log` next to the program
+            Linux: `~/.var/app/io.github.Snapmaker.Snapmaker_Orca/config/Snapmaker_Orca/log`
+            If Trolli Slicer still starts, you can also reach this directory from the application menu in `Help` -> `Show Configuration Folder`
             You can zip the log directory, or just select the newest logs when this issue happens, and zip them
   - type: textarea
     id: file_uploads

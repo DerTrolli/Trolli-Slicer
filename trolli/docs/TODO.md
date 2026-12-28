@@ -1,6 +1,6 @@
 # To-do list: Trolli Slicer
 
-Last updated 2026-12-27. The source now lives in this private repository.
+Last updated 2026-12-27. "The owner" is the person this project belongs to.
 
 ## 1. Current state
 
