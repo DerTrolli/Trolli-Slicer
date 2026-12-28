@@ -23,7 +23,6 @@
 #include "Format/STL.hpp"
 #include "format.hpp"
 
-#include <array>
 #include <optional>
 #include <float.h>
 #include <oneapi/tbb/blocked_range.h>
@@ -1427,18 +1426,6 @@ void PrintObject::detect_surfaces_type()
                 const bool bottom_is_fully_supported = this->has_support() && m_config.support_top_z_distance.value == 0 &&
                                                        m_config.support_type.value == stNormalAuto && !m_config.bridge_no_support.value;
                 SurfaceType surface_type_bottom_other = bottom_is_fully_supported ? stBottom : stBottomBridge;
-                // Trolli Slicer: a layer is compared with the one above and the one below, both grown by the safety offset. The grown
-                // outline of the layer above is needed again two layers later, so it is kept until then instead of growing it twice.
-                struct GrownSlices { const Layer *layer { nullptr }; Polygons slices; };
-                std::array<GrownSlices, 3> grown_slices;
-                auto grown_lslices = [&grown_slices](const Layer *layer, size_t idx_layer) -> const Polygons& {
-                    GrownSlices &grown = grown_slices[idx_layer % grown_slices.size()];
-                    if (grown.layer != layer) {
-                        grown.slices = grow_by_safety_offset(layer->lslices);
-                        grown.layer  = layer;
-                    }
-                    return grown.slices;
-                };
                 for (size_t idx_layer = range.begin(); idx_layer < range.end(); ++ idx_layer) {
                     m_print->throw_if_canceled();
                     // BOOST_LOG_TRIVIAL(trace) << "Detecting solid surfaces for region " << region_id << " and layer " << layer->print_z;
@@ -1463,7 +1450,7 @@ void PrintObject::detect_surfaces_type()
                     if (upper_layer) {
                         ExPolygons upper_slices = interface_shells ?
                             diff_ex(layerm_slices_surfaces, upper_layer->m_regions[region_id]->slices.surfaces, ApplySafetyOffset::Yes) :
-                            diff_ex(layerm_slices_surfaces, grown_lslices(upper_layer, idx_layer + 1));
+                            diff_ex(layerm_slices_surfaces, upper_layer->lslices, ApplySafetyOffset::Yes);
                         surfaces_append(top, opening_ex(upper_slices, offset), stTop);
                     } else {
                         // if no upper layer, all surfaces of this one are solid
@@ -1489,7 +1476,7 @@ void PrintObject::detect_surfaces_type()
                         surfaces_append(
                             bottom,
                             opening_ex(
-                                diff_ex(layerm_slices_surfaces, grown_lslices(lower_layer, idx_layer - 1)),
+                                diff_ex(layerm_slices_surfaces, lower_layer->lslices, ApplySafetyOffset::Yes),
                                 offset),
                             surface_type_bottom_other);
                         // if user requested internal shells, we need to identify surfaces
