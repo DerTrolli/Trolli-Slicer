@@ -15,6 +15,7 @@
 #include "GCode/ToolOrdering.hpp"
 #include "GCode/WipeTower.hpp"
 #include "GCode/WipeTower2.hpp"
+#include "GCode/SeamPreparation.hpp"
 #include "GCode/ThumbnailData.hpp"
 #include "GCode/GCodeProcessor.hpp"
 #include "MultiMaterialSegmentation.hpp"
@@ -1051,6 +1052,8 @@ public:
     int get_modified_count() const {return m_modified_count;}
     //BBS: add status for whether support used
     bool is_support_used() const {return m_support_used;}
+    // Trolli Slicer: the part of the seam that is calculated while slicing
+    const SeamPreparation& seam_preparation() const { return m_seam_preparation; }
     std::string get_conflict_string() const
     {
         std::string result;
@@ -1152,6 +1155,7 @@ private:
     // Estimated print time, filament consumed.
     PrintStatistics                         m_print_statistics;
     bool                                    m_support_used {false};
+    SeamPreparation                         m_seam_preparation;
 
     //BBS: plate's origin
     Vec3d   m_origin {Vec3d::Zero()};

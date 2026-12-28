@@ -14,6 +14,7 @@
 #include "libslic3r/BoundingBox.hpp"
 #include "libslic3r/AABBTreeIndirect.hpp"
 #include "libslic3r/KDTreeIndirect.hpp"
+#include "libslic3r/GCode/SeamPreparation.hpp"
 
 namespace Slic3r {
 

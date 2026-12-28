@@ -563,6 +563,7 @@ void Print::clear()
 	std::scoped_lock<std::mutex> lock(this->state_mutex());
     // The following call should stop background processing if it is running.
     this->invalidate_all_steps();
+    m_seam_preparation.clear();
 	for (PrintObject *object : m_objects)
 		delete object;
 	m_objects.clear();
@@ -2637,6 +2638,9 @@ void Print::process(long long *time_cost_with_cache, bool use_cache)
 
     BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << boost::format(": total object counts %1% in current print, need to slice %2%")%m_objects.size()%need_slicing_objects.size();
     BOOST_LOG_TRIVIAL(info) << "Starting the slicing process." << log_memory_info();
+    // Trolli Slicer: the seam only needs the models for most of its work, that is done meanwhile
+    if (! this->is_step_done(psGCodeExport))
+        m_seam_preparation.start(*this);
     if (!use_cache) {
         for (PrintObject *obj : m_objects) {
             if (need_slicing_objects.count(obj) != 0) {
@@ -2916,6 +2920,7 @@ std::string Print::export_gcode(const std::string& path_template, GCodeProcessor
     const Vec3d origin = this->get_plate_origin();
     gcode.set_gcode_offset(origin(0), origin(1));
     gcode.do_export(this, path.c_str(), result, thumbnail_cb);
+    m_seam_preparation.clear(); // used once, it keeps the models in memory
 
     //BBS
     result->conflict_result = m_conflict_result;

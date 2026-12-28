@@ -1,4 +1,5 @@
 #include "SeamPlacer.hpp"
+#include "SeamPreparation.hpp"
 
 #include "Polygon.hpp"
 #include "PrintConfig.hpp"
@@ -8,6 +9,9 @@
 #include <boost/log/trivial.hpp>
 #include <random>
 #include <algorithm>
+#include <chrono>
+#include <future>
+#include <system_error>
 #include <queue>
 #include <cstring>
 #include <memory>
@@ -795,14 +799,45 @@ struct VisibilityCache {
   }
 };
 
-// A single source mesh, valid only during this init(). Object transforms are
-// intentionally applied after lookup, preserving the original decimation order.
-struct OcclusionMeshCache {
-  struct VolumeKey {
+// Trolli Slicer: everything the visibility of an object depends on. A copy, so that it can be calculated while the object is sliced.
+struct OcclusionSource {
+  struct Volume {
     std::shared_ptr<const TriangleMesh> mesh;
     ModelVolumeType type;
     Transform3d transform;
   };
+  std::vector<Volume> volumes;
+  Transform3d transform;
+  SeamPosition seam_position;
+
+  explicit OcclusionSource(const PrintObject *po) : transform(po->trafo_centered()), seam_position(po->config().seam_position.value) {
+    volumes.reserve(po->model_object()->volumes.size());
+    for (const ModelVolume *volume : po->model_object()->volumes)
+      volumes.push_back({volume->mesh_ptr(), volume->type(), volume->get_matrix()});
+  }
+
+  static bool same_transform(const Transform3d &a, const Transform3d &b) {
+    return a.matrix().allFinite() && std::memcmp(a.matrix().data(), b.matrix().data(), sizeof(double) * 16) == 0;
+  }
+
+  // The same meshes, not only equal ones
+  bool operator==(const OcclusionSource &other) const {
+    return seam_position == other.seam_position && same_transform(transform, other.transform) &&
+           std::equal(volumes.begin(), volumes.end(), other.volumes.begin(), other.volumes.end(), [](const Volume &a, const Volume &b) {
+             return a.mesh == b.mesh && a.type == b.type && same_transform(a.transform, b.transform);
+           });
+  }
+
+  // Only with these the visibility is used
+  static bool needed(SeamPosition seam_position) {
+    return seam_position == spAligned || seam_position == spNearest || seam_position == spAlignedBack;
+  }
+};
+
+// A single source mesh, valid only during this init(). Object transforms are
+// intentionally applied after lookup, preserving the original decimation order.
+struct OcclusionMeshCache {
+  using VolumeKey = OcclusionSource::Volume;
   static constexpr size_t MAX_BYTES = size_t(8) * 1024 * 1024;
   std::vector<VolumeKey> volumes;
   indexed_triangle_set triangles;
@@ -810,16 +845,13 @@ struct OcclusionMeshCache {
   size_t target_triangle_count = 0;
   bool valid = false;
 
-  bool load(const PrintObject *po, indexed_triangle_set &result, size_t &negative_start) const {
-    const auto &source_volumes = po->model_object()->volumes;
+  bool load(const std::vector<VolumeKey> &source_volumes, indexed_triangle_set &result, size_t &negative_start) const {
     if (!valid || target_triangle_count != SeamPlacer::fast_decimation_triangle_count_target || volumes.size() != source_volumes.size())
       return false;
     for (size_t i = 0; i < volumes.size(); ++i) {
-      const ModelVolume *volume = source_volumes[i];
-      const Transform3d transform = volume->get_matrix();
-      if (!transform.matrix().allFinite() || volumes[i].type != volume->type() ||
-          std::memcmp(volumes[i].transform.matrix().data(), transform.matrix().data(), sizeof(double) * 16) != 0 ||
-          (volumes[i].mesh != volume->mesh_ptr() && !same_triangles(volumes[i].mesh->its, volume->mesh().its)))
+      const VolumeKey &volume = source_volumes[i];
+      if (volumes[i].type != volume.type || !OcclusionSource::same_transform(volumes[i].transform, volume.transform) ||
+          (volumes[i].mesh != volume.mesh && !same_triangles(volumes[i].mesh->its, volume.mesh->its)))
         return false;
     }
     result = triangles;
@@ -827,10 +859,9 @@ struct OcclusionMeshCache {
     return true;
   }
 
-  void store(const PrintObject *po, const indexed_triangle_set &source, size_t negative_start) {
+  void store(const std::vector<VolumeKey> &source_volumes, const indexed_triangle_set &source, size_t negative_start) {
     // Count payload and keys before allocating; unrelated large models simply
     // use the original path. Replacing the entry releases all previous storage.
-    const auto &source_volumes = po->model_object()->volumes;
     size_t remaining = MAX_BYTES;
     auto fits = [&remaining](size_t count, size_t size) {
       if (count > remaining / size) return false;
@@ -845,13 +876,12 @@ struct OcclusionMeshCache {
     }
     *this = OcclusionMeshCache{};
     volumes.reserve(source_volumes.size());
-    for (const ModelVolume *volume : source_volumes) {
-      const Transform3d transform = volume->get_matrix();
-      if (!transform.matrix().allFinite()) {
+    for (const VolumeKey &volume : source_volumes) {
+      if (!volume.transform.matrix().allFinite()) {
         *this = OcclusionMeshCache{};
         return;
       }
-      volumes.push_back({volume->mesh_ptr(), volume->type(), transform});
+      volumes.push_back(volume);
     }
     // Copy into fresh vectors: the decimator's source vectors may retain their
     // much larger pre-decimation capacities even though their sizes are small.
@@ -870,30 +900,29 @@ struct OcclusionMeshCache {
 };
 
 // Computes all global model info - transforms object, performs raycasting
-void compute_global_occlusion(GlobalModelInfo &result, const PrintObject *po,
-                              std::function<void(void)> throw_if_canceled,
-                              SeamPosition seam_position,
+std::shared_ptr<const ModelVisibility> compute_global_occlusion(const OcclusionSource &source,
+                              const std::function<void(void)> &throw_if_canceled,
                               OcclusionMeshCache &source_cache,
                               VisibilityCache &visibility_cache) {
+  const SeamPosition seam_position = source.seam_position;
   BOOST_LOG_TRIVIAL(debug)
       << "SeamPlacer: gather occlusion meshes: start";
-  auto obj_transform = po->trafo_centered();
   indexed_triangle_set triangle_set;
   size_t negative_volumes_start_index = 0;
-  if (!source_cache.load(po, triangle_set, negative_volumes_start_index)) {
+  if (!source_cache.load(source.volumes, triangle_set, negative_volumes_start_index)) {
     indexed_triangle_set negative_volumes_set;
     //add all parts
-    for (const ModelVolume *model_volume : po->model_object()->volumes) {
-      if (model_volume->type() == ModelVolumeType::MODEL_PART
-          || model_volume->type() == ModelVolumeType::NEGATIVE_VOLUME) {
-        auto model_transformation = model_volume->get_matrix();
-        indexed_triangle_set model_its = model_volume->mesh().its;
-        its_transform(model_its, model_transformation);
-        if (model_volume->type() == ModelVolumeType::MODEL_PART) {
-          its_merge(triangle_set, model_its);
-        } else {
-          its_merge(negative_volumes_set, model_its);
-        }
+    for (const OcclusionSource::Volume &volume : source.volumes) {
+      if (volume.type == ModelVolumeType::MODEL_PART
+          || volume.type == ModelVolumeType::NEGATIVE_VOLUME) {
+        indexed_triangle_set &merged = volume.type == ModelVolumeType::MODEL_PART ? triangle_set : negative_volumes_set;
+        indexed_triangle_set model_its(volume.mesh->its.indices, volume.mesh->its.vertices);
+        its_transform(model_its, volume.transform);
+        // Trolli Slicer: the first one is not copied again
+        if (merged.indices.empty() && merged.vertices.empty())
+          merged = std::move(model_its);
+        else
+          its_merge(merged, model_its);
       }
     }
     throw_if_canceled();
@@ -908,16 +937,16 @@ void compute_global_occlusion(GlobalModelInfo &result, const PrintObject *po,
 
     negative_volumes_start_index = triangle_set.indices.size();
     its_merge(triangle_set, negative_volumes_set);
-    source_cache.store(po, triangle_set, negative_volumes_start_index);
+    source_cache.store(source.volumes, triangle_set, negative_volumes_start_index);
   } else {
     throw_if_canceled();
   }
-  its_transform(triangle_set, obj_transform);
-  result.visibility = visibility_cache.find(triangle_set, negative_volumes_start_index, seam_position);
-  if (result.visibility != nullptr) {
+  its_transform(triangle_set, source.transform);
+  std::shared_ptr<const ModelVisibility> cached = visibility_cache.find(triangle_set, negative_volumes_start_index, seam_position);
+  if (cached != nullptr) {
     BOOST_LOG_TRIVIAL(debug)
         << "SeamPlacer: visibility of an equal model used again";
-    return;
+    return cached;
   }
   auto visibility = std::make_shared<ModelVisibility>();
   BOOST_LOG_TRIVIAL(debug)
@@ -964,11 +993,13 @@ void compute_global_occlusion(GlobalModelInfo &result, const PrintObject *po,
   visibility->mesh_samples_visibility = raycast_visibility(raycasting_tree, triangle_set, visibility->mesh_samples,
                                                       negative_volumes_start_index, seam_position);
   throw_if_canceled();
-  result.visibility = std::move(visibility);
 #ifdef DEBUG_FILES
-  result.debug_export(triangle_set);
+  GlobalModelInfo debug_info;
+  debug_info.visibility = visibility;
+  debug_info.debug_export(triangle_set);
 #endif
-  visibility_cache.add(std::move(triangle_set), negative_volumes_start_index, seam_position, result.visibility);
+  visibility_cache.add(std::move(triangle_set), negative_volumes_start_index, seam_position, visibility);
+  return visibility;
 }
 
 void gather_enforcers_blockers(GlobalModelInfo &result, const PrintObject *po) {
@@ -1774,11 +1805,84 @@ void SeamPlacer::align_seam_points(const PrintObject *po, const SeamPlacerImpl::
 
 }
 
+// Trolli Slicer: see SeamPlacer.hpp
+struct SeamPreparation::Data {
+  struct Canceled {};
+  struct Entry {
+    SeamPlacerImpl::OcclusionSource source;
+    std::shared_ptr<const SeamPlacerImpl::ModelVisibility> visibility;
+  };
+  std::vector<Entry> entries;
+  std::atomic<bool> canceled { false };
+  std::future<void> finished;
+
+  void run() {
+    using namespace SeamPlacerImpl;
+    OcclusionMeshCache source_mesh_cache;
+    VisibilityCache visibility_cache;
+    auto throw_if_canceled = [this]() { if (canceled) throw Canceled(); };
+    try {
+      for (Entry &entry : entries)
+        entry.visibility = compute_global_occlusion(entry.source, throw_if_canceled, source_mesh_cache, visibility_cache);
+    } catch (...) {
+      // What is missing is calculated by SeamPlacer::init(), an error comes up again there.
+    }
+  }
+
+  ~Data() {
+    canceled = true;
+    if (finished.valid())
+      finished.wait();
+  }
+};
+
+SeamPreparation::SeamPreparation() = default;
+SeamPreparation::~SeamPreparation() = default;
+
+void SeamPreparation::start(const Print &print) {
+  m_data.reset();
+  auto data = std::make_unique<Data>();
+  for (const PrintObject *po : print.objects())
+    if (data->entries.size() < MAX_OBJECTS && (po->get_shared_object() == nullptr || po->get_shared_object() == po) &&
+        SeamPlacerImpl::OcclusionSource::needed(po->config().seam_position.value)) {
+      SeamPlacerImpl::OcclusionSource source(po);
+      if (std::none_of(data->entries.begin(), data->entries.end(), [&source](const Data::Entry &entry) { return entry.source == source; }))
+        data->entries.push_back({std::move(source), nullptr});
+    }
+  if (data->entries.empty())
+    return;
+  try {
+    data->finished = std::async(std::launch::async, [data = data.get()]() { data->run(); });
+  } catch (const std::system_error &) {
+    return; // no thread left, then it is done later as before
+  }
+  m_data = std::move(data);
+}
+
+void SeamPreparation::clear() { m_data.reset(); }
+
+void SeamPreparation::wait(const std::function<void(void)> &throw_if_canceled) const {
+  if (m_data)
+    while (m_data->finished.wait_for(std::chrono::milliseconds(20)) != std::future_status::ready)
+      throw_if_canceled();
+}
+
+std::shared_ptr<const SeamPlacerImpl::ModelVisibility> SeamPreparation::find(const SeamPlacerImpl::OcclusionSource &source) const {
+  if (m_data)
+    for (const Data::Entry &entry : m_data->entries)
+      if (entry.source == source)
+        return entry.visibility;
+  return {};
+}
+
 void SeamPlacer::init(const Print &print, std::function<void(void)> throw_if_canceled_func) {
   using namespace SeamPlacerImpl;
   m_seam_per_object.clear();
   OcclusionMeshCache source_mesh_cache;
   VisibilityCache visibility_cache;
+  // Trolli Slicer: usually calculated already, while the objects were sliced
+  const SeamPreparation &preparation = print.seam_preparation();
+  preparation.wait(throw_if_canceled_func);
 
   for (const PrintObject *po : print.objects()) {
     throw_if_canceled_func();
@@ -1809,7 +1913,10 @@ void SeamPlacer::init(const Print &print, std::function<void(void)> throw_if_can
       gather_enforcers_blockers(global_model_info, po);
       throw_if_canceled_func();
       if (configured_seam_preference == spAligned || configured_seam_preference == spNearest || configured_seam_preference == spAlignedBack) {
-        compute_global_occlusion(global_model_info, po, throw_if_canceled_func, configured_seam_preference, source_mesh_cache, visibility_cache);
+        const OcclusionSource source(po);
+        global_model_info.visibility = preparation.find(source);
+        if (global_model_info.visibility == nullptr)
+          global_model_info.visibility = compute_global_occlusion(source, throw_if_canceled_func, source_mesh_cache, visibility_cache);
       }
       throw_if_canceled_func();
       BOOST_LOG_TRIVIAL(debug)
