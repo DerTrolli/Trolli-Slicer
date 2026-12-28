@@ -86,9 +86,6 @@ public:
 
     //BBS
     Flow                        smaller_ext_perimeter_flow;
-    std::vector<Polygons>       m_lower_polygons_series;
-    std::vector<Polygons>       m_external_lower_polygons_series;
-    std::vector<Polygons>       m_smaller_external_lower_polygons_series;
 
     bool                                            has_fuzzy_skin = false;
     bool                                            has_fuzzy_hole = false;
@@ -135,9 +132,10 @@ public:
     //BBS
     double      smaller_width_ext_mm3_per_mm()   const { return m_ext_mm3_per_mm_smaller_width; }
     const Polygons& lower_slices_polygons() const { return m_lower_slices_polygons; }
+    // The layer below, grown by half a nozzle: what is outside of it is an overhang. Only with detect_overhang_wall.
+    const Polygons& grown_lower_slices() const { return m_own_grown_lower_slices ? m_grown_lower_slices : m_lower_slices_polygons; }
 
 private:
-    std::vector<Polygons>     generate_lower_polygons_series(float width);
     void split_top_surfaces(const ExPolygons &orig_polygons, ExPolygons &top_fills, ExPolygons &non_top_polygons, ExPolygons &fill_clip) const;
     void apply_extra_perimeters(ExPolygons& infill_area);
     void process_no_bridge(Surfaces& all_surfaces, coord_t perimeter_spacing, coord_t ext_perimeter_width);
@@ -151,6 +149,8 @@ private:
     //BBS
     double      m_ext_mm3_per_mm_smaller_width;
     Polygons    m_lower_slices_polygons;
+    Polygons    m_grown_lower_slices;
+    bool        m_own_grown_lower_slices { false };
 };
 
 }
