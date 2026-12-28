@@ -53,10 +53,23 @@ To print more plastic on purpose, use Quality > Top/bottom surface flow ratio (u
 Tested
 - Same G-code as 0.5.2 after every single change: 112 of 113 projects; the last one has fuzzy skin, which is random on purpose. Seven more projects of the series are refused by every version.
 - The new directions and densities on two boxes, ten combinations, measured in the G-code (`trolli/tools/tests/layer_direction.py`): right on odd and even layers, with a turned model and with ironing; the solid layers inside do not change.
-- The setup with small stand-ins for the program on a Windows machine: 19 checks.
+- **The finished Linux version:** the built-in tests (132 cases) pass. 57 projects that had been sliced with the finished 0.5.2 have identical printer commands, only the random one differs. In the window (on a hidden screen, in English and German): start, project, new settings only in the advanced view, slicing with them, update message at the start and by button, "This is the newest version".
+- **The finished Windows version,** on a clean rented Windows computer: a gradient project and a Vyper project give exactly the same commands as 0.5.2 for Windows. Setup assistant, opening, slicing in the window. Windows and Linux still differ from each other in about 0.5 % of the lines, with the same filament weight, exactly as in 0.5.2.
+- **The real setup** on such a computer, 12 checks: install, first start with the Vyper, settings in the right place, nothing in the folder of Snapmaker Orca, update message, a failed download changes nothing, uninstall leaves the settings. (`trolli/tools/build/windows-update-test.ps1`)
+- The setup with small stand-ins for the program on a Windows machine: 19 checks, among them an update while the program is still closing.
+
+All versions once more, one after another on the same day (fastest of several runs, time until the file is finished / memory):
+
+| Project | Original 2.4.3 | 0.5.0 | 0.5.1 | 0.5.2 | 0.5.3 |
+|---|---|---|---|---|---|
+| One model, 3.4 million triangles | 11.9 s / 1,229 MB | 11.6 s / 1,230 MB | 8.9 s / 581 MB | 8.9 s / 600 MB | **3.7 s / 491 MB** |
+| Four Benchies with gradients | (no gradients) | 15.3 s / 716 MB | 7.5 s / 532 MB | 7.1 s / 527 MB | **6.5 s / 516 MB** |
+| 100 Benchies, one color | 42.7 s / 2,980 MB | 42.4 s / 2,994 MB | 37.7 s / 2,268 MB | 19.3 s / 2,207 MB | **18.6 s / 1,813 MB** |
+| 100 Benchies with a gradient | (no gradients) | 202 s / 4,931 MB | 118 s / 4,073 MB | 45.8 s / 3,908 MB | **45.1 s / 3,524 MB** |
 
 Known limits
-- Nothing of 0.5.3 has been printed.
+- Nothing of 0.5.3 has been printed, and it has not run on a normal home PC with Windows and a graphics card.
+- The setup has no paid signature, so Windows may warn before it starts.
 
 ## 0.5.2 (no more freezing, faster with many copies and holes)
 

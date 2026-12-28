@@ -1,0 +1,6 @@
+#!/bin/bash
+cd ~/lab/build/snapmaker-orca; IMG=ghcr.io/flathub-infra/flatpak-github-actions:gnome-49
+BP=$(pgrep -f "^python3 bench/bench.py" | head -1); [ -n "$BP" ] && kill -STOP $BP; trap '[ -n "$BP" ] && kill -CONT $BP' EXIT
+while [ -n "$(podman ps -q --filter name=bench-run)" ]; do sleep 1; done
+for r in 11 12 13 14 15 16; do i=0; for p in sty-vy-hybrid sty-vy-slim sty-vy-strong pnt-auto; do o=bench/spread/050/$p-$r; mkdir -p $o; c=$((i*4)); i=$((i+1)); podman run --rm --privileged --network=none --memory=6g -v $PWD:/work $IMG flatpak build --filesystem=/work --env=LC_ALL=C.UTF-8 /work/build-dir-050 taskset -c $c-$((c+3)) /app/bin/snapmaker-orca --datadir /tmp/d --slice 0 --outputdir /work/$o /work/slicetest/proj/$p.3mf > $o/log.txt 2>&1 & done; wait $(jobs -p); done
+ls bench/one/050/*/plate_1.gcode bench/one/051/*/plate_1.gcode bench/spread/050/{sty,pnt}*/plate_1.gcode flame/step/pkg051/{sty-vy-hybrid,sty-vy-slim,pnt-auto,pnt-manual,zshift-shapes-raft,h-off,fin-a-zbyobj3}/plate_1.gcode flame/step/050{,-again}/{zshift-shapes-raft,h-off,fin-a-zbyobj3}/plate_1.gcode flame/step/{fix1,ram1,masks,crumbs}/{zshift-shapes-raft,sty-vy-hybrid}/plate_1.gcode 2>/dev/null | taskset -c 0-15 xargs -P12 -n1 python3 bench/sup.py | sort

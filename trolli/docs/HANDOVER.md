@@ -73,7 +73,9 @@ The version number is in `version.inc` (`TROLLI_VERSION`) and `src/slic3r/GUI/Tr
 | Memory | differs by 10 to 30 % from run to run. Take at least six runs before calling it a change |
 | Top and bottom directions | `trolli/tools/tests/layer_direction.py make`, slice, `check` |
 | G-code faults (dips into the tower, travels, retractions) | `trolli/tools/tests/gcode` |
-| The window without a screen | `trolli/tools/vtest` (a virtual screen in a container) |
+| The window without a screen | `trolli/tools/vtest` and `trolli/tools/lab/check/gui` (a virtual screen in a container) |
+| The real setup and an update on Windows | push the commit to a branch `update-*`: installs the setup of the last finished Windows build, starts it, shows an update message, uninstalls (`windows-update-test.ps1`, what the program should find is in `windows-tests/update.json`) |
+| Every other script of the experiments | `trolli/tools/lab` (kept to trace the numbers, not made for use) |
 | Presets of all printers | `trolli/tools/profilecheck` |
 
 Never measure times while something compiles on the same computer.

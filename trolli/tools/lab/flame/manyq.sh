@@ -1,0 +1,5 @@
+#!/bin/bash
+# manyq.sh <050|new> <project> [suffix]: slice with the finished package of that version, alone, 8 cores, log with times
+B=$HOME/lab/build/snapmaker-orca; cd $B; v=$1; p=$2; o=flame/manyq/$v/$p$3; rm -rf $o; mkdir -p $o; D=build-dir; [ $v = 050 ] && D=build-dir-050
+podman run --rm --name mq-$v-$p --privileged --network=none --memory=22g --memory-swap=22g -v $B:/work ghcr.io/flathub-infra/flatpak-github-actions:gnome-49 bash -c "flatpak build --filesystem=/work --env=LC_ALL=C.UTF-8 /work/$D bash -c \"taskset -c 0-7 /app/bin/snapmaker-orca --datadir /tmp/d --slice 0 --outputdir /work/$o --debug 4 /work/slicetest/proj/$p.3mf > /work/$o/log.txt 2>&1 & P=\\\$!; m=0; t0=\\\$(date +%s%N); w=0; while kill -0 \\\$P 2>/dev/null; do x=\\\$(grep VmHWM /proc/\\\$P/status 2>/dev/null | tr -dc 0-9); [ \\\${x:-0} -gt \\\$m ] && m=\\\$x; [ \\\$w = 0 ] && ls /work/$o/plate_1.gcode >/dev/null 2>&1 && w=\\\$(( (\\\$(date +%s%N)-t0)/1000000 )); sleep .05; done; wait \\\$P; echo exit \\\$? file \\\$w rss \\\$((m/1024)) > /work/$o/res.txt\""
+echo "$v $p $(cat $o/res.txt) need $(grep -ao "total object counts.*" $o/log.txt | head -1)"
