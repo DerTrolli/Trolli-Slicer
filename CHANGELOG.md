@@ -29,7 +29,11 @@ The simple view stays as short as it was: OrcaSlicer shows these four there too,
 
 **Updates:** the program asks the project's page on GitHub at the start whether there is a newer version (switch in Preferences > Updates, with a button to check now; also Help > Check for Update). The version from the setup then updates itself with one click: download, comparison with the checksum on GitHub, the usual question about unsaved work, install, start again. The ZIP and the Linux version open the download page. Only works once the project page is public.
 
+**Faster, with the same G-code:** loading, cutting, walls, seam and the polygon library that all of them use. Large models gain the most. What was changed and what each change brings: [OTHER-SLICERS-RESULTS.md](trolli/docs/performance/OTHER-SLICERS-RESULTS.md).
+
 Fixed on the way
+- **Damaged models (doubled or turned triangles) could get another seam each time they were sliced.** Now it is always the same.
+- The polygon library could read places that were never set, and crash or invent points in rare shapes. The original and OrcaSlicer have the same code.
 - Changing the top surface density from or to 0 % did not renew the top surface expansion.
 - The flow calibration ignores a top direction from the preset, so its test pattern stays the same.
 
