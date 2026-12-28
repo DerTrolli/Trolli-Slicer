@@ -1,0 +1,42 @@
+# The real setup of the last finished Windows build on a clean computer: install, first start, update message, update, uninstall.
+# On branches update-*. The file trolli/tools/build/windows-tests/update.json is what the program reads instead of asking GitHub.
+# A real update needs a public release with exactly that file, so without one the test is that the program refuses ("fails").
+name: Windows update test
+on:
+  workflow_dispatch:
+  push:
+    branches: ['update-*']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  update:
+    runs-on: windows-2022
+    timeout-minutes: 40
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BUTTON_X: 190
+      BUTTON_Y: 40
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: trolli/tools/build
+      - name: Fetch the setup
+        shell: pwsh
+        run: |
+          $run = gh run list -w windows.yml -s success -L 1 --json databaseId -q '.[0].databaseId'
+          gh run download $run -p 'Trolli-Slicer-*' -D dl
+          Get-ChildItem dl -Recurse | Format-Table FullName, Length
+      - name: Test
+        shell: pwsh
+        run: |
+          $s = Get-ChildItem dl -Recurse -Filter *-Setup.exe | Select-Object -First 1
+          $j = 'trolli\tools\build\windows-tests\update.json'
+          $e = if ((Get-Content $j -Raw) -match '"expect": *"installs"') { 'installs' } else { 'fails' }
+          trolli\tools\build\windows-update-test.ps1 -Setup $s.FullName -Release $j -Expect $e -Out pictures
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pictures
+          path: pictures
+          retention-days: 5

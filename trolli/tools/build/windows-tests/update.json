@@ -1,0 +1,12 @@
+{
+  "expect": "fails",
+  "tag_name": "v0.5.99",
+  "html_url": "https://github.com/DerTrolli/Trolli-Slicer/releases",
+  "draft": false, "prerelease": false,
+  "body": "This version does not exist. It is only a test.\n- first line\n- second line with ä, ö and ü",
+  "assets": [{
+    "name": "Trolli-Slicer-0.5.99-Windows-Setup.exe",
+    "browser_download_url": "https://github.com/DerTrolli/Trolli-Slicer/releases/download/v0.5.99/Trolli-Slicer-0.5.99-Windows-Setup.exe",
+    "size": 1000, "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+  }]
+}
