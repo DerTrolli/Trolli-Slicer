@@ -3896,16 +3896,55 @@ void ClipperOffset::DoRound(int j, int k)
 // If such a point is found, the loop is split into two pieces.
 // Search for the duplicate points is O(n^2)!
 // http://www.angusj.com/delphi/clipper/documentation/Docs/Units/ClipperLib/Classes/Clipper/Properties/StrictlySimple.htm
+// Trolli Slicer: the points that a polygon has more than once.
+static void CollectRepeatedPoints(const OutPt *pts, std::vector<uint32_t, Allocator<uint32_t>> &table, std::vector<const OutPt*, Allocator<const OutPt*>> &points,
+  std::vector<IntPoint, Allocator<IntPoint>> &repeated)
+{
+  points.clear();
+  repeated.clear();
+  const OutPt *p = pts;
+  do { points.emplace_back(p); p = p->Next; } while (p != pts);
+  size_t bits = 4;
+  while ((size_t(1) << bits) < 2 * points.size()) ++ bits;
+  table.assign(size_t(1) << bits, 0);
+  const size_t mask = table.size() - 1;
+  for (size_t i = 0; i < points.size(); ++ i)
+  {
+    const IntPoint &pt = points[i]->Pt;
+    size_t slot = size_t((uint64_t(pt.x()) * 0x9E3779B97F4A7C15ull + uint64_t(pt.y())) * 0xD6E8FEB86659FD93ull >> (64 - bits));
+    for (; table[slot] != 0; slot = (slot + 1) & mask)
+      if (points[table[slot] - 1]->Pt == pt)
+      {
+        repeated.emplace_back(pt);
+        break;
+      }
+    if (table[slot] == 0)
+      table[slot] = uint32_t(i + 1);
+  }
+}
+
 void Clipper::DoSimplePolygons()
 {
+  std::vector<uint32_t, Allocator<uint32_t>>         table;
+  std::vector<const OutPt*, Allocator<const OutPt*>> points;
+  std::vector<IntPoint, Allocator<IntPoint>>         repeated;
   size_t i = 0;
   while (i < m_PolyOuts.size()) 
   {
     OutRec &outrec = m_PolyOuts[i++];
     OutPt* op = outrec.Pts;
     if (!op || outrec.IsOpen) continue;
+    // Trolli Slicer: the search compares every point with every other one. Only points that are there more than once can be found (splitting
+    // the polygon adds none), and mostly there are none.
+    CollectRepeatedPoints(op, table, points, repeated);
+    if (repeated.empty()) continue;
     do //for each Pt in Polygon until duplicate found do ...
     {
+      if (std::find(repeated.begin(), repeated.end(), op->Pt) == repeated.end())
+      {
+        op = op->Next;
+        continue;
+      }
       OutPt* op2 = op->Next;
       while (op2 != outrec.Pts) 
       {
