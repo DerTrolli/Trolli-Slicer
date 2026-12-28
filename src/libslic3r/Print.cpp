@@ -2638,12 +2638,20 @@ void Print::process(long long *time_cost_with_cache, bool use_cache)
 
     BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << boost::format(": total object counts %1% in current print, need to slice %2%")%m_objects.size()%need_slicing_objects.size();
     BOOST_LOG_TRIVIAL(info) << "Starting the slicing process." << log_memory_info();
-    // Trolli Slicer: the seam only needs the models for most of its work, that is done meanwhile
-    if (! this->is_step_done(psGCodeExport))
-        m_seam_preparation.start(*this);
     if (!use_cache) {
+        // Trolli Slicer: the seam only needs the models for most of its work, that is done on another thread meanwhile. Not
+        // before the last model is cut into layers: that needs much memory for a short time, and so does this.
+        const PrintObject *last_to_slice = nullptr;
+        for (const PrintObject *obj : m_objects)
+            if (need_slicing_objects.count(const_cast<PrintObject*>(obj)) != 0)
+                last_to_slice = obj;
         for (PrintObject *obj : m_objects) {
             if (need_slicing_objects.count(obj) != 0) {
+                if (obj == last_to_slice) {
+                    obj->slice();
+                    if (! this->is_step_done(psGCodeExport))
+                        m_seam_preparation.start(*this);
+                }
                 obj->make_perimeters();
             }
             else {
