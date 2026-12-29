@@ -18,6 +18,7 @@ SRC="$BASE/snapmaker-orca-linux"
 IMAGE="ghcr.io/flathub-infra/flatpak-github-actions:gnome-49"
 JOBS="${JOBS:-10}"
 MEM="${MEM:-24g}"
+MEMSWAP="${MEMSWAP:-$MEM}"   # memory and swap together; the same as MEM means no swap
 CPUS="${CPUS:-8}"
 MAKEJ="${MAKEJ:-6}"   # parallel compiles inside the slicer module (10 hit the 24 GB cap and the OOM killer ended the first run)
 MODE="${1:-build}"
@@ -72,7 +73,7 @@ t = t.replace(b1, f"--target Snapmaker_Orca -j{makej} -- -k").replace(b2, f"--ta
 open(dst, "w", encoding="utf-8").write(t)
 PY
 
-RUN=(podman run --rm --name orca-build --privileged --cpus="$CPUS" --cpu-shares=2 --memory="$MEM" --memory-swap="$MEM"
+RUN=(podman run --rm --name orca-build --privileged --cpus="$CPUS" --cpu-shares=2 --memory="$MEM" --memory-swap="$MEMSWAP"
      -v "$BASE":/work -w /work "$IMAGE")
 
 if [ "$MODE" = test ]; then

@@ -56,7 +56,7 @@ Trolli Slicer is a fork of Snapmaker Orca 2.4.3 (which comes from OrcaSlicer, Ba
 Everything can be built on GitHub's machines. Free for a public repository.
 
 - **Windows:** push to `windows-0.4.0`, or Actions > Windows > Run workflow. About 80 minutes. The result has the setup, the ZIP, the tests and pictures of the window. Files: `.github/workflows/windows.yml`, `trolli/tools/build/windows-*`.
-- **Linux:** push to `linux-build`, or Actions > Linux > Run workflow. Longer the first time, because all libraries are built. File: `.github/workflows/linux.yml`.
+- **Linux:** push to `linux-build`, or Actions > Linux > Run workflow. Longer the first time, because all libraries are built. File: `.github/workflows/linux.yml`. **Not proven yet:** the first run (2026-12-29) ran out of memory in the libraries; since then it compiles fewer at once and has swap. Look at the newest run under Actions before you rely on it. The Linux package of 0.5.3 was built on the owner's laptop with the same script. The first push of a new branch may not start a run; push once more or start it by hand.
 - **On your own Linux computer:** clone with `--recurse-submodules` into `~/build/trolli-slicer/snapmaker-orca-linux`, then `trolli/tools/build/server-build.sh build`. Needs podman, about 24 GB of memory for 6 parallel compiles (fewer with `MAKEJ=2`) and 60 GB of disk.
 - After copying files with `rsync`, `touch` the changed ones, or make may skip them.
 
