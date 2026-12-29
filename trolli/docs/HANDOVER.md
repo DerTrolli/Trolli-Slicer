@@ -104,6 +104,10 @@ See the end of the 0.5.3 entry in the CHANGELOG for what was tested. Nothing sin
 
 **Known ideas for speed, not started:** a lower memory peak where several steps overlap; single small models, where PrusaSlicer is still ahead; the time to close the program. See OTHER-SLICERS-RESULTS.md.
 
+**Slicing on the graphics card** was looked into and dropped by the owner: [GPU-SLICING-RESEARCH.md](GPU-SLICING-RESEARCH.md).
+
+**Which prints would answer the open questions:** [TEST-PRINTS.md](TEST-PRINTS.md).
+
 **Waiting for people:** a print with 0.5.x on the U1; a print on the Anycubic Vyper (thick seams on flat walls, see TODO.md).
 
 **Bugs found in other projects, not reported yet** (ask the owner first): see "Fixed" in the CHANGELOG where it says "in the original too", and the edge fade of OrcaSlicer's texture tool in PLAN-0.6-TEXTURES.md.
