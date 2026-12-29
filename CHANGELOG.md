@@ -56,6 +56,7 @@ Tested
 - **The finished Linux version:** the built-in tests (132 cases) pass. 57 projects that had been sliced with the finished 0.5.2 have identical printer commands, only the random one differs. In the window (on a hidden screen, in English and German): start, project, new settings only in the advanced view, slicing with them, update message at the start and by button, "This is the newest version".
 - **The finished Windows version,** on a clean rented Windows computer: a gradient project and a Vyper project give exactly the same commands as 0.5.2 for Windows. Setup assistant, opening, slicing in the window. Windows and Linux still differ from each other in about 0.5 % of the lines, with the same filament weight, exactly as in 0.5.2.
 - **The real setup** on such a computer, 12 checks: install, first start with the Vyper, settings in the right place, nothing in the folder of Snapmaker Orca, update message, a failed download changes nothing, uninstall leaves the settings. (`trolli/tools/build/windows-update-test.ps1`)
+- **A real update,** 14 checks on such a computer: an installed copy that was made to believe it is 0.5.2 found the public release 0.5.3 by itself, downloaded it, closed, installed it and started again; all program files are the real ones afterwards, the settings stay.
 - The setup with small stand-ins for the program on a Windows machine: 19 checks, among them an update while the program is still closing.
 
 All versions once more, one after another on the same day (fastest of several runs, time until the file is finished / memory):
@@ -70,6 +71,7 @@ All versions once more, one after another on the same day (fastest of several ru
 Known limits
 - Nothing of 0.5.3 has been printed, and it has not run on a normal home PC with Windows and a graphics card.
 - The setup has no paid signature, so Windows may warn before it starts.
+- The update message shows the text of the release as it is written, with the characters for bold type and tables. So the text of a release starts with plain sentences.
 
 ## 0.5.2 (no more freezing, faster with many copies and holes)
 

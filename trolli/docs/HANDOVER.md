@@ -89,11 +89,14 @@ Never measure times while something compiles on the same computer.
    - `Trolli-Slicer-X.Y.Z-Windows-Setup.exe` and the same file as `Trolli-Slicer-Windows-Setup.exe`
    - `Trolli-Slicer-X.Y.Z-Windows.zip`
    - `Trolli-Slicer-X.Y.Z-Linux.flatpak` and the same file as `Trolli-Slicer-Linux.flatpak`
+   The text of the release must start with plain sentences and simple `- ` lines, without bold type, headings or tables: the first part of it is what users see in the update message. (To do in 0.6: take the Markdown characters out in `GUI_App::check_github_release`.)
 5. It must be marked "latest". A release with test data must **not** be (`gh release create ... --latest=false`), or the updater reads the wrong one.
 6. The updater only accepts the setup if GitHub shows a SHA-256 and a size for it, and if the name fits the version. The rules are in `src/slic3r/Utils/ForkUpdate.hpp`.
 7. Build the web page again (`trolli/site/README.md`).
 
 ## 7. State of 0.5.3 and what comes next
+
+**Released on 2026-12-29, the repository is public since then.** Setup, ZIP and Linux package are at the release `v0.5.3`, all test data at `testkit-1`, the finished web page is in `trolli/site/public` (the owner puts it online on their own domain). Install, a refused download and a real update were tested on a clean Windows computer.
 
 See the end of the 0.5.3 entry in the CHANGELOG for what was tested. Nothing since 0.5.0 has been printed yet.
 
